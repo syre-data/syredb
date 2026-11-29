@@ -104,8 +104,7 @@ function ProjectDataCreate({ projectId }: ProjectDataCreateProps) {
     });
     const { data: project_resources } = useSuspenseQuery({
         queryKey: [QUERY_KEY_PROJECT_RESOURCES, projectId],
-        queryFn: async () =>
-            await projectService.getProjectResources(projectId),
+        queryFn: async () => await projectService.projectResources(projectId),
     });
     const navigate = useNavigate();
 
@@ -188,7 +187,7 @@ function prepareData(
             continue;
         }
 
-        out.labels[idx] = data.projectLabel ?? "";
+        out.labels[idx] = data.projectLabel ? data.projectLabel.trim() : "";
         const properties = prepareDataProperties(data.properties);
         for (const note of data.notes) {
             note.Content = note.Content.trim();
@@ -291,9 +290,12 @@ function prepareDataExternal(
 // @throws Property key or value is empty.
 function prepareDataProperties(properties: PropertyCreate[]): Property[] {
     return properties
-        .filter((property) => property.key !== "" && property.value !== "")
+        .filter(
+            (property) => property.key.trim() !== "" && property.value !== "",
+        )
         .map((property) => {
-            if (!property.key) {
+            const key = property.key.trim();
+            if (!key) {
                 throw new Error("Property does not have key");
             }
             if (!property.value) {
@@ -308,7 +310,7 @@ function prepareDataProperties(properties: PropertyCreate[]): Property[] {
             }
 
             return {
-                Key: property.key,
+                Key: key,
                 Type: property.type,
                 Value: value,
             };
@@ -625,7 +627,7 @@ function ProjectDataItem({
                                             value={field.state.value}
                                             onChange={(e) =>
                                                 field.handleChange(
-                                                    e.target.value.trim(),
+                                                    e.target.value.trimStart(),
                                                 )
                                             }
                                         />
@@ -1600,7 +1602,7 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                                         value={field.state.value}
                                         onChange={(e) =>
                                             field.handleChange(
-                                                e.target.value.trim(),
+                                                e.target.value.trimStart(),
                                             )
                                         }
                                     />

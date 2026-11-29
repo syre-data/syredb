@@ -2,7 +2,7 @@ import { AppError } from "@/errors";
 import * as types from "@/types";
 import type { UUIDTypes } from "uuid";
 
-function getUserProjects(): Promise<types.ProjectWithUserPermission[]> {
+function userProjects(): Promise<types.ProjectWithUserPermission[]> {
     return fetch("/api/projects", {
         credentials: "same-origin",
     }).then(async (res) => {
@@ -15,7 +15,7 @@ function getUserProjects(): Promise<types.ProjectWithUserPermission[]> {
     });
 }
 
-function createProject(project: types.ProjectCreate): Promise<UUIDTypes> {
+function projectCreate(project: types.ProjectCreate): Promise<UUIDTypes> {
     return fetch("/api/project", {
         credentials: "same-origin",
         method: "post",
@@ -31,9 +31,7 @@ function createProject(project: types.ProjectCreate): Promise<UUIDTypes> {
     });
 }
 
-function getProjectResources(
-    project: UUIDTypes,
-): Promise<types.ProjectResources> {
+function projectResources(project: UUIDTypes): Promise<types.ProjectResources> {
     const params = new URLSearchParams();
     params.set("project", project.toString());
     return fetch(`/api/project/resources?${params}`, {
@@ -48,7 +46,7 @@ function getProjectResources(
     });
 }
 
-function getProjectWithUserPermission(
+function projectWithUserPermission(
     project: UUIDTypes,
 ): Promise<types.ProjectWithUserPermission> {
     const params = new URLSearchParams();
@@ -62,6 +60,66 @@ function getProjectWithUserPermission(
         }
 
         return (await res.json()) as types.ProjectWithUserPermission;
+    });
+}
+
+function projectUpdate(
+    project: UUIDTypes,
+    update: types.ProjectUpdate,
+): Promise<null> {
+    return fetch("/api/project", {
+        credentials: "same-origin",
+        method: "put",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project, update }),
+    }).then(async (res) => {
+        if (!res.ok) {
+            const data = (await res.json()) as types.AppError;
+            throw new AppError(res.status, data);
+        }
+
+        return null;
+    });
+}
+
+function projectUserPermissions(
+    project: UUIDTypes,
+): Promise<types.ProjectUserPermissions> {
+    const params = new URLSearchParams();
+    params.set("id", project.toString());
+    return fetch(`/api/project/user-permissions?${params}`, {
+        credentials: "same-origin",
+    }).then(async (res) => {
+        if (!res.ok) {
+            const data = (await res.json()) as types.AppError;
+            throw new AppError(res.status, data);
+        }
+
+        return (await res.json()) as types.ProjectUserPermissions;
+    });
+}
+
+function projectUserPermissionsUpdate(
+    project: UUIDTypes,
+    update: types.ProjectUserPermissionsUpdateDirectives,
+): Promise<null> {
+    const body = {
+        Project: project,
+        Update: update,
+    } as types.ProjectUserPermissionsUpdate;
+
+    return fetch(`/api/project/user-permissions`, {
+        credentials: "same-origin",
+        method: "put",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    }).then(async (res) => {
+        if (!res.ok) {
+            const data = (await res.json()) as types.AppError;
+            throw new AppError(res.status, data);
+        }
+
+        return null;
     });
 }
 
@@ -96,10 +154,13 @@ function hasPermission(
 }
 
 export default {
-    getUserProjects,
-    createProject,
-    getProjectResources,
-    getProjectWithUserPermission,
+    userProjects,
+    projectCreate,
+    projectResources,
+    projectWithUserPermission,
+    projectUpdate,
+    projectUserPermissions,
+    projectUserPermissionsUpdate,
     hasPermission,
     dataMembershipCreate,
 };

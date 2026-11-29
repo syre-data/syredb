@@ -496,7 +496,7 @@ function AddProject({
 }: AddProjectProps) {
     const { data: projects } = useSuspenseQuery({
         queryKey: [QUERY_KEY_USER_PROJECTS],
-        queryFn: projectService.getUserProjects,
+        queryFn: projectService.userProjects,
     });
 
     async function addProject(e: SubmitEvent<HTMLFormElement>) {

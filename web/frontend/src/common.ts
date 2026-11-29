@@ -15,6 +15,9 @@ export const QUERY_KEY_USER_PROJECTS = "user_projects";
 export const QUERY_KEY_PROJECT_RESOURCES = "project_resources";
 export const QUERY_KEY_PROJECT_SAMPLE_RESOURCES = "project_sample_resources";
 export const QUERY_KEY_PROJECT = "project";
+export const QUERY_KEY_PROJECT_WITH_USER_PERMISSIONS =
+    "project_with_user_permissions";
+export const QUERY_KEY_PROJECT_USER_PERMISSIONS = "project_user_permissions";
 export const QUERY_KEY_ORPHANED_DATA = "orphaned_data";
 export const QUERY_KEY_DATA = "data";
 export const QUERY_KEY_DATA_ORIGINS = "data_origins";
@@ -34,6 +37,16 @@ export function hasDbPermission(
 ): boolean {
     return (
         haystack.includes(types.DbPermissionOwner) || haystack.includes(needle)
+    );
+}
+
+export function hasProjectPermission(
+    needle: types.ProjectPermission,
+    haystack: types.ProjectPermission[],
+): boolean {
+    return (
+        haystack.includes(types.ProjectPermissionOwner) ||
+        haystack.includes(needle)
     );
 }
 

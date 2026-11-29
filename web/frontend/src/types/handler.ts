@@ -112,6 +112,18 @@ export interface RecentDataResources {
 
 export interface ProjectHandler {
 }
+export interface ProjectUserPermissions {
+  Permissions: { [key: uuid.UUIDTypes]: any /* service.ProjectPermission */[]};
+  Users: any /* service.User */[];
+}
+export interface ProjectUserPermissionsUpdateDirectives {
+  Remove: any /* uuid.UUIDs */;
+  Set: { [key: uuid.UUIDTypes]: any /* service.ProjectPermission */[]};
+}
+export interface ProjectUserPermissionsUpdate {
+  Project: uuid.UUIDTypes;
+  Update: ProjectUserPermissionsUpdateDirectives;
+}
 
 //////////
 // source: query.handler.go

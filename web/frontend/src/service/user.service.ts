@@ -107,6 +107,25 @@ function userUpdate(user: types.User): Promise<null> {
     });
 }
 
+function queryUser(query: string, limit?: number): Promise<types.User[]> {
+    const params = new URLSearchParams();
+    params.append("query", query);
+    if (limit) {
+        params.append("limit", limit.toString());
+    }
+
+    return fetch(`/api/user/search?${params}`, {
+        credentials: "same-origin",
+    }).then(async (res) => {
+        if (!res.ok) {
+            const data = (await res.json()) as types.AppError;
+            throw new AppError(res.status, data);
+        }
+
+        return (await res.json()) as types.User[];
+    });
+}
+
 function passwordReset(user: UUIDTypes): Promise<null> {
     return fetch("/api/user/password/reset", {
         credentials: "same-origin",
@@ -149,4 +168,5 @@ export default {
     userUpdate,
     passwordReset,
     passwordUpdate,
+    queryUser,
 };

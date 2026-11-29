@@ -1,4 +1,5 @@
 import {
+    hasProjectPermission,
     MouseButton,
     QUERY_KEY_DATA_PREVIEW,
     QUERY_KEY_PROJECT_RESOURCES,
@@ -17,6 +18,7 @@ import {
     DataSourceCardinalitySingle,
     DataStorageExternal,
     DataStorageInternal,
+    ProjectPermissionModify,
     type DataCreator,
     type DataOriginRx,
     type DataSource,
@@ -91,14 +93,30 @@ interface ProjectProps {
 function Project({ projectId }: ProjectProps) {
     const { data: resources } = useSuspenseQuery({
         queryKey: [QUERY_KEY_PROJECT_RESOURCES, projectId],
-        queryFn: async () =>
-            await projectService.getProjectResources(projectId),
+        queryFn: async () => await projectService.projectResources(projectId),
     });
 
+    const canModifyProject = hasProjectPermission(
+        ProjectPermissionModify,
+        resources.ProjectPermissions,
+    );
     return (
         <div>
             <div className="px-4 pt-2 flex justify-between">
-                <h1 className="title">{resources.Project.Label}</h1>
+                <div className="flex gap-4 items-center">
+                    <h1 className="title">{resources.Project.Label}</h1>
+                    <div>
+                        {canModifyProject ? (
+                            <Link
+                                to={`settings`}
+                                title="Project settings"
+                                className="btn-cmd inline-block"
+                            >
+                                <Icon.Gear />
+                            </Link>
+                        ) : null}
+                    </div>
+                </div>
                 <div>
                     <div>
                         <Link to="/">

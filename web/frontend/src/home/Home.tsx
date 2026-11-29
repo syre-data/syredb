@@ -4,7 +4,7 @@ import Users from "../user/Users";
 import UserCreate from "../user/UserCreate";
 import ProjectCreate from "../project/ProjectCreate";
 import Project from "../project/Project";
-import ProjectSettings from "../project/ProjectSettings";
+import ProjectSettings from "../project/ProjectEdit";
 import ProjectDataCreate from "../project/ProjectDataCreate";
 import DataSchemaCreate from "../data_schema/DataSchemaCreate";
 import DataSchema from "../data_schema/DataSchema";

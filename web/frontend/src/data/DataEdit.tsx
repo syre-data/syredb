@@ -491,7 +491,6 @@ function DataPropertiesContent({ form }: DataPropertiesContentProps) {
 }
 
 interface DataPropertyItemProps {
-    // form: PropertiesFormApi;
     form: DataFormApi;
     idx: number;
     property: Property;

@@ -1,12 +1,14 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"syredb/database"
 	"syredb/service"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 )
 
@@ -95,7 +97,7 @@ func (h *ProjectHandler) GetProjectWithUserPermission(c *echo.Context) error {
 	return c.JSON(http.StatusOK, project)
 }
 
-func (h *ProjectHandler) CreateProject(c *echo.Context) error {
+func (h *ProjectHandler) ProjectCreate(c *echo.Context) error {
 	user_id := c.Get(UserIdKey).(uuid.UUID)
 	has_permission, err := h.user_service.UserHasPermission(user_id, service.DbPermissionProjectCreate)
 	if err != nil {
@@ -207,6 +209,254 @@ func (h *ProjectHandler) ProjectResources(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, resources)
+}
+
+func (h *ProjectHandler) ProjectUpdate(c *echo.Context) error {
+	type payloadUpdate struct {
+		Project uuid.UUID             `form:"project"`
+		Update  service.ProjectUpdate `form:"update"`
+	}
+
+	user_id := c.Get(UserIdKey).(uuid.UUID)
+	var payload payloadUpdate
+	err := c.Bind(&payload)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+		).Error("could not bind payload")
+		return c.JSON(http.StatusBadRequest, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_PAYLOAD,
+			Message:   "Invalid request payload",
+			Payload:   nil,
+		})
+	}
+
+	has_permission, err := h.project_service.UserHasProjectPermission(
+		service.ProjectPermissionModify,
+		user_id,
+		payload.Project,
+	)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+			"project", payload.Project,
+		).Error("could not get project user permissions")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   "Could not update project user permissions",
+			Payload:   nil,
+		})
+	}
+	if !has_permission {
+		c.Logger().With(
+			"user", user_id,
+		).Info("insufficient permission")
+		return c.NoContent(http.StatusForbidden)
+	}
+
+	err = h.project_service.ProjectUpdate(payload.Project, payload.Update)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.Logger().With(
+				"project", payload.Project,
+			).Info("project does not exist")
+			return c.JSON(http.StatusUnprocessableEntity, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_INVALID_ITEM,
+				Message:   "Project does not exist",
+				Payload:   nil,
+			})
+		} else {
+			c.Logger().With(
+				"error", err,
+				"project", payload.Project,
+				"update", payload.Update,
+			).Error("could not update project")
+			return c.JSON(http.StatusInternalServerError, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_DB_QUERY,
+				Message:   "Could not update project",
+				Payload:   nil,
+			})
+		}
+	}
+
+	return c.NoContent(http.StatusOK)
+}
+
+type ProjectUserPermissions struct {
+	Permissions map[uuid.UUID][]service.ProjectPermission
+	Users       []service.User
+}
+
+func (h *ProjectHandler) ProjectUserPermissionsAll(c *echo.Context) error {
+	user_id := c.Get(UserIdKey).(uuid.UUID)
+	project_id, err := uuid.Parse(c.QueryParam("id"))
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"id", c.Param("id"),
+		).Info("could not parse project id")
+		return c.JSON(http.StatusUnprocessableEntity, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_UUID,
+			Message:   "Invalid project query",
+			Payload:   nil,
+		})
+	}
+
+	permissions, err := h.project_service.ProjectUserPermissionsAll(project_id)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+		).Error("could not get project user permissions")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   "Could not get project permissions",
+			Payload:   nil,
+		})
+	}
+
+	user_permissions := make(map[uuid.UUID][]service.ProjectPermission)
+	for _, permission := range permissions {
+		if permission.Project != project_id {
+			c.Logger().With(
+				"invalid project", permission.Project,
+			).Error("invalid user project permission retrieved")
+			return c.JSON(http.StatusInternalServerError, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_DB_QUERY,
+				Message:   "Could not get project permissions",
+				Payload:   nil,
+			})
+		}
+
+		user_perms, ok := user_permissions[permission.User]
+		if ok {
+			user_permissions[permission.User] = append(user_perms, permission.Permission)
+		} else {
+			user_permissions[permission.User] = []service.ProjectPermission{permission.Permission}
+		}
+	}
+
+	_, user_exists := user_permissions[user_id]
+	if !(user_exists) {
+		is_owner, err := h.user_service.IsDbOwner(user_id)
+		if err != nil {
+			return c.JSON(http.StatusInternalServerError, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_DB_QUERY,
+				Message:   "Could not get project permissions",
+				Payload:   nil,
+			})
+		}
+		if !is_owner {
+			c.Logger().With(
+				"user", user_id,
+			).Info("user has insufficient permissions to access project permissions")
+			return c.JSON(http.StatusForbidden, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_INSUFFICIENT_PERMISSIONS,
+				Message:   "You do not have sufficient permissions to access this data",
+				Payload:   nil,
+			})
+		}
+	}
+
+	user_ids := make([]uuid.UUID, 0, len(user_permissions))
+	for user_id := range user_permissions {
+		user_ids = append(user_ids, user_id)
+	}
+	users, err := h.user_service.UsersById(user_ids)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   "Could not get users",
+			Payload:   nil,
+		})
+	}
+
+	return c.JSON(http.StatusOK, ProjectUserPermissions{
+		Permissions: user_permissions,
+		Users:       users,
+	})
+}
+
+type ProjectUserPermissionsUpdateDirectives struct {
+	Remove uuid.UUIDs                                `form:"remove"`
+	Set    map[uuid.UUID][]service.ProjectPermission `form:"set"`
+}
+type ProjectUserPermissionsUpdate struct {
+	Project uuid.UUID                              `form:"project"`
+	Update  ProjectUserPermissionsUpdateDirectives `form:"update"`
+}
+
+func (h *ProjectHandler) ProjectUserPermissionsUpdate(c *echo.Context) error {
+	user_id := c.Get(UserIdKey).(uuid.UUID)
+	var payload ProjectUserPermissionsUpdate
+	err := c.Bind(&payload)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+		).Error("could not bind payload")
+		return c.JSON(http.StatusBadRequest, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_PAYLOAD,
+			Message:   "Invalid request payload",
+			Payload:   nil,
+		})
+	}
+
+	has_permission, err := h.project_service.UserHasProjectPermission(
+		service.ProjectPermissionModify,
+		user_id,
+		payload.Project,
+	)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+			"project", payload.Project,
+		).Error("could not get project user permissions")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   "Could not update project user permissions",
+			Payload:   nil,
+		})
+	}
+	if !has_permission {
+		c.Logger().With(
+			"user", user_id,
+		).Info("insufficient permission")
+		return c.NoContent(http.StatusForbidden)
+	}
+
+	err = h.project_service.ProjectUserPermissionsUpdate(payload.Project, payload.Update.Remove, payload.Update.Set)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+			"project", payload.Project,
+			"remove", payload.Update.Remove,
+			"set", payload.Update.Set,
+		).Error("could not update project user permissions")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   "Could not update project user permissions",
+			Payload:   nil,
+		})
+	}
+
+	return c.NoContent(http.StatusOK)
 }
 
 func (h *ProjectHandler) AddData(c *echo.Context) error {

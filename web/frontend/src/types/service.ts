@@ -469,6 +469,11 @@ export interface ProjectCreate {
   Description: string;
   Visibility: Visibility;
 }
+export interface ProjectUpdate {
+  Label: string;
+  Description: string;
+  Visibility: Visibility;
+}
 export const PropertyTypeString = "string";
 export const PropertyTypeBool = "boolean";
 export const PropertyTypeUint = "uint";

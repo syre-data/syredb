@@ -455,3 +455,20 @@ func (s *UserService) IsDbOwner(
 
 	return exists, nil
 }
+
+func (s *UserService) QueryUsers(query string, limit int) ([]UserRx, error) {
+	q :=
+		`SELECT _id, email, name, account_status FROM user_
+		WHERE email ILIKE $1 OR name ILIKE $1`
+	qval := fmt.Sprintf("%s%%", query)
+	rows, _ := s.db.Conn.Query(s.ctx, q, qval)
+	users, err := pgx.CollectRows(rows, pgx.RowToStructByName[UserRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"query", query,
+		).Error("could not query users")
+		return nil, err
+	}
+	return users, nil
+}

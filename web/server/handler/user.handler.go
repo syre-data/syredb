@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
+	"strings"
 	"syredb/database"
 	"syredb/service"
 
@@ -401,4 +403,52 @@ func (h *UserHandler) PasswordUpdate(c *echo.Context) error {
 	}
 
 	return c.NoContent(http.StatusOK)
+}
+
+// TODO: Limit results without limit query
+func (h *UserHandler) UserSearch(c *echo.Context) error {
+	user_id := c.Get(UserIdKey).(uuid.UUID)
+
+	query := c.QueryParam("query")
+	if len(query) == 0 {
+		return c.JSON(http.StatusBadRequest, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_OTHER,
+			Message:   "Query can not be empty",
+			Payload:   nil,
+		})
+	}
+
+	limit := -1
+	limit_str := strings.TrimSpace(c.QueryParam("limit"))
+	if limit_str != "" {
+		limit_val, err := strconv.Atoi(limit_str)
+		if err != nil {
+			return c.JSON(http.StatusUnprocessableEntity, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_OTHER,
+				Message:   "Invalid limit query",
+				Payload:   nil,
+			})
+		}
+
+		limit = limit_val
+	}
+
+	users, err := h.user_service.QueryUsers(query, limit)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+			"query", query,
+		).Error("could not search users")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   "Could not search users",
+			Payload:   nil,
+		})
+	}
+
+	return c.JSON(http.StatusOK, users)
 }

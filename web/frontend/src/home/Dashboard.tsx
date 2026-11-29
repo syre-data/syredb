@@ -78,7 +78,7 @@ function UserProjectsLoading() {
 function UserProjectsInner() {
     const { data: projects } = useSuspenseQuery({
         queryKey: [common.QUERY_KEY_USER_PROJECTS],
-        queryFn: project_service.getUserProjects,
+        queryFn: project_service.userProjects,
     });
 
     return (

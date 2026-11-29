@@ -52,7 +52,7 @@ export default function () {
             Visibility: visibility,
         };
         await project_service
-            .createProject(project)
+            .projectCreate(project)
             .then((id) => navigate(`/project/${id}`))
             .catch((err) => setError(err));
         setPending(false);

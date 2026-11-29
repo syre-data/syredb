@@ -477,7 +477,7 @@ CREATE TABLE IF NOT EXISTS project_user_permission_ (
     _project UUID REFERENCES project_(_id) NOT NULL,
     _user UUID REFERENCES user_(_id) NOT NULL,
     _permission VARCHAR(128) REFERENCES _project_permission_(_id) NOT NULL,
-    PRIMARY KEY (_project, _user)
+    PRIMARY KEY (_project, _user, _permission)
 );
 
 CREATE TABLE IF NOT EXISTS project_tag_ (

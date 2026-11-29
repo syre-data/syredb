@@ -241,6 +241,23 @@ func (s *ProjectService) CreateProject(
 	return project_id, nil
 }
 
+type ProjectUpdate struct {
+	Label       string
+	Description string
+	Visibility  Visibility
+}
+
+// If project does not exist, returns a pgx.NoRowsErr.
+func (s *ProjectService) ProjectUpdate(project uuid.UUID, update ProjectUpdate) error {
+	query := "UPDATE project_ SET label=$2, description=$3, visibility=$4 WHERE _id=$1"
+	tag, err := s.db.Conn.Exec(s.ctx, query, project, update.Label, update.Description, update.Visibility)
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+
+	return err
+}
+
 // Get user permissions for a project.
 func (s *ProjectService) ProjectUserPermissions(
 	project uuid.UUID,
@@ -309,6 +326,110 @@ func (s *ProjectService) ProjectsUserPermissions(
 	return permissions, nil
 }
 
+// Get all project user permission.
+func (s *ProjectService) ProjectUserPermissionsAll(project uuid.UUID) ([]ProjectUserPermissionRx, error) {
+	query :=
+		`SELECT _project, _user, _permission FROM project_user_permission_
+		WHERE _project=$1`
+	rows, _ := s.db.Conn.Query(s.ctx, query, project)
+	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[ProjectUserPermissionRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"project", project,
+		).Error("could not get project user permissions")
+		return nil, err
+	}
+	return rxs, nil
+}
+
+// Removes all project user permissions for the given users on the given project.
+// If a user does not have any permissions, no action is taken.
+func (s *ProjectService) projectUserPermissionsRemove(db dbtx, project uuid.UUID, users uuid.UUIDs) error {
+	query :=
+		`DELETE FROM project_user_permission_ WHERE
+		_project=$1 AND _user=ANY($2)`
+	_, err := db.Exec(s.ctx, query, project, users)
+	return err
+}
+
+// Update project user permissions for the given users on the given project.
+// remove is a list of user ids for which all permissions should be removed from the project.
+// set is a map of user ids to the permissions that should exist for them.
+// This works to either create new user permissions or modify existing permissions.
+// Remove occurs first, then set.
+// Update is all or nothing.
+func (s *ProjectService) ProjectUserPermissionsUpdate(project uuid.UUID, remove uuid.UUIDs, set map[uuid.UUID][]ProjectPermission) error {
+	tx, err := s.db.Conn.Begin(s.ctx)
+	if err != nil {
+		s.logger.Error("could not begin transaction")
+		return err
+	}
+	defer tx.Rollback(s.ctx)
+
+	for user := range set {
+		remove = append(remove, user)
+	}
+	if len(remove) == 0 {
+		return nil
+	}
+	err = s.projectUserPermissionsRemove(tx, project, remove)
+	if err != nil {
+		return err
+	}
+
+	if len(set) > 0 {
+		var query strings.Builder
+		query.WriteString(
+			"INSERT INTO project_user_permission_ (_project, _user, _permission) VALUES ",
+		)
+
+		num_args := 1
+		for _, permissions := range set {
+			num_args += len(permissions) + 1
+		}
+		args := make([]any, num_args)
+		args[0] = project
+		idx_arg := 1
+		for user, permissions := range set {
+			idx_user := idx_arg
+			idx_arg += 1
+			args[idx_user] = user
+			for pdx, permission := range permissions {
+				if idx_arg+pdx > 2 {
+					query.WriteString(", ")
+				}
+
+				fmt.Fprintf(&query, "($1, $%d, $%d)",
+					idx_user+1,
+					idx_arg+1,
+				)
+				args[idx_arg] = permission
+				idx_arg += 1
+			}
+		}
+
+		_, err = tx.Exec(s.ctx, query.String(), args...)
+		if err != nil {
+			s.logger.With(
+				"error", err,
+				"query", query.String(),
+			).Error("could not update project user permissions")
+			return err
+		}
+	}
+
+	err = tx.Commit(s.ctx)
+	if err != nil {
+		s.logger.Error("could not commit transaction")
+		return err
+	}
+
+	return nil
+}
+
+// Returns whether a user has the given permission.
+// Assumes owners have all permissions.
 func (s *ProjectService) UserHasProjectPermission(
 	needle ProjectPermission,
 	user uuid.UUID,
