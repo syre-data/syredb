@@ -1072,8 +1072,10 @@ function DataValuesExternalSourceMultiple({
                         return (
                             <li key={src.Index.toString()} className="contents">
                                 <div
-                                    className="group/item grid grid-cols-subgrid col-span-full gap-1 \
-                                    rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
+                                    className={
+                                        "group/item grid grid-cols-subgrid col-span-full gap-1 \
+                                        rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
+                                    }
                                 >
                                     <div className="col-2 text-nowrap select-all">
                                         {src.Label}

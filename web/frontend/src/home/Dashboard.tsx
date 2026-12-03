@@ -285,8 +285,10 @@ function RecentData() {
                         <Link
                             to="/data"
                             title="Browse data"
-                            className="text-sm flex gap-1 items-center px-2 py-1 \
-                            rounded-full border hover:bg-gray-200 dark:hover:bg-gray-700"
+                            className={
+                                "text-sm flex gap-1 items-center px-2 py-1 \
+                                rounded-full border hover:bg-gray-200 dark:hover:bg-gray-700"
+                            }
                         >
                             <Icon.MagnifyingGlass />
                             Browse all data
@@ -336,9 +338,11 @@ interface RecentDataListProps {
 function RecentDataList({ data: resources }: RecentDataListProps) {
     return (
         <table
-            className="table-compact w-full \
-            [&_th]:last:w-full [&_td]:last:w-full [&_td]:text-nowrap \
-            [&_th]:first:pl-4 [&_td]:first:pl-4"
+            className={
+                "table-compact w-full \
+                [&_th]:last:w-full [&_td]:last:w-full [&_td]:text-nowrap \
+                [&_th]:first:pl-4 [&_td]:first:pl-4"
+            }
         >
             <thead>
                 <tr className="[&_th]:bg-gray-200 dark:[&_th]:bg-gray-700">

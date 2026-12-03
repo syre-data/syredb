@@ -389,8 +389,10 @@ function DataTableInner({ resources }: DataTableInnerProps) {
                     return (
                         <tr
                             key={data.Data.Id.toString()}
-                            className="group even:bg-gray-200 dark:even:bg-gray-700 \
-                                    hover:bg-primary-400 dark:hover:bg-primary-700"
+                            className={
+                                "group even:bg-gray-200 dark:even:bg-gray-700 \
+                                hover:bg-primary-400 dark:hover:bg-primary-700"
+                            }
                         >
                             <td>{idx + 1}</td>
                             <td>{timestampToString(created)}</td>
