@@ -105,11 +105,6 @@ func (h *UserHandler) guardUserHasPermission(c *echo.Context, permission service
 }
 
 func (h *UserHandler) UsersAll(c *echo.Context) error {
-	err := h.guardUserHasPermission(c, service.DbPermissionUserModify)
-	if err != nil {
-		return err
-	}
-
 	users, err := h.user_service.AllUsers()
 	if err != nil {
 		c.Logger().With("error", err).Error("could not get user")

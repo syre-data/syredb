@@ -1,7 +1,6 @@
 import { Context } from "@/AppStateContext";
 import {
     hasDbPermission,
-    MouseButton,
     QUERY_KEY_DATA_TYPE_TRANSFORMS,
     QUERY_KEY_DATA_TYPES,
 } from "@/common";
@@ -18,9 +17,9 @@ import {
     type DataTypeTransform,
 } from "@/types";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Suspense, useContext, type MouseEvent } from "react";
+import { Suspense, useContext, type ComponentProps } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 
 export default function () {
     return (
@@ -31,7 +30,7 @@ export default function () {
             />
             <main className="grow">
                 <ErrorBoundary FallbackComponent={DataTypeTransformsError}>
-                    <Suspense fallback={<Loading />}>
+                    <Suspense fallback={<Loading className="px-4 pt-4" />}>
                         <DataTypeTransforms />
                     </Suspense>
                 </ErrorBoundary>
@@ -70,17 +69,21 @@ function DataTypeTransforms() {
                     <h1 className="title">Data type transforms</h1>
                     <div>
                         {canCreateTransform ? (
-                            <Link to="/data-type-transform/create">
-                                <button type="button" className="btn-cmd">
-                                    <Icon.Plus />
-                                </button>
+                            <Link
+                                to="/data-type-transform/create"
+                                className="inline-block btn-cmd align-middle"
+                            >
+                                <Icon.Plus />
                             </Link>
                         ) : null}
                     </div>
                 </div>
             </div>
             {transforms.length === 0 ? (
-                <DataTypeTransformsEmpty />
+                <DataTypeTransformsEmpty
+                    canCreateTransform={canCreateTransform}
+                    className="px-4 pt-2"
+                />
             ) : (
                 <DataTypeTransformsContent transforms={transforms} />
             )}
@@ -88,12 +91,20 @@ function DataTypeTransforms() {
     );
 }
 
-function DataTypeTransformsEmpty() {
-    return (
-        <div className="px-4">
+interface DataTypeTransformsEmptyProps extends ComponentProps<"div"> {
+    canCreateTransform: boolean;
+}
+function DataTypeTransformsEmpty({
+    canCreateTransform,
+    ...props
+}: DataTypeTransformsEmptyProps) {
+    return canCreateTransform ? (
+        <div {...props}>
             Create a data type transform by clicking the{" "}
             <Icon.Plus className="inline" /> above
         </div>
+    ) : (
+        <div {...props}>No transforms</div>
     );
 }
 

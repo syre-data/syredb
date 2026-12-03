@@ -1,9 +1,11 @@
+import type { AppError } from "@/errors";
 import Icon from "@/icon";
 import userService from "@/service/user.service";
 import type { User } from "@/types";
 import { useForm } from "@tanstack/react-form";
 import { Suspense, type ComponentProps, type SubmitEvent } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
+import { toast } from "sonner";
 
 interface UserSearchProps extends ComponentProps<"form"> {
     onFilter: (users: User[], query: string) => void;
@@ -19,9 +21,12 @@ export default function (props: UserSearchProps) {
     );
 }
 
-function UserSearchError({ error, resetErrorBoundary }: FallbackProps) {
+function UserSearchError({ error }: FallbackProps) {
+    const err = error as AppError;
     console.error(error);
-    return <div></div>;
+    toast.error(err.toString());
+
+    return <div>User search failed</div>;
 }
 
 function UserSearch({ onFilter, ...props }: UserSearchProps) {

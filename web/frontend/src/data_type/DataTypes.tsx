@@ -23,7 +23,7 @@ export default function () {
             />
             <main className="grow">
                 <ErrorBoundary FallbackComponent={DataTypesError}>
-                    <Suspense fallback={<Loading />}>
+                    <Suspense fallback={<Loading className="px-4 pt-4" />}>
                         <DataTypes />
                     </Suspense>
                 </ErrorBoundary>

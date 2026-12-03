@@ -9,7 +9,6 @@ import { Link } from "react-router";
 import Icon from "@/icon";
 import {
     DbPermissionDataSchemaCreate,
-    DbPermissionDataSchemaModify,
     DbPermissionOwner,
     type DataSchema,
 } from "@/types";
@@ -25,7 +24,7 @@ export default function () {
             />
             <main className="grow">
                 <ErrorBoundary FallbackComponent={DataSchemaError}>
-                    <Suspense fallback={<Loading />}>
+                    <Suspense fallback={<Loading className="px-4 pt-4" />}>
                         <DataSchemas />
                     </Suspense>
                 </ErrorBoundary>
@@ -63,12 +62,7 @@ function DataSchemas() {
             DbPermissionDataSchemaCreate,
             user.DbPermissions,
         );
-    const canModifySchemas =
-        isDbOwner ||
-        common.hasDbPermission(
-            DbPermissionDataSchemaModify,
-            user.DbPermissions,
-        );
+
     return (
         <div>
             <div className="pt-2 px-4 flex justify-between">
@@ -93,10 +87,7 @@ function DataSchemas() {
                 {dataSchemas.length === 0 ? (
                     <DataSchemasEmpty />
                 ) : (
-                    <DataSchemasContent
-                        canModifySchemas={canModifySchemas}
-                        dataSchemas={dataSchemas}
-                    />
+                    <DataSchemasContent dataSchemas={dataSchemas} />
                 )}
             </div>
         </div>
@@ -119,19 +110,14 @@ function DataSchemasEmpty() {
 
 interface DataSchemasContentProps {
     dataSchemas: DataSchema[];
-    canModifySchemas: boolean;
 }
-function DataSchemasContent({
-    dataSchemas,
-    canModifySchemas,
-}: DataSchemasContentProps) {
+function DataSchemasContent({ dataSchemas }: DataSchemasContentProps) {
     return (
         <table className="table-std">
             <tbody>
                 {dataSchemas.map((schema, index) => (
                     <DataSchemaItem
                         key={schema.Id.toString()}
-                        canModifySchemas={canModifySchemas}
                         index={index}
                         schema={schema}
                     />
@@ -144,13 +130,8 @@ function DataSchemasContent({
 interface DataSchemaItemProps {
     index: number;
     schema: DataSchema;
-    canModifySchemas: boolean;
 }
-function DataSchemaItem({
-    index,
-    schema,
-    canModifySchemas,
-}: DataSchemaItemProps) {
+function DataSchemaItem({ schema }: DataSchemaItemProps) {
     const [expanded, setExpanded] = useState(false);
 
     function toggle_expand(e: MouseEvent<HTMLTableCellElement>) {
@@ -213,17 +194,15 @@ function DataSchemaItem({
                         "border-b-0!": expanded,
                     })}
                 >
-                    {canModifySchemas ? (
-                        <Link to={`/data-schema/${schema.Id}`}>
-                            <button
-                                type="button"
-                                className="btn-cmd"
-                                title="Edit data schema"
-                            >
-                                <Icon.Eye />
-                            </button>
-                        </Link>
-                    ) : null}
+                    <Link to={`/data-schema/${schema.Id}`}>
+                        <button
+                            type="button"
+                            className="btn-cmd"
+                            title="Edit data schema"
+                        >
+                            <Icon.Eye />
+                        </button>
+                    </Link>
                 </td>
             </tr>
             <tr

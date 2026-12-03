@@ -532,6 +532,7 @@ export interface DataGroupRelation {
 export interface ProjectResources {
   Project: Project;
   Tags: string[];
+  Permissions: { [key: uuid.UUIDTypes]: ProjectPermission[]};
   Data: ProjectData[];
   DataTypes: DataType[];
   DataSchemas: DataSchema[];
@@ -540,7 +541,6 @@ export interface ProjectResources {
   DataGroups: ProjectDataGroup[];
   DataGroupRelations: DataGroupRelation[];
   ProjectNoteCount: number /* uint */;
-  ProjectPermissions: ProjectPermission[];
   Users: User[];
 }
 export interface ProjectDataInfo {

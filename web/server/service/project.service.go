@@ -135,7 +135,7 @@ func (s *ProjectService) UserPermissions(user uuid.UUID) ([]ProjectUserPermissio
 
 // Get all projects accessible by the user.
 // Sorted in reverse chronological order.
-func (s *ProjectService) GetUserProjects(user uuid.UUID) ([]ProjectWithUserPermission, error) {
+func (s *ProjectService) UserProjects(user uuid.UUID) ([]ProjectWithUserPermission, error) {
 	permissions, err := s.UserPermissions(user)
 	if err != nil {
 		return nil, err
@@ -515,6 +515,7 @@ type DataGroupRelation struct {
 type ProjectResources struct {
 	Project            Project
 	Tags               []string
+	Permissions        map[uuid.UUID][]ProjectPermission
 	Data               []ProjectData
 	DataTypes          []DataType
 	DataSchemas        []DataSchema
@@ -523,7 +524,6 @@ type ProjectResources struct {
 	DataGroups         []ProjectDataGroup
 	DataGroupRelations []DataGroupRelation
 	ProjectNoteCount   uint
-	ProjectPermissions []ProjectPermission
 	Users              []User
 }
 
@@ -554,7 +554,7 @@ func (s *ProjectService) GetProjectResources(
 		return ProjectResources{}, err
 	}
 
-	project_resources.ProjectPermissions, err = s.ProjectUserPermissions(project_id, user_id)
+	permissions, err := s.ProjectUserPermissionsAll(project_id)
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -562,6 +562,20 @@ func (s *ProjectService) GetProjectResources(
 			"project", project_id,
 		).Error("could not get project user permission")
 		return ProjectResources{}, err
+	}
+
+	project_resources.Permissions = make(map[uuid.UUID][]ProjectPermission)
+	for _, permission := range permissions {
+		if permission.Project != project_id {
+			panic("invalid project permission")
+		}
+
+		user_perms, ok := project_resources.Permissions[permission.User]
+		if ok {
+			project_resources.Permissions[permission.User] = append(user_perms, permission.Permission)
+		} else {
+			project_resources.Permissions[permission.User] = []ProjectPermission{permission.Permission}
+		}
 	}
 
 	query_project_tags := "SELECT _tag FROM project_tag_ WHERE _project=$1"

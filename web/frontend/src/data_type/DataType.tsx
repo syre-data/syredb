@@ -94,7 +94,7 @@ function DataType({ data_type_id }: DataTypeProps) {
                     className="px-4 pt-2"
                 />
             ) : null}
-            <DataList dataType={dataType} resources={dataTypeResources} />
+            <DataTable resources={dataTypeResources} />
         </div>
     );
 }
@@ -313,91 +313,99 @@ function DataTypeSource({ source, ...props }: DataTypeSourceProps) {
     );
 }
 
-interface DataListProps extends ComponentProps<"div"> {
-    dataType: DataType;
+interface DataTableProps extends ComponentProps<"div"> {
     resources: DataTypeResources;
 }
-function DataList({ dataType, resources, ...props }: DataListProps) {
+function DataTable({ resources, ...props }: DataTableProps) {
     return (
         <div {...props}>
             <div className="px-4 pt-4">
-                <h2 className="text-lg font-bold pb-2 px-4">Recent data</h2>
-                <table className="table-compact w-full [&_th]:last:w-full [&_td]:last:w-full [&_td]:text-nowrap [&_th]:first:pl-4 [&_td]:first:pl-4">
-                    <thead>
-                        <tr>
-                            <th className="bg-gray-200 dark:bg-gray-700 rounded-tl-lg">
-                                #
-                            </th>
-                            <th className="bg-gray-200 dark:bg-gray-700">
-                                Created
-                            </th>
-                            <th className="bg-gray-200 dark:bg-gray-700">By</th>
-                            <th className="bg-gray-200 dark:bg-gray-700 rounded-tr-lg"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {resources.RecentData.map((data, idx) => {
-                            const created = uuidV7ToTimestamp(data.Data.Id);
-                            let creator;
-                            let toUrl;
-                            switch (data.Data.CreatorType) {
-                                case DataCreatorTypeTransform:
-                                    const transform = resources.Transforms.find(
-                                        (transform) =>
-                                            transform.Id === data.Creator,
-                                    );
-                                    if (!transform) {
-                                        throw new Error(
-                                            "invalid data creator transform",
-                                        );
-                                    }
-                                    creator = transform.Label;
-                                    toUrl = `/data-type-transform/${uuidToString(transform.Id)}`;
-                                    break;
-                                case DataCreatorTypeUser:
-                                    const user = resources.Users.find(
-                                        (transform) =>
-                                            transform.Id === data.Creator,
-                                    );
-                                    if (!user) {
-                                        throw new Error(
-                                            "invalid data creator user",
-                                        );
-                                    }
-                                    if (user.Name) {
-                                        creator = user.Name;
-                                    } else {
-                                        creator = user.Email;
-                                    }
-                                    toUrl = `/user/${uuidToString(user.Id)}`;
-                                    break;
-                                default:
-                                    throw new Error(
-                                        "invaldi data creator type",
-                                    );
-                            }
-                            return (
-                                <tr
-                                    key={data.Data.Id.toString()}
-                                    className="group even:bg-gray-200 dark:even:bg-gray-700 \
-                                    hover:bg-primary-400 dark:hover:bg-primary-700"
-                                >
-                                    <td>{idx + 1}</td>
-                                    <td>{timestampToString(created)}</td>
-                                    <td>{creator}</td>
-                                    <td>
-                                        <div className="invisible group-hover:visible">
-                                            <Link to={toUrl}>
-                                                <Icon.Eye />
-                                            </Link>
-                                        </div>
-                                    </td>
-                                </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
+                <h2 className="text-lg font-bold pb-2">Recent data</h2>
             </div>
+            {resources.DataCount ? (
+                resources.RecentData.length ? (
+                    <DataTableInner resources={resources} />
+                ) : (
+                    <div className="px-4">No visible data</div>
+                )
+            ) : (
+                <div className="px-4">No data</div>
+            )}
         </div>
+    );
+}
+
+interface DataTableInnerProps extends ComponentProps<"table"> {
+    resources: DataTypeResources;
+}
+function DataTableInner({ resources }: DataTableInnerProps) {
+    return (
+        <table className="table-compact w-full [&_th]:last:w-full [&_td]:last:w-full [&_td]:text-nowrap [&_th]:first:pl-4 [&_td]:first:pl-4">
+            <thead>
+                <tr>
+                    <th className="bg-gray-200 dark:bg-gray-700 rounded-tl-lg">
+                        #
+                    </th>
+                    <th className="bg-gray-200 dark:bg-gray-700">Created</th>
+                    <th className="bg-gray-200 dark:bg-gray-700">By</th>
+                    <th className="bg-gray-200 dark:bg-gray-700 rounded-tr-lg"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {resources.RecentData.map((data, idx) => {
+                    const created = uuidV7ToTimestamp(data.Data.Id);
+                    let creator;
+                    let toUrl;
+                    switch (data.Data.CreatorType) {
+                        case DataCreatorTypeTransform:
+                            const transform = resources.Transforms.find(
+                                (transform) => transform.Id === data.Creator,
+                            );
+                            if (!transform) {
+                                throw new Error(
+                                    "invalid data creator transform",
+                                );
+                            }
+                            creator = transform.Label;
+                            toUrl = `/data-type-transform/${uuidToString(transform.Id)}`;
+                            break;
+                        case DataCreatorTypeUser:
+                            const user = resources.Users.find(
+                                (transform) => transform.Id === data.Creator,
+                            );
+                            if (!user) {
+                                throw new Error("invalid data creator user");
+                            }
+                            if (user.Name) {
+                                creator = user.Name;
+                            } else {
+                                creator = user.Email;
+                            }
+                            toUrl = `/user/${uuidToString(user.Id)}`;
+                            break;
+                        default:
+                            throw new Error("invaldi data creator type");
+                    }
+                    return (
+                        <tr
+                            key={data.Data.Id.toString()}
+                            className="group even:bg-gray-200 dark:even:bg-gray-700 \
+                                    hover:bg-primary-400 dark:hover:bg-primary-700"
+                        >
+                            <td>{idx + 1}</td>
+                            <td>{timestampToString(created)}</td>
+                            <td>{creator}</td>
+                            <td>
+                                <div className="invisible group-hover:visible">
+                                    <Link to={toUrl}>
+                                        <Icon.Eye />
+                                    </Link>
+                                </div>
+                            </td>
+                        </tr>
+                    );
+                })}
+            </tbody>
+        </table>
     );
 }

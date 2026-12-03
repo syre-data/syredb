@@ -1,6 +1,6 @@
 import { ErrorBoundary } from "react-error-boundary";
-import { useSuspenseQuery, useQueryClient } from "@tanstack/react-query";
-import { Suspense, type MouseEvent, useContext } from "react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import React, { Suspense, type MouseEvent, useContext } from "react";
 import { useNavigate, useParams, Link, Navigate } from "react-router";
 import Loading from "../components/Loading";
 import { StandardError } from "@/components";
@@ -18,7 +18,6 @@ import {
     PropertyTypeTimestamp,
     PropertyTypeUint,
     ValueTypeBoolean,
-    type AppError,
     type ValueType,
 } from "@/types";
 
@@ -30,7 +29,7 @@ export default function () {
 
     return (
         <ErrorBoundary FallbackComponent={DataSchemaError}>
-            <Suspense fallback={<Loading />}>
+            <Suspense fallback={<Loading className="px-4 pt-4" />}>
                 <DataSchema data_schema_id={data_schema_id} />
             </Suspense>
         </ErrorBoundary>
@@ -56,11 +55,6 @@ function DataSchema({ data_schema_id }: DataSchemaProps) {
         queryFn: async () =>
             data_service.dataSchemaResourcesGet(data_schema_id),
     });
-    const { data: data_schemas } = useSuspenseQuery({
-        queryKey: [common.QUERY_KEY_DATA_SCHEMAS],
-        queryFn: async () => data_service.dataSchemasGetAll(),
-    });
-    const queryClient = useQueryClient();
     const navigate = useNavigate();
     const ctx = useContext(Context);
     const user = ctx.user;
@@ -86,10 +80,11 @@ function DataSchema({ data_schema_id }: DataSchemaProps) {
                     <h1 className="title">{data_schema.Label}</h1>
                     <div>
                         {canModifySchema ? (
-                            <Link to={`/data-schema/${data_schema_id}/edit`}>
-                                <button type="button" className="btn-cmd">
-                                    <icon.Pen />
-                                </button>
+                            <Link
+                                to={`/data-schema/${data_schema_id}/edit`}
+                                className="inline-block btn-cmd"
+                            >
+                                <icon.Pen />
                             </Link>
                         ) : null}
                     </div>
@@ -113,7 +108,7 @@ function DataSchema({ data_schema_id }: DataSchemaProps) {
                 <h2 className="text-lg">Schema</h2>
                 <div className="flex gap-2">
                     {data_schema.Fields.map((col, idx) => (
-                        <>
+                        <React.Fragment key={idx}>
                             {idx !== 0 ? <div>|</div> : null}
                             <div
                                 key={col.Label}
@@ -123,7 +118,7 @@ function DataSchema({ data_schema_id }: DataSchemaProps) {
                                 <div>{col.Label}</div>
                                 <div>({value_type_to_string(col.DType)})</div>
                             </div>
-                        </>
+                        </React.Fragment>
                     ))}
                 </div>
             </div>

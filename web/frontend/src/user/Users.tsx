@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import icon from "../icon";
-import { Suspense, useOptimistic, useState } from "react";
+import { Suspense, useContext, useOptimistic, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import type { FallbackProps } from "react-error-boundary";
@@ -9,10 +9,17 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import * as common from "../common";
 import classNames from "classnames";
 import { StandardError } from "@/components";
-import type { User } from "@/types";
+import { DbPermissionUserCreate, type User } from "@/types";
 import { MainNav, PageUsers } from "@/components/Nav";
+import { Context } from "@/AppStateContext";
 
 export default function Users() {
+    const ctx = useContext(Context);
+    const canAddUsers = common.hasDbPermission(
+        DbPermissionUserCreate,
+        ctx.user.DbPermissions,
+    );
+
     return (
         <div className="flex">
             <MainNav
@@ -24,15 +31,15 @@ export default function Users() {
                     <div className="grow flex gap-2 px-4">
                         <h1 className="title">Users</h1>
                         <div>
-                            <Link
-                                to="/user/create"
-                                title="Add user"
-                                className="align-middle"
-                            >
-                                <button type="button" className="btn-cmd">
+                            {canAddUsers ? (
+                                <Link
+                                    to="/user/create"
+                                    title="Add user"
+                                    className="inline-block align-middle btn-cmd"
+                                >
                                     <icon.Plus />
-                                </button>
-                            </Link>
+                                </Link>
+                            ) : null}
                         </div>
                     </div>
                 </div>
@@ -64,7 +71,7 @@ function UserList() {
     const [editing, setEditing] = useState<string | null>(null);
     const { data: users } = useSuspenseQuery({
         queryKey: [common.QUERY_KEY_USER_LIST],
-        queryFn: user_service.get_users,
+        queryFn: user_service.users,
     });
     const [usersOptimistic, setUsersOptimistic] = useOptimistic<User[], User>(
         users,

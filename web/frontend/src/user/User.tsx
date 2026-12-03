@@ -110,11 +110,9 @@ function Header({ canModifyUser, userId }: HeaderProps) {
                     {canModifyUser ? (
                         <Link
                             to={`/user/${common.uuidToString(userId)}/edit`}
-                            className="align-middle"
+                            className="inline-block btn-cmd align-middle"
                         >
-                            <button type="button" className="btn-cmd">
-                                <icon.Pen />
-                            </button>
+                            <icon.Pen />
                         </Link>
                     ) : null}
                 </div>

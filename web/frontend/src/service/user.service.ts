@@ -16,7 +16,7 @@ function get_user_by_jwt_token(): Promise<types.User> {
     });
 }
 
-function get_users(): Promise<types.User[]> {
+function users(): Promise<types.User[]> {
     return fetch("/api/users", {
         credentials: "same-origin",
     }).then(async (res) => {
@@ -160,7 +160,7 @@ function passwordUpdate(current: string, update: string): Promise<null> {
 
 export default {
     get_user_by_jwt_token,
-    get_users,
+    users,
     update_user,
     deactivate_user,
     userCreate,

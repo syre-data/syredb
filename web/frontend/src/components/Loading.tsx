@@ -1,3 +1,8 @@
-export default function () {
-    return <div className="text-center pt-4">Loading</div>;
+import type { ComponentProps } from "react";
+
+interface Props extends ComponentProps<"div"> {
+    title?: string;
+}
+export default function ({ title, ...props }: Props) {
+    return <div {...props}>{title ?? "Loading"}</div>;
 }

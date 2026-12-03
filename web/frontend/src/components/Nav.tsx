@@ -111,7 +111,7 @@ function MainNavItem({
     return (
         <li
             className={classNames({
-                "px-4 py-2 rounded-lg": true,
+                "rounded-lg": true,
                 "bg-primary-800 font-bold": highlighted,
                 "hover:bg-gray-700": !highlighted,
             })}
@@ -119,7 +119,7 @@ function MainNavItem({
             <Link
                 to={url}
                 title={popoverTitle}
-                className="flex gap-2 items-center"
+                className="flex gap-2 items-center px-4 py-2"
             >
                 {icon} {title}
             </Link>

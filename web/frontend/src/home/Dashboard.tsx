@@ -277,11 +277,11 @@ function OrphanedDataItem({
 
 function RecentData() {
     return (
-        <div className="px-4">
+        <div className="px-4 group/recent-data">
             <div className="card">
-                <div className="group pt-2 flex items-baseline gap-2">
+                <div className="pt-2 flex items-baseline gap-2">
                     <h3 className="px-4 pb-2 text-lg font-bold">Recent data</h3>
-                    <div className="invisible group-hover:visible">
+                    <div className="invisible group-hover/recent-data:visible">
                         <Link
                             to="/data"
                             title="Browse data"
@@ -326,7 +326,7 @@ function RecentDataInner() {
             <RecentDataList data={data} />
         </div>
     ) : (
-        <div>No recent data</div>
+        <div className="px-4">No recent data</div>
     );
 }
 

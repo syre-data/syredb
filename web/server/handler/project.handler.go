@@ -31,9 +31,9 @@ func NewProjectHandler(
 	}
 }
 
-func (h *ProjectHandler) GetUserProjects(c *echo.Context) error {
+func (h *ProjectHandler) UserProjects(c *echo.Context) error {
 	user_id := c.Get(UserIdKey).(uuid.UUID)
-	projects, err := h.project_service.GetUserProjects(user_id)
+	projects, err := h.project_service.UserProjects(user_id)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -50,7 +50,7 @@ func (h *ProjectHandler) GetUserProjects(c *echo.Context) error {
 	return c.JSON(http.StatusOK, projects)
 }
 
-func (h *ProjectHandler) GetProjectWithUserPermission(c *echo.Context) error {
+func (h *ProjectHandler) ProjectWithUserPermission(c *echo.Context) error {
 	user_id := c.Get(UserIdKey).(uuid.UUID)
 	project_id, err := uuid.Parse(c.QueryParam("id"))
 	if err != nil {

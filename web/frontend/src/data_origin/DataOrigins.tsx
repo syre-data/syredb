@@ -1,13 +1,18 @@
-import { MouseButton, QUERY_KEY_DATA_ORIGINS } from "@/common";
+import { Context } from "@/AppStateContext";
+import { hasDbPermission, QUERY_KEY_DATA_ORIGINS } from "@/common";
 import { Loading, StandardError } from "@/components";
 import { MainNav, PageDataOrigins } from "@/components/Nav";
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
+import {
+    DbPermissionDataOriginCreate,
+    DbPermissionDataOriginModify,
+} from "@/types";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import classNames from "classnames";
-import { Suspense, type MouseEvent } from "react";
+import { Suspense, useContext } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 
 export default function () {
     return (
@@ -18,7 +23,7 @@ export default function () {
             />
             <main className="grow">
                 <ErrorBoundary FallbackComponent={DataOriginsError}>
-                    <Suspense fallback={<Loading />}>
+                    <Suspense fallback={<Loading className="px-4 pt-2" />}>
                         <DataOrigins />
                     </Suspense>
                 </ErrorBoundary>
@@ -38,25 +43,34 @@ function DataOriginsError({ resetErrorBoundary, error }: FallbackProps) {
 }
 
 function DataOrigins() {
+    const ctx = useContext(Context);
     const { data: origins } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DATA_ORIGINS],
         queryFn: dataService.dataOrigins,
     });
 
+    const canCreateDataOrigin = hasDbPermission(
+        DbPermissionDataOriginCreate,
+        ctx.user.DbPermissions,
+    );
+    const canModifyDataOrigin = hasDbPermission(
+        DbPermissionDataOriginModify,
+        ctx.user.DbPermissions,
+    );
     return (
         <div>
             <div className="px-4 pt-2 flex justify-between">
                 <div className="flex gap-2 items-center">
                     <h1 className="title">Data origins</h1>
                     <div className="h-full">
-                        <Link to="/data-origin/create" className="align-middle">
-                            <button
-                                type="button"
-                                className="btn-cmd align-middle"
+                        {canCreateDataOrigin ? (
+                            <Link
+                                to="/data-origin/create"
+                                className="inline-block btn-cmd align-middle"
                             >
                                 <Icon.Plus />
-                            </button>
-                        </Link>
+                            </Link>
+                        ) : null}
                     </div>
                 </div>
             </div>
@@ -77,17 +91,15 @@ function DataOrigins() {
                                 <td>{origin.Description}</td>
                                 <td>
                                     <div className="invisible group-hover:visible">
-                                        <Link
-                                            to={`/data-origin/${origin.Id}/edit`}
-                                            title="Edit"
-                                        >
-                                            <button
-                                                type="button"
-                                                className="btn-cmd"
+                                        {canModifyDataOrigin ? (
+                                            <Link
+                                                to={`/data-origin/${origin.Id}/edit`}
+                                                title="Edit"
+                                                className="inline-block btn-cmd"
                                             >
                                                 <Icon.Pen />
-                                            </button>
-                                        </Link>
+                                            </Link>
+                                        ) : null}
                                     </div>
                                 </td>
                             </tr>

@@ -1,3 +1,4 @@
+import { Context } from "@/AppStateContext";
 import {
     hasProjectPermission,
     MouseButton,
@@ -48,6 +49,7 @@ import {
 import classNames from "classnames";
 import React, {
     Suspense,
+    useContext,
     useMemo,
     useState,
     type ComponentProps,
@@ -91,14 +93,20 @@ interface ProjectProps {
     projectId: uuid.UUIDTypes;
 }
 function Project({ projectId }: ProjectProps) {
+    const ctx = useContext(Context);
     const { data: resources } = useSuspenseQuery({
         queryKey: [QUERY_KEY_PROJECT_RESOURCES, projectId],
         queryFn: async () => await projectService.projectResources(projectId),
     });
 
+    const userPermissions = resources.Permissions[ctx.user.Id.toString()];
+    if (!userPermissions) {
+        throw new Error("could not get app state context");
+    }
+
     const canModifyProject = hasProjectPermission(
         ProjectPermissionModify,
-        resources.ProjectPermissions,
+        userPermissions,
     );
     return (
         <div>
@@ -132,7 +140,7 @@ function Project({ projectId }: ProjectProps) {
             </div>
             <HeaderCards
                 dataCount={resources.Data.length}
-                userCount={resources.Users.length}
+                userCount={Object.keys(resources.Permissions).length}
                 className="pt-4 px-4"
             />
             <ProjectData

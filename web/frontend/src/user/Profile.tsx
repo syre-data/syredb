@@ -27,7 +27,7 @@ export default function () {
                 className="sticky top-0 h-screen py-2"
             />
             <ErrorBoundary FallbackComponent={ProfileError}>
-                <Suspense fallback={<Loading />}>
+                <Suspense fallback={<Loading className="px-4 pt-4" />}>
                     <UserProfile className="grow" />
                 </Suspense>
             </ErrorBoundary>
@@ -176,6 +176,16 @@ function PasswordUpdate() {
             .passwordUpdate(current, password)
             .then((_) => {
                 toast.success("Password updated");
+                currentInput.value = "";
+
+                const newInput = document.getElementById(
+                    "password-new",
+                )! as HTMLInputElement;
+                const repeatInput = document.getElementById(
+                    "password-repeat",
+                )! as HTMLInputElement;
+                newInput.value = "";
+                repeatInput.value = "";
             })
             .catch((resp) => {
                 if (resp.status === StatusCodes.UNAUTHORIZED) {

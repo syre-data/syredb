@@ -355,7 +355,6 @@ interface PasswordResetProps {
 }
 function PasswordReset({ user }: PasswordResetProps) {
     const [pending, setPending] = useState(false);
-    const [message, setMessage] = useState("");
 
     async function confirm_reset(e: MouseEvent) {
         if (e.button !== common.MouseButton.Primary) {
@@ -375,12 +374,12 @@ function PasswordReset({ user }: PasswordResetProps) {
             .passwordReset(user.Id)
             .catch((err: AppError) => {
                 if (err.cause === APP_ERR_EMAIL_NOT_SENT) {
-                    setMessage(
+                    toast.error(
                         `Could not send user email. Alert them their new password is ${err.payload}`,
                     );
                 } else {
                     console.debug(err);
-                    setMessage("Could not reset password");
+                    toast.error("Could not reset password");
                 }
             })
             .finally(() => {
@@ -399,7 +398,6 @@ function PasswordReset({ user }: PasswordResetProps) {
             >
                 Reset password
             </button>
-            <div>{message}</div>
         </div>
     );
 }
