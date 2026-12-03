@@ -308,6 +308,7 @@ func register_routes(
 
 	api.PUT("/logout", auth.Deactivate)
 	api.GET("/app/db-permissions", app.DbPermissions)
+	api.GET("/app/project-permissions", app.ProjectPermissions)
 	api.GET("/user", user.UserGet)
 	api.PUT("/user", user.UserUpdate)
 	api.POST("/user/create", user.UserCreate)

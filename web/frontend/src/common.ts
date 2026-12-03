@@ -2,6 +2,7 @@ import * as types from "@/types";
 import { stringify, type UUIDTypes } from "uuid";
 
 export const QUERY_KEY_DB_PERMISSIONS = "db_permissions";
+export const QUERY_KEY_PROJECT_PERMISSIONS = "project_permissions";
 export const QUERY_KEY_USER = "user";
 export const QUERY_KEY_USER_LIST = "get_users_list";
 export const QUERY_KEY_DATA_SCHEMAS = "data_schemas";

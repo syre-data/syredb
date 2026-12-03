@@ -59,7 +59,7 @@ function User({ userId }: UserProps) {
     });
     const { data: dbPermissions } = useSuspenseQuery({
         queryKey: [common.QUERY_KEY_DB_PERMISSIONS],
-        queryFn: appService.getDbPermissions,
+        queryFn: appService.dbPermissions,
     });
 
     const permissions = user.DbPermissions.map((perm) => {

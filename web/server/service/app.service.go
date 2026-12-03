@@ -124,16 +124,36 @@ func (s *AppService) SendMail(to string, subject string, body string) error {
 	return nil
 }
 
-type DbPermissionRecord struct {
+type DbPermissionRx struct {
 	Id          string `db:"_id"`
 	Label       string `db:"label"`
 	Description string `db:"description"`
 }
 
-func (s *AppService) DbPermissionsAll() ([]DbPermissionRecord, error) {
+func (s *AppService) DbPermissionsAll() ([]DbPermissionRx, error) {
 	query := "SELECT _id, label, description FROM _db_permission_"
 	rows, _ := s.db.Conn.Query(s.ctx, query)
-	permissions, err := pgx.CollectRows(rows, pgx.RowToStructByName[DbPermissionRecord])
+	permissions, err := pgx.CollectRows(rows, pgx.RowToStructByName[DbPermissionRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+		).Error("could not get db permissions")
+		return nil, err
+	}
+
+	return permissions, nil
+}
+
+type ProjectPermissionRx struct {
+	Id          string `db:"_id"`
+	Label       string `db:"label"`
+	Description string `db:"description"`
+}
+
+func (s *AppService) ProjectPermissionsAll() ([]ProjectPermissionRx, error) {
+	query := "SELECT _id, label, description FROM _project_permission_"
+	rows, _ := s.db.Conn.Query(s.ctx, query)
+	permissions, err := pgx.CollectRows(rows, pgx.RowToStructByName[ProjectPermissionRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,

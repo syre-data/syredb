@@ -16,6 +16,8 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import {
     hasProjectPermission,
     MouseButton,
+    QUERY_KEY_DB_PERMISSIONS,
+    QUERY_KEY_PROJECT_PERMISSIONS,
     QUERY_KEY_PROJECT_USER_PERMISSIONS,
     QUERY_KEY_PROJECT_WITH_USER_PERMISSIONS,
     uuidToString,
@@ -28,6 +30,7 @@ import {
     ProjectPermissionRead,
     type Project,
     type ProjectPermission,
+    type ProjectPermissionRx,
     type ProjectUserPermissionsUpdateDirectives,
     type User,
 } from "@/types";
@@ -36,6 +39,7 @@ import { VisibilityFormToggle } from "@/components/Visibility";
 import type { UUIDTypes } from "uuid";
 import classNames from "classnames";
 import { default as UserSearchComponent } from "@/components/UserSearch";
+import appService from "@/service/app.service";
 
 export default function () {
     const { project_id } = useParams();
@@ -514,6 +518,11 @@ function ProjectUserPermissionsList({
     users,
     ...props
 }: ProjectUserPermissionsListProps) {
+    const { data: projectPermissions } = useSuspenseQuery({
+        queryKey: [QUERY_KEY_PROJECT_PERMISSIONS],
+        queryFn: appService.projectPermissions,
+    });
+
     function submit(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
         form.handleSubmit();
@@ -536,6 +545,7 @@ function ProjectUserPermissionsList({
                                         form={form}
                                         idx={idx}
                                         user={user}
+                                        projectPermissions={projectPermissions}
                                     />
                                 );
                             },
@@ -605,11 +615,13 @@ interface ProjectUserPermissionsItemProps extends ComponentProps<"li"> {
     form: useFormProjectPermissionsApi;
     idx: number;
     user: User;
+    projectPermissions: ProjectPermissionRx[];
 }
 function ProjectUserPermissionsItem({
     form,
     idx,
     user,
+    projectPermissions,
     className,
     ...props
 }: ProjectUserPermissionsItemProps) {
@@ -665,6 +677,33 @@ function ProjectUserPermissionsItem({
         form.removeFieldValue("permissions", idx);
     }
 
+    let projectPermOwner: ProjectPermissionRx,
+        projectPermRead: ProjectPermissionRx,
+        projectPermModify: ProjectPermissionRx,
+        projectPermDataCreate: ProjectPermissionRx,
+        projectPermDataGroupCreate: ProjectPermissionRx;
+    for (const perm of projectPermissions) {
+        switch (perm.Id) {
+            case ProjectPermissionOwner:
+                projectPermOwner = perm;
+                break;
+            case ProjectPermissionRead:
+                projectPermRead = perm;
+                break;
+            case ProjectPermissionModify:
+                projectPermModify = perm;
+                break;
+            case ProjectPermissionDataCreate:
+                projectPermDataCreate = perm;
+                break;
+            case ProjectPermissionDataGroupCreate:
+                projectPermDataGroupCreate = perm;
+                break;
+            default:
+                throw new Error(`invalid project permission ${perm.Id}`);
+        }
+    }
+
     return (
         <form.Field name={`permissions[${idx}]`}>
             {(field) => {
@@ -685,18 +724,20 @@ function ProjectUserPermissionsItem({
                         <div className="col-2">
                             <ul className="flex gap-2">
                                 <li>
-                                    <label>
+                                    <label title={projectPermOwner.Description}>
                                         <input
                                             type="checkbox"
                                             value={ProjectPermissionOwner}
                                             checked={isOwner}
                                             onChange={toggleOwner}
                                         />
-                                        <span className="pl-2">Owner</span>
+                                        <span className="pl-2">
+                                            {projectPermOwner.Label}
+                                        </span>
                                     </label>
                                 </li>
                                 <li>
-                                    <label>
+                                    <label title={projectPermRead.Description}>
                                         <input
                                             type="checkbox"
                                             value={ProjectPermissionRead}
@@ -712,11 +753,15 @@ function ProjectUserPermissionsItem({
                                             }
                                             disabled={isOwner}
                                         />
-                                        <span className="pl-2">Read</span>
+                                        <span className="pl-2">
+                                            {projectPermRead.Label}
+                                        </span>
                                     </label>
                                 </li>
                                 <li>
-                                    <label>
+                                    <label
+                                        title={projectPermModify.Description}
+                                    >
                                         <input
                                             type="checkbox"
                                             value={ProjectPermissionModify}
@@ -733,12 +778,16 @@ function ProjectUserPermissionsItem({
                                             disabled={isOwner}
                                         />
                                         <span className="pl-2">
-                                            Modify project
+                                            {projectPermModify.Label}
                                         </span>
                                     </label>
                                 </li>
                                 <li>
-                                    <label>
+                                    <label
+                                        title={
+                                            projectPermDataCreate.Description
+                                        }
+                                    >
                                         <input
                                             type="checkbox"
                                             value={ProjectPermissionDataCreate}
@@ -755,12 +804,16 @@ function ProjectUserPermissionsItem({
                                             disabled={isOwner}
                                         />
                                         <span className="pl-2">
-                                            Create data
+                                            {projectPermDataCreate.Label}
                                         </span>
                                     </label>
                                 </li>
                                 <li>
-                                    <label>
+                                    <label
+                                        title={
+                                            projectPermDataGroupCreate.Description
+                                        }
+                                    >
                                         <input
                                             type="checkbox"
                                             value={
@@ -779,7 +832,7 @@ function ProjectUserPermissionsItem({
                                             disabled={isOwner}
                                         />
                                         <span className="pl-2">
-                                            Create data groups
+                                            {projectPermDataGroupCreate.Label}
                                         </span>
                                     </label>
                                 </li>

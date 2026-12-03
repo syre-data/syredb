@@ -76,7 +76,7 @@ function UserEdit({ user_id }: UserEditProps) {
     });
     const { data: db_permissions } = useSuspenseQuery({
         queryKey: [common.QUERY_KEY_DB_PERMISSIONS],
-        queryFn: app_service.getDbPermissions,
+        queryFn: app_service.dbPermissions,
     });
     const queryClient = useQueryClient();
 

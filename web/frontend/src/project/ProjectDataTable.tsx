@@ -27,7 +27,14 @@ import {
     type SourceFileInfo,
     type User,
 } from "@/types";
-import { useDismiss, useFloating, useInteractions } from "@floating-ui/react";
+import {
+    flip,
+    offset,
+    shift,
+    useDismiss,
+    useFloating,
+    useInteractions,
+} from "@floating-ui/react";
 import { noop, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
     createColumnHelper,
@@ -373,9 +380,9 @@ function DataRowActions({ cell }: DataRowActionsProps) {
     const [previewOpen, setPreviewOpen] = useState(false);
     const { refs, floatingStyles, context } = useFloating({
         placement: "right-start",
-
         open: previewOpen,
         onOpenChange: setPreviewOpen,
+        middleware: [offset(4), flip(), shift()],
     });
     const dismissPreview = useDismiss(context);
     const { getReferenceProps, getFloatingProps } = useInteractions([
@@ -406,7 +413,7 @@ function DataRowActions({ cell }: DataRowActionsProps) {
         parent_elm.scrollIntoView();
     }
 
-    async function fetch_preview() {
+    async function fetchPreview() {
         queryClient.query({
             queryKey: [QUERY_KEY_DATA_PREVIEW, dataId],
             queryFn: async () =>
@@ -414,7 +421,7 @@ function DataRowActions({ cell }: DataRowActionsProps) {
         });
     }
 
-    function open_preview(e: MouseEvent<HTMLButtonElement>) {
+    function openPreview(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
             return;
         }
@@ -449,7 +456,7 @@ function DataRowActions({ cell }: DataRowActionsProps) {
                     </button>
                 </Link>
             </div>
-            <div {...getReferenceProps()}>
+            <div ref={refs.setReference} {...getReferenceProps()}>
                 <button
                     type="button"
                     className={
@@ -457,9 +464,9 @@ function DataRowActions({ cell }: DataRowActionsProps) {
                         bg-white hover:bg-gray-100 dark:bg-gray-700 dark:hover:bg-gray-800"
                     }
                     title="Preview values"
-                    onFocus={fetch_preview}
-                    onMouseEnter={fetch_preview}
-                    onMouseDown={open_preview}
+                    onFocus={fetchPreview}
+                    onMouseEnter={fetchPreview}
+                    onMouseDown={openPreview}
                 >
                     <Icon.MagnifyingGlass />
                 </button>
@@ -474,18 +481,19 @@ function DataRowActions({ cell }: DataRowActionsProps) {
                     <Icon.Download />
                 </a>
             </div>
-            {previewOpen ? (
-                <div>
+            {previewOpen && (
+                <div
+                    ref={refs.setFloating}
+                    style={floatingStyles}
+                    {...getFloatingProps}
+                >
                     <DataPreview
-                        ref={refs.setFloating}
-                        style={floatingStyles}
-                        floatingProps={getFloatingProps}
                         data_id={dataId}
                         storage={dataType.Storage}
                         setPreviewOpen={setPreviewOpen}
                     />
                 </div>
-            ) : null}
+            )}
         </div>
     );
 }
@@ -614,7 +622,7 @@ function ProjectDataTableColumnSelector({
                         <div
                             ref={refs.setFloating}
                             style={floatingStyles}
-                            className="px-4 py-2 bg-white dark:bg-gray-700 border rounded"
+                            className="px-4 py-2 bg-white dark:bg-gray-700 border rounded shadow"
                             {...getFloatingProps}
                         >
                             <div>
@@ -636,6 +644,7 @@ function ProjectDataTableColumnSelector({
                                     />
                                     <div>All</div>
                                 </label>
+                                <hr />
                             </div>
                             {table
                                 .getColumn("properties")!
@@ -812,30 +821,15 @@ function ProjectDataRow({
 }
 
 interface DataPreviewProps {
-    ref: Ref<HTMLDivElement>;
-    style: React.CSSProperties;
-    floatingProps: (
-        userProps?: React.HTMLProps<HTMLElement>,
-    ) => Record<string, unknown>;
     data_id: UUIDTypes;
     storage: DataStorage;
     setPreviewOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
-function DataPreview({
-    ref,
-    style,
-    floatingProps,
-    data_id,
-    storage,
-    setPreviewOpen,
-}: DataPreviewProps) {
+function DataPreview({ data_id, storage, setPreviewOpen }: DataPreviewProps) {
     return (
         <ErrorBoundary FallbackComponent={DataPreviewError}>
             <Suspense fallback={<Loading className="px-4 pt-4" />}>
                 <DataPreviewInner
-                    ref={ref}
-                    style={style}
-                    floatingProps={floatingProps}
                     data_id={data_id}
                     storage={storage}
                     setPreviewOpen={setPreviewOpen}
@@ -856,21 +850,11 @@ function DataPreviewError({ error, resetErrorBoundary }: FallbackProps) {
 }
 
 interface DataPreviewInnerProps {
-    ref: Ref<HTMLDivElement>;
-    style: React.CSSProperties;
-    floatingProps: (
-        userProps?: React.HTMLProps<HTMLElement>,
-    ) => Record<string, unknown>;
     data_id: UUIDTypes;
     storage: DataStorage;
     setPreviewOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
-function DataPreviewInner({
-    ref,
-    style,
-    floatingProps,
-    data_id,
-}: DataPreviewInnerProps) {
+function DataPreviewInner({ data_id }: DataPreviewInnerProps) {
     const { data: preview } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DATA_PREVIEW, data_id],
         queryFn: async () => await dataService.dataPreview(data_id),
@@ -900,10 +884,13 @@ function DataPreviewInner({
             break;
     }
 
-    const className =
-        "bg-white dark:bg-syre-gray-900 border-2 border-secondary-700 dark:border-secondary-400 rounded";
     return (
-        <div ref={ref} style={style} className={className} {...floatingProps}>
+        <div
+            className={
+                "bg-white dark:bg-syre-gray-900 border-2 border-secondary-700 \
+                    dark:border-secondary-400 rounded"
+            }
+        >
             {previewComponent}
         </div>
     );

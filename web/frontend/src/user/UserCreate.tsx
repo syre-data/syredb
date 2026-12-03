@@ -39,7 +39,7 @@ function LoadError({ resetErrorBoundary, error }: FallbackProps) {
 function UserCreate() {
     const { data: db_permissions } = useSuspenseQuery({
         queryKey: [common.QUERY_KEY_DB_PERMISSIONS],
-        queryFn: app_service.getDbPermissions,
+        queryFn: app_service.dbPermissions,
     });
 
     const navigate = useNavigate();

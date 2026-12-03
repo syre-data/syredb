@@ -51,7 +51,7 @@ function UserProfile(props: ComponentProps<"main">) {
 
     const { data: dbPermissions } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DB_PERMISSIONS],
-        queryFn: appService.getDbPermissions,
+        queryFn: appService.dbPermissions,
     });
 
     const permissions = user.DbPermissions.map((perm) => {

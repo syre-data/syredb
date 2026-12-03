@@ -10,7 +10,12 @@ export interface FileFilter {
 }
 export interface AppService {
 }
-export interface DbPermissionRecord {
+export interface DbPermissionRx {
+  Id: string;
+  Label: string;
+  Description: string;
+}
+export interface ProjectPermissionRx {
   Id: string;
   Label: string;
   Description: string;

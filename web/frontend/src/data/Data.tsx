@@ -68,7 +68,7 @@ export default function () {
 
     return (
         <ErrorBoundary FallbackComponent={LoadError}>
-            <Suspense fallback={<Loading />}>
+            <Suspense fallback={<Loading className="px-4 pt-4" />}>
                 <Data data_id={data_id} />
             </Suspense>
         </ErrorBoundary>

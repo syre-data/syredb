@@ -2,6 +2,8 @@ import { Context } from "@/AppStateContext";
 import {
     hasProjectPermission,
     MouseButton,
+    QUERY_KEY_DB_PERMISSIONS,
+    QUERY_KEY_PROJECT_PERMISSIONS,
     QUERY_KEY_PROJECT_RESOURCES,
     uuidToString,
 } from "@/common";
@@ -35,6 +37,7 @@ import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 import { Link, redirect, useParams } from "react-router";
 import * as uuid from "uuid";
 import ProjectDataTableView from "./ProjectDataTable";
+import appService from "@/service/app.service";
 
 export default function () {
     const { project_id } = useParams();
@@ -209,6 +212,18 @@ function CollaboratorList({
     className,
     ...props
 }: CollaboratorListProps) {
+    const { data: projectPermissionRxs } = useSuspenseQuery({
+        queryKey: [QUERY_KEY_PROJECT_PERMISSIONS],
+        queryFn: appService.projectPermissions,
+    });
+
+    const projectPermissions = new Map(
+        projectPermissionRxs.map((perm) => [
+            perm.Id,
+            { label: perm.Label, description: perm.Description },
+        ]),
+    );
+
     return (
         <ul
             className={`grid grid-cols-[auto_auto] gap-x-2 gap-y-1 ${className}`}
@@ -235,9 +250,14 @@ function CollaboratorList({
                         <div className="col-2">
                             <ul className="flex gap-2">
                                 {permissions.map((permission) => {
+                                    const perminfo =
+                                        projectPermissions.get(permission)!;
                                     return (
-                                        <li className="text-sm rounded-full border px-2 py-0.5 bg-primary-600 text-white">
-                                            {permission}
+                                        <li
+                                            className="text-sm rounded-full border px-2 py-0.5 bg-primary-600 text-white"
+                                            title={perminfo.description}
+                                        >
+                                            {perminfo.label}
                                         </li>
                                     );
                                 })}
