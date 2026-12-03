@@ -9,6 +9,7 @@ import {
 } from "@/common";
 import { Loading, StandardError } from "@/components";
 import { typeIsNumeric, valueToString } from "@/components/Property";
+import UserDisplay from "@/components/UserDisplay";
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
 import projectService from "@/service/project.service";
@@ -28,6 +29,8 @@ import {
     type DataValuesPreviewInternal,
     type DataValuesPreviewInternalMultiple,
     type ProjectData,
+    type ProjectPermission,
+    type ProjectResources,
     type SchemaFieldValues,
     type SourceFileInfo,
     type User,
@@ -138,11 +141,7 @@ function Project({ projectId }: ProjectProps) {
             <div className="px-4 text-secondary">
                 {resources.Project.Description}
             </div>
-            <HeaderCards
-                dataCount={resources.Data.length}
-                userCount={Object.keys(resources.Permissions).length}
-                className="pt-4 px-4"
-            />
+            <HeaderCards resources={resources} className="pt-4 px-4" />
             <ProjectData
                 projectId={projectId}
                 data={resources.Data}
@@ -157,15 +156,34 @@ function Project({ projectId }: ProjectProps) {
 }
 
 interface HeaderCardsProps extends ComponentProps<"div"> {
-    dataCount: number;
-    userCount: number;
+    resources: ProjectResources;
 }
-function HeaderCards({
-    dataCount,
-    userCount,
-    className,
-    ...props
-}: HeaderCardsProps) {
+function HeaderCards({ resources, className, ...props }: HeaderCardsProps) {
+    const [userListOpen, setUserListOpen] = useState(false);
+    const {
+        refs,
+        floatingStyles,
+        context: ctxFloat,
+    } = useFloating({
+        placement: "right",
+        open: userListOpen,
+        onOpenChange: setUserListOpen,
+    });
+    const dismissUserList = useDismiss(ctxFloat);
+    const { getReferenceProps, getFloatingProps } = useInteractions([
+        dismissUserList,
+    ]);
+
+    function openUserList(e: MouseEvent<HTMLDivElement>) {
+        if (e.button !== MouseButton.Primary) {
+            return;
+        }
+
+        setUserListOpen(true);
+    }
+
+    const dataCount = resources.Data.length;
+    const collaboratorCount = Object.keys(resources.Permissions).length;
     return (
         <div className={`flex gap-4 ${className}`} {...props}>
             <div className="card">
@@ -177,16 +195,87 @@ function HeaderCards({
                     <div>{dataCount}</div>
                 </div>
             </div>
-            <div className="card">
-                <div className="px-4 pt-2">Collaborators</div>
-                <div className="flex items-center justify-end px-4 pb-2 text-right text-lg font-bold">
-                    <div className="pr-2">
-                        <Icon.Users />
+            <>
+                <div
+                    ref={refs.setReference}
+                    className="card cursor-pointer"
+                    onMouseDown={openUserList}
+                    {...getReferenceProps()}
+                >
+                    <div className="px-4 pt-2">Collaborators</div>
+                    <div className="flex items-center justify-end px-4 pb-2 text-right text-lg font-bold">
+                        <div className="pr-2">
+                            <Icon.Users />
+                        </div>
+                        <div>{collaboratorCount}</div>
                     </div>
-                    <div>{userCount}</div>
                 </div>
-            </div>
+                {userListOpen && (
+                    <div
+                        ref={refs.setFloating}
+                        style={floatingStyles}
+                        {...getFloatingProps()}
+                        className="px-4 py-2 rounded border shadow dark:border-2"
+                    >
+                        <CollaboratorList
+                            permissions={resources.Permissions}
+                            users={resources.Users}
+                        />
+                    </div>
+                )}
+            </>
         </div>
+    );
+}
+
+interface CollaboratorListProps extends ComponentProps<"ul"> {
+    permissions: { [key: string]: ProjectPermission[] };
+    users: User[];
+}
+function CollaboratorList({
+    permissions,
+    users,
+    className,
+    ...props
+}: CollaboratorListProps) {
+    return (
+        <ul
+            className={`grid grid-cols-[auto_auto] gap-x-2 gap-y-1 ${className}`}
+            {...props}
+        >
+            {Object.entries(permissions).map(([user_id, permissions]) => {
+                const user = users.find((user) => user.Id === user_id);
+                if (!user) {
+                    console.error(`invalid user ${user_id}`);
+                    throw new Error("invalid user");
+                }
+
+                return (
+                    <li
+                        key={uuidToString(user_id)}
+                        className="grid col-span-full grid-cols-subgrid"
+                    >
+                        <UserDisplay
+                            email={user.Email}
+                            name={user.Name}
+                            mailto={true}
+                            className="col-1"
+                        />
+                        <div className="col-2">
+                            <ul className="flex gap-2">
+                                {permissions.map((permission) => {
+                                    return (
+                                        <li className="text-sm rounded-full border px-2 py-0.5 bg-primary-600 text-white">
+                                            {permission}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
+                    </li>
+                );
+            })}
+        </ul>
     );
 }
 
@@ -488,6 +577,7 @@ function ProjectDataTable({
                     (user: User) => creator.Id === user.Id,
                 );
                 if (!user) {
+                    console.error(`invalid user ${creator.Id}`);
                     throw new Error("invalid user creator");
                 }
 

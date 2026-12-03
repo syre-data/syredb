@@ -714,6 +714,9 @@ func (s *ProjectService) GetProjectResources(
 	project_resources.DataOrigins = origins
 
 	user_ids := user_creator_ids
+	for user := range project_resources.Permissions {
+		user_ids = append(user_ids, user)
+	}
 	users, err := s.user_service.UsersById(user_ids)
 	if err != nil {
 		s.logger.With(
