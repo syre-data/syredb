@@ -28,6 +28,7 @@ import classNames from "classnames";
 import React, {
     Suspense,
     useContext,
+    useMemo,
     useState,
     type ComponentProps,
     type MouseEvent,
@@ -310,11 +311,10 @@ function ProjectData({
     className,
     ...props
 }: ProjectDataProps) {
+    const [dataFilter, setDataFilter] = useState<null | uuid.UUIDTypes[]>(null);
     const params = new URLSearchParams();
     params.append("project", uuidToString(projectId));
     const download = `/resource/project/data?${params}`;
-
-    const [dataFilter, setDataFilter] = useState<null | uuid.UUIDTypes[]>(null);
 
     return (
         <div className={`group/table-wrapper ${className}`} {...props}>

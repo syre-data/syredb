@@ -27,6 +27,7 @@ import {
     type DataValuesPreviewInternal,
     type DataValuesPreviewInternalMultiple,
     type ProjectData,
+    type PropertyType,
     type SchemaFieldValues,
     type SourceFileInfo,
     type User,
@@ -65,72 +66,6 @@ import { data, Link } from "react-router";
 import { toast } from "sonner";
 import type { UUIDTypes } from "uuid";
 
-interface ProjectDataTableViewProps extends ComponentProps<"div"> {
-    projectId: UUIDTypes;
-    data: ProjectData[];
-    relations: { [key: string]: UUIDTypes[] };
-    types: DataType[];
-    origins: DataOriginRx[];
-    users: User[];
-    filter: UUIDTypes<Uint8Array<ArrayBufferLike>>[] | null;
-}
-export default function ProjectDataTableView({
-    projectId,
-    data,
-    relations,
-    types,
-    origins,
-    users,
-    filter,
-    ...props
-}: ProjectDataTableViewProps) {
-    if (!filter) {
-        return (
-            <ProjectDataTable
-                projectId={projectId}
-                data={data}
-                relations={relations}
-                types={types}
-                origins={origins}
-                users={users}
-                {...props}
-            />
-        );
-    } else if (filter.length == 0) {
-        return <ProjectDataFilterEmpty />;
-    } else {
-        const filteredData = data.filter((data) => filter.includes(data.Id));
-        return (
-            <div {...props}>
-                <div className="text-sm px-4 pb-2">
-                    Filtered {filteredData.length} out of {data.length} data
-                </div>
-                <ProjectDataTable
-                    projectId={projectId}
-                    data={filteredData}
-                    relations={relations}
-                    types={types}
-                    origins={origins}
-                    users={users}
-                />
-            </div>
-        );
-    }
-}
-
-function ProjectDataFilterEmpty() {
-    return <div className="pt-2 px-4 text-lg">No data match your query</div>;
-}
-
-interface ProjectDataTableProps extends ComponentProps<"div"> {
-    projectId: UUIDTypes;
-    data: ProjectData[];
-    relations: { [key: string]: UUIDTypes[] };
-    types: DataType[];
-    origins: DataOriginRx[];
-    users: User[];
-}
-
 interface ProjectDataTableMeta {
     projectId: UUIDTypes;
     dataTypes: DataType[];
@@ -154,41 +89,20 @@ const dataTableFeatures = tableFeatures({
     columnMeta: {} as ProjectDataColumnMeta,
 });
 
-function ProjectDataTable({
-    projectId,
-    data,
-    relations,
-    types,
-    origins,
-    users,
-    ...props
-}: ProjectDataTableProps) {
-    const propertiesAll = data.flatMap((datum) =>
-        datum.Properties
-            ? datum.Properties.map((property) => {
-                  return {
-                      _id: `${property.Key}.${property.Type}`,
-                      key: property.Key,
-                      kind: property.Type,
-                  };
-              })
-            : [],
-    );
-    const propertyInfo = [
-        ...new Map(
-            propertiesAll.map((property) => [property._id, property]),
-        ).values(),
-    ];
-    propertyInfo.sort((a, b) => {
-        if (a._id < b._id) {
-            return -1;
-        }
-        if (b._id < a._id) {
-            return 1;
-        }
-        throw new Error("property set was not unique");
-    });
-
+function useTableData(
+    projectId: UUIDTypes,
+    data: ProjectData[],
+    dataFilter: UUIDTypes[] | null,
+    propertyInfo: {
+        _id: string;
+        key: string;
+        kind: PropertyType;
+    }[],
+    relations: { [key: string]: UUIDTypes[] },
+    types: DataType[],
+    origins: DataOriginRx[],
+    users: User[],
+) {
     async function downloadSelected(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
             return;
@@ -219,9 +133,7 @@ function ProjectDataTable({
     const colSelect = colHelper.group({
         id: "select",
         header: ({ table }) => {
-            const selectionCount = table
-                .getRowModel()
-                .rows.filter((row) => row.getIsSelected()).length;
+            const selectionCount = table.getSelectedRowIds().length;
             return (
                 <button
                     type="button"
@@ -436,11 +348,23 @@ function ProjectDataTable({
         }
     }
 
+    const filteredData = useMemo(
+        () =>
+            data.filter((data) => {
+                if (dataFilter === null) {
+                    return true;
+                }
+
+                return dataFilter.includes(data.Id);
+            }),
+        [data, dataFilter],
+    );
+
     const table = useTable({
         key: "project-data-table",
         features: dataTableFeatures,
         columns,
-        data,
+        data: filteredData,
         getRowId: (data) => uuidToString(data.Id),
         meta: {
             projectId: projectId,
@@ -451,6 +375,121 @@ function ProjectDataTable({
         },
     });
 
+    return table;
+}
+type useTableDataApi = ReturnType<typeof useTableData>;
+
+interface ProjectDataTableViewProps extends ComponentProps<"div"> {
+    projectId: UUIDTypes;
+    data: ProjectData[];
+    relations: { [key: string]: UUIDTypes[] };
+    types: DataType[];
+    origins: DataOriginRx[];
+    users: User[];
+    filter: UUIDTypes[] | null;
+}
+export default function ProjectDataTableView({
+    projectId,
+    data,
+    relations,
+    types,
+    origins,
+    users,
+    filter,
+    ...props
+}: ProjectDataTableViewProps) {
+    const propertiesAll = data.flatMap((datum) =>
+        datum.Properties
+            ? datum.Properties.map((property) => {
+                  return {
+                      _id: `${property.Key}.${property.Type}`,
+                      key: property.Key,
+                      kind: property.Type,
+                  };
+              })
+            : [],
+    );
+    const propertyInfo = [
+        ...new Map(
+            propertiesAll.map((property) => [property._id, property]),
+        ).values(),
+    ];
+    propertyInfo.sort((a, b) => {
+        if (a._id < b._id) {
+            return -1;
+        }
+        if (b._id < a._id) {
+            return 1;
+        }
+        throw new Error("property set was not unique");
+    });
+
+    const table = useTableData(
+        projectId,
+        data,
+        filter,
+        propertyInfo,
+        relations,
+        types,
+        origins,
+        users,
+    );
+
+    if (!filter) {
+        return <ProjectDataTable data={data} table={table} {...props} />;
+    }
+    if (filter.length == 0) {
+        const rowsSelectedCount = table.getSelectedRowIds().length;
+        return <ProjectDataFilterEmpty rowsSelectedCount={rowsSelectedCount} />;
+    }
+
+    const filteredData = data.filter((data) => filter.includes(data.Id));
+    const selectedRows = table.getSelectedRowIds();
+    const selectedExcludedData = selectedRows.filter(
+        (id) => !filter.includes(id),
+    ).length;
+    return (
+        <div {...props}>
+            <div className="flex gap-4 text-sm px-4 pb-2">
+                <div>
+                    Filtered {filteredData.length} of {data.length} data records
+                </div>
+                {selectedExcludedData > 0 && (
+                    <div className="text-secondary">
+                        {selectedExcludedData} of {selectedRows.length} selected
+                        rows hidden
+                    </div>
+                )}
+            </div>
+            <ProjectDataTable table={table} data={filteredData} />
+        </div>
+    );
+}
+
+interface ProjectDataFilterEmptyProps {
+    rowsSelectedCount: number;
+}
+function ProjectDataFilterEmpty({
+    rowsSelectedCount,
+}: ProjectDataFilterEmptyProps) {
+    return (
+        <div>
+            <div className="pt-2 px-4 text-lg">No data match your query</div>
+            {rowsSelectedCount > 0 && (
+                <div className="pt-2 px-4 text-secondary">
+                    ({rowsSelectedCount} selected rows hidden)
+                </div>
+            )}
+        </div>
+    );
+}
+
+interface ProjectDataTableProps extends ComponentProps<"div"> {
+    data: ProjectData[];
+    table: useTableDataApi;
+}
+
+function ProjectDataTable({ table, data, ...props }: ProjectDataTableProps) {
     return (
         <div {...props}>
             <ProjectDataTableColumnSelector
