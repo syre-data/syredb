@@ -73,7 +73,7 @@ func (d *ScriptDaemon) processTransformJobs() {
 		return
 	}
 
-	var transform_ids []uuid.UUID
+	var transform_ids uuid.UUIDs
 	for _, job := range jobs {
 		if !slices.Contains(transform_ids, job.Transform) {
 			transform_ids = append(transform_ids, job.Transform)
@@ -156,7 +156,7 @@ type transformInfo struct {
 	Destination service.DataType
 }
 
-func (d *ScriptDaemon) transformsById(transforms []uuid.UUID) ([]transformInfo, error) {
+func (d *ScriptDaemon) transformsById(transforms uuid.UUIDs) ([]transformInfo, error) {
 	// TODO
 	transform_query :=
 		`SELECT _id, _source, _destination, cmd FROM data_type_transform_
@@ -171,8 +171,8 @@ func (d *ScriptDaemon) transformsById(transforms []uuid.UUID) ([]transformInfo, 
 		return nil, err
 	}
 
-	data_type_ids := make([]uuid.UUID, 0, len(transform_rxs)*2)
-	cmd_ids := make([]uuid.UUID, len(transform_rxs))
+	data_type_ids := make(uuid.UUIDs, 0, len(transform_rxs)*2)
+	cmd_ids := make(uuid.UUIDs, len(transform_rxs))
 	for idx, rx := range transform_rxs {
 		if !slices.Contains(data_type_ids, rx.Source) {
 			data_type_ids = append(data_type_ids, rx.Source)
@@ -280,7 +280,7 @@ func (d *dataTypeInfoExternal) DataStorage() service.DataStorage {
 }
 
 // dataTypesById returns `dataTypeInfoInternal` and `dataTypeInfoExternal`.
-func (d *ScriptDaemon) dataTypesById(type_ids []uuid.UUID) ([]service.DataType, error) {
+func (d *ScriptDaemon) dataTypesById(type_ids uuid.UUIDs) ([]service.DataType, error) {
 	query := "SELECT _id, _storage FROM data_type_ WHERE _id=ANY($1)"
 	rows, _ := d.db.Conn.Query(d.ctx, query, type_ids)
 	types_info, err := pgx.CollectRows(rows, pgx.RowToStructByName[dataTypeInfoBasic])
@@ -292,8 +292,8 @@ func (d *ScriptDaemon) dataTypesById(type_ids []uuid.UUID) ([]service.DataType, 
 		return nil, err
 	}
 
-	internal_storage_ids := make([]uuid.UUID, 0, len(type_ids))
-	external_storage_ids := make([]uuid.UUID, 0, len(type_ids))
+	internal_storage_ids := make(uuid.UUIDs, 0, len(type_ids))
+	external_storage_ids := make(uuid.UUIDs, 0, len(type_ids))
 	for _, data := range types_info {
 		switch data.Storage {
 		case service.DataStorageInternal:
@@ -388,7 +388,7 @@ type schemaInfo struct {
 	Schema      []service.DataSchemaField
 }
 
-func (d *ScriptDaemon) dataSchemasByTypeId(types []uuid.UUID) ([]schemaInfo, error) {
+func (d *ScriptDaemon) dataSchemasByTypeId(types uuid.UUIDs) ([]schemaInfo, error) {
 	data_type_query :=
 		`SELECT d._data_type, d._schema, s._cardinality
 		FROM data_type_schema_ d JOIN data_schema_ s ON d._schema=s._id
@@ -403,7 +403,7 @@ func (d *ScriptDaemon) dataSchemasByTypeId(types []uuid.UUID) ([]schemaInfo, err
 		return nil, err
 	}
 
-	schema_ids := make([]uuid.UUID, 0, len(dt_schemas))
+	schema_ids := make(uuid.UUIDs, 0, len(dt_schemas))
 	for _, schema := range dt_schemas {
 		if !slices.Contains(schema_ids, schema.Schema) {
 			schema_ids = append(schema_ids, schema.Schema)
@@ -460,7 +460,7 @@ type dataSourceInfo struct {
 	MediaTypes  []string                      `db:"media_types"`
 }
 
-func (d *ScriptDaemon) dataSourcesByTypeId(types []uuid.UUID) ([]dataSourceInfo, error) {
+func (d *ScriptDaemon) dataSourcesByTypeId(types uuid.UUIDs) ([]dataSourceInfo, error) {
 	query :=
 		`SELECT _id, _data_type, _label, _required, _cardinality, media_types 
 		FROM data_type_source_ WHERE _data_type=ANY($1)`
@@ -1252,7 +1252,7 @@ func (d *ScriptDaemon) createTransformDataValues(
 	data uuid.UUID,
 	format ValuesFileFormat,
 ) (*os.File, error) {
-	values_arr, err := d.data_service.DataValuesByIds([]uuid.UUID{data})
+	values_arr, err := d.data_service.DataValuesByIds(uuid.UUIDs{data})
 	if err != nil {
 		d.logger.With(
 			"error", err,

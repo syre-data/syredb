@@ -392,7 +392,7 @@ export interface DataRxUpdate {
   Visibility: Visibility;
 }
 export interface DataResourcesUpdateResult {
-  NotesCreated: uuid.UUIDTypes[];
+  NotesCreated: any /* uuid.UUIDs */;
 }
 export interface PropertyValueUpdate {
   Key: string;
@@ -528,7 +528,7 @@ export interface ProjectDataGroup {
   Label: string;
   Description: string;
   Properties: Property[];
-  Samples: uuid.UUIDTypes[];
+  Samples: any /* uuid.UUIDs */;
 }
 export interface DataGroupRelation {
   Parent: uuid.UUIDTypes;
@@ -542,7 +542,7 @@ export interface ProjectResources {
   DataTypes: DataType[];
   DataSchemas: DataSchema[];
   DataOrigins: DataOriginRx[];
-  DataRelations: { [key: uuid.UUIDTypes]: uuid.UUIDTypes[]};
+  DataRelations: { [key: uuid.UUIDTypes]: any /* uuid.UUIDs */};
   DataGroups: ProjectDataGroup[];
   DataGroupRelations: DataGroupRelation[];
   ProjectNoteCount: number /* uint */;

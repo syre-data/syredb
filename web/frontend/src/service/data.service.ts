@@ -177,12 +177,23 @@ function downloadDataSingle(data: uuid.UUIDTypes): Promise<null> {
     });
 }
 
-function downloadDataMultiple(
-    data: uuid.UUIDTypes[],
+function downloadProjectData(
     project: uuid.UUIDTypes,
-    hierarchy: types.SaveDataHierarchy[],
-) {
-    throw new Error("not yet implemented");
+    data: uuid.UUIDTypes[],
+): Promise<Blob> {
+    return fetch("/resource/data", {
+        credentials: "same-origin",
+        method: "post",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project, data }),
+    }).then(async (res) => {
+        if (!res.ok) {
+            const data = (await res.json()) as types.AppError;
+            throw new AppError(res.status, data);
+        }
+
+        return await res.blob();
+    });
 }
 
 function downloadDataSource(
@@ -714,7 +725,7 @@ export default {
     dataSchemaResourcesGet,
     downloadProjectDataAll,
     downloadDataSingle,
-    downloadDataMultiple,
+    downloadProjectData,
     downloadDataSource,
     downloadDataSourceIndex,
     parseDataFileToSchema,

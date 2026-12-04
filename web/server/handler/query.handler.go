@@ -63,7 +63,7 @@ func (h *QueryHandler) DataSearch(c *echo.Context) error {
 		})
 	}
 
-	var data []uuid.UUID
+	var data uuid.UUIDs
 	if searchQuery.Project == uuid.Nil {
 		data, err = h.query_service.SearchData(user_id, exprs)
 		if err != nil {

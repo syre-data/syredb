@@ -90,7 +90,7 @@ func (s *ProjectService) ProjectById(id uuid.UUID) (Project, bool, error) {
 }
 
 // Get multiple projects by id.
-func (s *ProjectService) ProjectsById(id []uuid.UUID) ([]Project, error) {
+func (s *ProjectService) ProjectsById(id uuid.UUIDs) ([]Project, error) {
 	query :=
 		`SELECT _id, _creator, label, description, visibility FROM project_ 
 		WHERE _id=ANY($1)`
@@ -287,7 +287,7 @@ func (s *ProjectService) ProjectUserPermissions(
 
 // Get a user's permissions on multiple projects.
 func (s *ProjectService) ProjectsUserPermissions(
-	projects []uuid.UUID,
+	projects uuid.UUIDs,
 	user uuid.UUID,
 ) (map[uuid.UUID][]ProjectPermission, error) {
 	type rx struct {
@@ -504,7 +504,7 @@ type ProjectDataGroup struct {
 	Label       string
 	Description string
 	Properties  []Property
-	Samples     []uuid.UUID
+	Samples     uuid.UUIDs
 }
 
 type DataGroupRelation struct {
@@ -520,7 +520,7 @@ type ProjectResources struct {
 	DataTypes          []DataType
 	DataSchemas        []DataSchema
 	DataOrigins        []DataOriginRx
-	DataRelations      map[uuid.UUID][]uuid.UUID
+	DataRelations      map[uuid.UUID]uuid.UUIDs
 	DataGroups         []ProjectDataGroup
 	DataGroupRelations []DataGroupRelation
 	ProjectNoteCount   uint
@@ -626,7 +626,7 @@ func (s *ProjectService) GetProjectResources(
 		).Error("could not get project data memberships")
 	}
 
-	data_ids := make([]uuid.UUID, len(project_data))
+	data_ids := make(uuid.UUIDs, len(project_data))
 	for idx, data := range project_data {
 		data_ids[idx] = data.Data
 	}
@@ -634,7 +634,7 @@ func (s *ProjectService) GetProjectResources(
 	if err != nil {
 		return ProjectResources{}, err
 	}
-	data_type_ids := make([]uuid.UUID, 0, len(data_info))
+	data_type_ids := make(uuid.UUIDs, 0, len(data_info))
 	project_resources.Data = make([]ProjectData, len(data_info))
 	for idx, info := range data_info {
 		pdidx := slices.IndexFunc(project_data, func(data ProjectDataMembershipRx) bool {
@@ -688,8 +688,8 @@ func (s *ProjectService) GetProjectResources(
 		return ProjectResources{}, err
 	}
 
-	user_creator_ids := []uuid.UUID{}
-	data_origin_ids := []uuid.UUID{}
+	user_creator_ids := uuid.UUIDs{}
+	data_origin_ids := uuid.UUIDs{}
 	for _, info := range data_info {
 		if info.Creator.Type() != DataCreatorTypeUser {
 			continue
@@ -752,7 +752,7 @@ type ProjectDataInfo struct {
 func (s *ProjectService) getProjectResourcesDataInfo(
 	user_id uuid.UUID,
 	project_id uuid.UUID,
-	data_ids []uuid.UUID,
+	data_ids uuid.UUIDs,
 ) ([]ProjectDataInfo, error) {
 	info := make([]ProjectDataInfo, len(data_ids))
 	for idx, data_id := range data_ids {
@@ -764,8 +764,8 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 		s.logger.With("error", err).Error("could not query data")
 		return nil, err
 	}
-	creator_user_ids := make([]uuid.UUID, 0, len(data_ids))
-	creator_transform_ids := make([]uuid.UUID, 0, len(data_ids))
+	creator_user_ids := make(uuid.UUIDs, 0, len(data_ids))
+	creator_transform_ids := make(uuid.UUIDs, 0, len(data_ids))
 	for rows.Next() {
 		var data_id uuid.UUID
 		var data_type uuid.UUID
@@ -1095,7 +1095,7 @@ func (s *ProjectService) DataMembership(project uuid.UUID, data uuid.UUID) (Proj
 	return membership, true, nil
 }
 
-func (s *ProjectService) DataMemberships(project uuid.UUID, data []uuid.UUID) ([]ProjectDataMembershipRx, error) {
+func (s *ProjectService) DataMemberships(project uuid.UUID, data uuid.UUIDs) ([]ProjectDataMembershipRx, error) {
 	query :=
 		`SELECT _project, _data, _creator, label FROM project_data_membership_
 		WHERE _project=$1 AND _data=ANY($2)`

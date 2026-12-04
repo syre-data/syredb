@@ -368,7 +368,7 @@ func (h *ProjectHandler) ProjectUserPermissionsAll(c *echo.Context) error {
 		}
 	}
 
-	user_ids := make([]uuid.UUID, 0, len(user_permissions))
+	user_ids := make(uuid.UUIDs, 0, len(user_permissions))
 	for user_id := range user_permissions {
 		user_ids = append(user_ids, user_id)
 	}

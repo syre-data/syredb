@@ -17,5 +17,5 @@ func (r ResourceCreated) ToUrlQuery() url.Values {
 }
 
 type ResourceCreatedMultiple struct {
-	Ids []uuid.UUID `json:"ids"`
+	Ids uuid.UUIDs `json:"ids"`
 }

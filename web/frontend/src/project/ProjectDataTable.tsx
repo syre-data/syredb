@@ -5,7 +5,11 @@ import {
     uuidToString,
 } from "@/common";
 import { Loading, StandardError } from "@/components";
-import { typeIsNumeric, valueToString } from "@/components/Property";
+import {
+    typeIsNumeric,
+    typeToString,
+    valueToString,
+} from "@/components/Property";
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
 import {
@@ -42,6 +46,7 @@ import {
     tableFeatures,
     useTable,
     columnVisibilityFeature,
+    rowSelectionFeature,
     type CellContext,
     type ColumnDef,
     type Row,
@@ -50,15 +55,14 @@ import {
 import classNames from "classnames";
 import {
     Suspense,
-    useEffect,
     useMemo,
     useState,
     type ComponentProps,
     type MouseEvent,
-    type Ref,
 } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
-import { Link } from "react-router";
+import { data, Link } from "react-router";
+import { toast } from "sonner";
 import type { UUIDTypes } from "uuid";
 
 interface ProjectDataTableViewProps extends ComponentProps<"div"> {
@@ -127,8 +131,25 @@ interface ProjectDataTableProps extends ComponentProps<"div"> {
     users: User[];
 }
 
+interface ProjectDataTableMeta {
+    projectId: UUIDTypes;
+    dataTypes: DataType[];
+    users: User[];
+    origins: DataOriginRx[];
+    parents: Map<UUIDTypes, UUIDTypes>;
+}
+type ProjectDataColumnMeta = {
+    property: {
+        key: string;
+        kind: ProjectData["Properties"][number]["Type"];
+    };
+};
+
 const dataTableFeatures = tableFeatures({
     columnVisibilityFeature,
+    rowSelectionFeature,
+    tableMeta: {} as ProjectDataTableMeta,
+    columnMeta: {} as ProjectDataColumnMeta,
 });
 
 function ProjectDataTable({
@@ -166,10 +187,77 @@ function ProjectDataTable({
         throw new Error("property set was not unique");
     });
 
+    async function downloadSelected(e: MouseEvent<HTMLButtonElement>) {
+        if (e.button !== MouseButton.Primary) {
+            return;
+        }
+
+        const data = table.getSelectedRowIds();
+        await dataService
+            .downloadProjectData(projectId, data)
+            .then((blob) => {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "data.zip";
+                a.click();
+
+                URL.revokeObjectURL(url);
+            })
+            .catch((err) => {
+                console.error(err);
+                toast.error("Could not download data");
+            });
+    }
+
     const colHelper = createColumnHelper<
         typeof dataTableFeatures,
         ProjectData
     >();
+    const colSelect = colHelper.group({
+        id: "select",
+        header: ({ table }) => {
+            return (
+                table.getIsSomeRowsSelected() && (
+                    <button
+                        type="button"
+                        title="Download selected"
+                        className="btn-cmd"
+                        onMouseDown={downloadSelected}
+                    >
+                        <Icon.Download />
+                    </button>
+                )
+            );
+        },
+        columns: colHelper.columns([
+            colHelper.display({
+                id: "select",
+                header: ({ table }) => (
+                    <input
+                        type="checkbox"
+                        checked={table.getIsAllRowsSelected()}
+                        ref={(el) => {
+                            if (el) {
+                                el.indeterminate =
+                                    table.getIsSomeRowsSelected() &&
+                                    !table.getIsAllRowsSelected();
+                            }
+                        }}
+                        onChange={table.getToggleAllRowsSelectedHandler()}
+                    />
+                ),
+                cell: ({ row }) => (
+                    <input
+                        type="checkbox"
+                        checked={row.getIsSelected()}
+                        onChange={row.getToggleSelectedHandler()}
+                    />
+                ),
+                enableHiding: false,
+            }),
+        ]),
+    });
     const colDataType = colHelper.accessor("Type", {
         header: "Type",
         cell: ({ getValue, table }) => {
@@ -192,7 +280,7 @@ function ProjectDataTable({
             const creator = getValue() as DataCreator;
             const createdByUser = !!creator.Origin;
             if (createdByUser) {
-                const user: User = table.options.meta!.users.find(
+                const user = table.options.meta!.users.find(
                     (user: User) => creator.Id === user.Id,
                 );
                 if (!user) {
@@ -274,7 +362,10 @@ function ProjectDataTable({
                         },
                         header: ({ column }) => {
                             return (
-                                <div className="group flex gap-2 items-baseline">
+                                <div
+                                    className="group flex gap-2 items-baseline"
+                                    title={typeToString(property.kind)}
+                                >
                                     <span>{property.key}</span>
                                     <span className="invisible group-hover:visible text-xs">
                                         <button
@@ -315,6 +406,7 @@ function ProjectDataTable({
     >(
         () =>
             colHelper.columns([
+                colSelect,
                 colDataType,
                 colLabel,
                 colCreator,
@@ -326,7 +418,7 @@ function ProjectDataTable({
         [],
     );
 
-    const parents = new Map();
+    const parents = new Map<UUIDTypes, UUIDTypes>();
     for (const parent in relations) {
         const children = relations[parent]!;
         for (const child of children) {
@@ -356,7 +448,7 @@ function ProjectDataTable({
                 className="px-4 pb-2"
             />
             <div className="w-full overflow-x-scroll">
-                <ProjectDataTableInner table={table} />
+                <ProjectDataTableInner table={table} data={data} />
             </div>
         </div>
     );
@@ -389,30 +481,6 @@ function DataRowActions({ cell }: DataRowActionsProps) {
         dismissPreview,
     ]);
 
-    function highlight_parent(_: MouseEvent<HTMLElement>, active: boolean) {
-        const HIGHLIGHT_CLASS = ["bg-gray-200", "dark:bg-gray-800"];
-
-        const parent_elm = document.getElementById(`data-${parent?.Id}`)!;
-        if (active) {
-            for (const st of HIGHLIGHT_CLASS) {
-                parent_elm.classList.add(st);
-            }
-        } else {
-            for (const st of HIGHLIGHT_CLASS) {
-                parent_elm.classList.remove(st);
-            }
-        }
-    }
-
-    function goto_parent(e: MouseEvent<HTMLElement>) {
-        if (e.button !== MouseButton.Primary) {
-            return;
-        }
-
-        const parent_elm = document.getElementById(`data-${parent?.Id}`)!;
-        parent_elm.scrollIntoView();
-    }
-
     async function fetchPreview() {
         queryClient.query({
             queryKey: [QUERY_KEY_DATA_PREVIEW, dataId],
@@ -433,7 +501,6 @@ function DataRowActions({ cell }: DataRowActionsProps) {
     download_params.append("id", dataId.toString());
     download_params.append("project", uuidToString(projectId));
     const download_path = `/resource/data?${download_params}`;
-
     return (
         <div
             className={classNames({
@@ -474,6 +541,7 @@ function DataRowActions({ cell }: DataRowActionsProps) {
             <div>
                 <a
                     href={download_path}
+                    target="_blank"
                     title="Download"
                     className="inline-block p-0.5 rounded-sm transition-colors cursor-pointer
                                 bg-white hover:bg-gray-100 dark:bg-gray-700 dark:hover:bg-gray-800"
@@ -588,15 +656,15 @@ function ProjectDataTableColumnSelector({
                                                 "inline-flex gap-1 items-center justify-center text-sm leading-none \
                                                 rounded-full px-2 pr-1 py-0.5 border dark:border-transparent dark:bg-primary-600"
                                             }
-                                            title={property.kind}
+                                            title={typeToString(property.kind)}
                                         >
                                             <span>{property.key}</span>
                                             <span>
                                                 <button
                                                     type="button"
                                                     className={
-                                                        "rounded-full aspect-square bg-primary-300 dark:bg-primary-700 \
-                                                        hover:bg-primary-400 dark:hover:bg-primary-600 p-0.5 cursor-pointer"
+                                                        "rounded-full aspect-square bg-primary-300 hover:bg-primary-400 \
+                                                        dark:bg-primary-700 dark:hover:bg-primary-800 p-0.5 cursor-pointer"
                                                     }
                                                     onMouseDown={(e) => {
                                                         if (
@@ -665,7 +733,11 @@ function ProjectDataTableColumnSelector({
                                                 <div>
                                                     <span>{property.key}</span>
                                                     <span className="pl-1 text-secondary">
-                                                        ({property.kind})
+                                                        (
+                                                        {typeToString(
+                                                            property.kind,
+                                                        )}
+                                                        )
                                                     </span>
                                                 </div>
                                             </label>
@@ -682,8 +754,9 @@ function ProjectDataTableColumnSelector({
 
 interface ProjectDataTableInnerProps {
     table: Table<typeof dataTableFeatures, ProjectData>;
+    data: ProjectData[];
 }
-function ProjectDataTableInner({ table }: ProjectDataTableInnerProps) {
+function ProjectDataTableInner({ table, data }: ProjectDataTableInnerProps) {
     return (
         <table
             className={
@@ -702,9 +775,13 @@ function ProjectDataTableInner({ table }: ProjectDataTableInnerProps) {
                                         key={header.id}
                                         colSpan={header.colSpan}
                                     >
-                                        {header.isPlaceholder ? null : (
-                                            <table.FlexRender header={header} />
-                                        )}
+                                        {header.isPlaceholder
+                                            ? null
+                                            : flexRender(
+                                                  header.column.columnDef
+                                                      .header,
+                                                  header.getContext(),
+                                              )}
                                     </th>
                                 );
                             })}
@@ -714,7 +791,16 @@ function ProjectDataTableInner({ table }: ProjectDataTableInnerProps) {
             </thead>
             <tbody>
                 {table.getRowModel().rows.map((row) => {
-                    const parent = table.options.meta!.parents[row.original.Id];
+                    const parent_id = table.options.meta!.parents.get(
+                        row.original.Id,
+                    );
+                    let parent = undefined;
+                    if (parent_id !== undefined) {
+                        parent = data.find((datum) => datum.Id === parent_id);
+                        if (parent === undefined) {
+                            throw new Error(`invalid parent ${parent_id}`);
+                        }
+                    }
                     return (
                         <ProjectDataRow
                             key={row.id}
@@ -739,21 +825,6 @@ function ProjectDataRow({
     className,
     ...props
 }: ProjectDataRowProps) {
-    const meta = row.table.options.meta!;
-    const data = row.original;
-    const queryClient = useQueryClient();
-    const [previewOpen, setPreviewOpen] = useState(false);
-    const { refs, floatingStyles, context } = useFloating({
-        placement: "right-start",
-
-        open: previewOpen,
-        onOpenChange: setPreviewOpen,
-    });
-    const dismissPreview = useDismiss(context);
-    const { getReferenceProps, getFloatingProps } = useInteractions([
-        dismissPreview,
-    ]);
-
     function highlight_parent(_: MouseEvent<HTMLElement>, active: boolean) {
         const HIGHLIGHT_CLASS = ["bg-gray-200", "dark:bg-gray-800"];
 
@@ -778,27 +849,7 @@ function ProjectDataRow({
         parent_elm.scrollIntoView();
     }
 
-    async function fetch_preview() {
-        queryClient.query({
-            queryKey: [QUERY_KEY_DATA_PREVIEW, data.Id],
-            queryFn: async () =>
-                await dataService.dataPreview(data.Id).catch(noop),
-        });
-    }
-
-    function open_preview(e: MouseEvent<HTMLButtonElement>) {
-        if (e.button !== MouseButton.Primary) {
-            return;
-        }
-
-        setPreviewOpen(true);
-    }
-
-    const download_params = new URLSearchParams();
-    download_params.append("id", data.Id.toString());
-    download_params.append("project", uuidToString(meta.projectId));
-    const download_path = `/resource/data?${download_params}`;
-
+    const data = row.original;
     return (
         <tr
             id={`data-${data.Id}`}
@@ -1051,7 +1102,7 @@ function DataPreviewInternalMultiple({
                         </tr>
                     </thead>
                     <tbody>
-                        {values.map((rx, idx) => {
+                        {values.map((rx: any[], idx) => {
                             return (
                                 <tr key={idx.toString()}>
                                     <th>{idx + 1}</th>

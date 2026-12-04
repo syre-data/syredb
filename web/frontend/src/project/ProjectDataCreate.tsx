@@ -15,7 +15,7 @@ import {
 } from "@/components";
 import {
     stringToPropertyValue,
-    type_string_to_variant,
+    typeStringToVariant,
 } from "@/components/Property";
 import Icon from "@/icon";
 import {
@@ -1625,7 +1625,7 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                                     value={field.state.value}
                                     onChange={(e) =>
                                         field.handleChange(
-                                            type_string_to_variant(
+                                            typeStringToVariant(
                                                 e.target.value,
                                             )!,
                                         )

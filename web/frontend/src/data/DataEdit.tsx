@@ -12,8 +12,8 @@ import {
 } from "@/components";
 import {
     stringToPropertyValue,
-    type_string_to_variant,
-    value_is_compatible_with_type,
+    typeStringToVariant,
+    valueIsCompatibleWithType,
     valueToString,
 } from "@/components/Property";
 import { VisibilityFormToggle, VisibilityBadge } from "@/components/Visibility";
@@ -115,7 +115,7 @@ function prepareProperties(
                 value = stringToPropertyValue(property.Value, property.Type);
             }
 
-            if (!value_is_compatible_with_type(value, property.Type)) {
+            if (!valueIsCompatibleWithType(value, property.Type)) {
                 throw new Error(
                     `property value '${property.Value}' incompatible with type ${property.Type}`,
                 );
@@ -685,7 +685,7 @@ function DataPropertyCreateItem({
                             value={ptype.state.value}
                             onChange={(e) =>
                                 ptype.handleChange(
-                                    type_string_to_variant(e.target.value)!,
+                                    typeStringToVariant(e.target.value)!,
                                 )
                             }
                         />

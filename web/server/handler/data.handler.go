@@ -544,7 +544,7 @@ func (h *DataHandler) DownloadDataValuesSingle(c *echo.Context) error {
 	if data_rx.Visibility != service.VisibilityPublic {
 		permissions, err := h.data_service.DataUserPermissions(
 			user_id,
-			[]uuid.UUID{data_id},
+			uuid.UUIDs{data_id},
 		)
 		if err != nil {
 			c.Logger().With(
@@ -757,6 +757,8 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 	data_type_label string,
 	timestamp time.Time,
 ) error {
+	const errMsg = "Could not get data"
+
 	if len(values) == 0 {
 		panic("no data sources")
 	}
@@ -816,7 +818,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 				return c.JSON(http.StatusInternalServerError, AppError{
 					RequestId: requestId(c),
 					Code:      APP_ERR_FS_ERROR,
-					Message:   "Could not get data",
+					Message:   errMsg,
 					Payload:   nil,
 				})
 			}
@@ -856,7 +858,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   "Could not get data",
+			Message:   errMsg,
 			Payload:   nil,
 		})
 	}
@@ -883,7 +885,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 				return c.JSON(http.StatusInternalServerError, AppError{
 					RequestId: requestId(c),
 					Code:      APP_ERR_FS_ERROR,
-					Message:   "Could not get data",
+					Message:   errMsg,
 					Payload:   nil,
 				})
 			}
@@ -908,7 +910,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 					return c.JSON(http.StatusInternalServerError, AppError{
 						RequestId: requestId(c),
 						Code:      APP_ERR_FS_ERROR,
-						Message:   "Could not get data",
+						Message:   errMsg,
 						Payload:   nil,
 					})
 				}
@@ -930,7 +932,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 						return c.JSON(http.StatusInternalServerError, AppError{
 							RequestId: requestId(c),
 							Code:      APP_ERR_FS_ERROR,
-							Message:   "Could not get data",
+							Message:   errMsg,
 							Payload:   nil,
 						})
 					}
@@ -970,7 +972,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   "Could not get data",
+			Message:   errMsg,
 			Payload:   nil,
 		})
 	}
@@ -984,7 +986,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   "Could not get data",
+			Message:   errMsg,
 			Payload:   nil,
 		})
 	}
@@ -999,7 +1001,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   "Could not get data",
+			Message:   errMsg,
 			Payload:   nil,
 		})
 	}
@@ -1099,7 +1101,7 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 			"project", project_id,
 		).Error("could not get project")
 	} else if !project_valid {
-		c.Logger().With("project", project_id).Info("project noot found")
+		c.Logger().With("project", project_id).Info("project not found")
 	} else {
 		project_label = project.Label
 	}
@@ -1117,7 +1119,7 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 			Payload:   nil,
 		})
 	}
-	data_ids := make([]uuid.UUID, len(data))
+	data_ids := make(uuid.UUIDs, len(data))
 	for idx, d := range data {
 		data_ids[idx] = d.Data.Id
 	}
@@ -1168,7 +1170,7 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 		}
 	}
 
-	filtered_ids := make([]uuid.UUID, len(filtered))
+	filtered_ids := make(uuid.UUIDs, len(filtered))
 	for idx, d := range filtered {
 		filtered_ids[idx] = d.Data.Id
 	}
@@ -1186,7 +1188,7 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 			Payload:   nil,
 		})
 	}
-	data_type_ids := make([]uuid.UUID, 0, len(filtered))
+	data_type_ids := make(uuid.UUIDs, 0, len(filtered))
 	for _, d := range filtered {
 		if !slices.Contains(data_type_ids, d.Data.Type) {
 			data_type_ids = append(data_type_ids, d.Data.Type)
@@ -1524,6 +1526,511 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 	)
 }
 
+func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
+	type payloadInfo struct {
+		Project uuid.UUID  `json:"project"`
+		Data    uuid.UUIDs `json:"data"`
+	}
+
+	const errMsg = "Could not get data"
+
+	user_id := c.Get(UserIdKey).(uuid.UUID)
+	var payload payloadInfo
+	err := c.Bind(&payload)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+		).Info("invalid payload")
+		return c.JSON(http.StatusBadRequest, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_PAYLOAD,
+			Message:   errMsg,
+			Payload:   nil,
+		})
+	}
+
+	data, err := h.data_service.DataByIds(payload.Data)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"data", payload.Data,
+		).Error("could not get user data")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   errMsg,
+			Payload:   nil,
+		})
+	}
+
+	data_permissions, err := h.data_service.DataUserPermissions(user_id, payload.Data)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"data", payload.Data,
+		).Error("could not get data user permissions")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   errMsg,
+			Payload:   nil,
+		})
+	}
+
+	insufficientPermission := make(uuid.UUIDs, 0, len(data))
+	for _, d := range data {
+		if d.Visibility == service.VisibilityPublic {
+			continue
+		}
+
+		perm_idx := slices.IndexFunc(data_permissions, func(perm service.DataUserPermissions) bool {
+			return perm.Data == d.Id
+		})
+		if perm_idx < 0 {
+			c.Logger().With(
+				"data", d.Id,
+				"user", user_id,
+			).Info("data user permission not found")
+			insufficientPermission = append(insufficientPermission, d.Id)
+		}
+
+		has_permission := false
+		for _, perm := range data_permissions[perm_idx].Permissions {
+			if perm == service.DataPermissionOwner ||
+				perm == service.DataPermissionReadValues {
+				has_permission = true
+				break
+			}
+		}
+
+		if !has_permission {
+			insufficientPermission = append(insufficientPermission, d.Id)
+		}
+	}
+
+	if len(insufficientPermission) > 0 {
+		c.Logger().With(
+			"user", user_id,
+			"insufficiecnt", insufficientPermission,
+		).Info("insufficient data permissions")
+		return c.JSON(http.StatusForbidden, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INSUFFICIENT_PERMISSIONS,
+			Message:   errMsg,
+			Payload:   insufficientPermission,
+		})
+	}
+
+	values, err := h.data_service.DataValuesByIds(payload.Data)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"data", payload.Data,
+		).Error("could not get data values")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   errMsg,
+			Payload:   nil,
+		})
+	}
+	data_type_ids := make(uuid.UUIDs, 0, len(payload.Data))
+	for _, d := range data {
+		if !slices.Contains(data_type_ids, d.Type) {
+			data_type_ids = append(data_type_ids, d.Type)
+		}
+	}
+	data_types, data_types_err := h.data_service.DataTypesById(data_type_ids)
+	if data_types_err != nil {
+		c.Logger().With(
+			"error", data_types_err,
+			"data types", data_type_ids,
+		).Error("could not get data types")
+	}
+
+	if len(payload.Data) == 1 {
+		data_id := payload.Data[0]
+		value := values[0]
+
+		data_idx := slices.IndexFunc(data, func(d service.DataRx) bool {
+			return d.Id == data_id
+		})
+		if data_idx < 0 {
+			c.Logger().With(
+				"data", data_id,
+			).Error("invalid data")
+			return c.JSON(http.StatusInternalServerError, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_ENTITY_NOT_FOUND,
+				Message:   errMsg,
+				Payload:   nil,
+			})
+		}
+		timestamp := data[data_idx].Timestamp
+
+		var data_type_label string
+		if data_types_err == nil {
+			data_type := data_types[0]
+			switch data_type.DataStorage() {
+			case service.DataStorageExternal:
+				dt := data_type.(service.DataTypeExternal)
+				data_type_label = dt.Label
+			case service.DataStorageInternal:
+				dt := data_type.(service.DataTypeInternal)
+				data_type_label = dt.Label
+			default:
+				panic("unexpected service.DataStorage")
+			}
+		}
+
+		switch value.Storage {
+		case service.DataStorageExternal:
+			vals := value.Values.([]service.DataSource)
+			return h.downloadDataValuesSingleExternal(
+				c,
+				payload.Project,
+				data_id,
+				vals,
+				data_type_label,
+				timestamp,
+			)
+		case service.DataStorageInternal:
+			filename := h.downloadDataValuesInternalFilename(
+				c.Logger(),
+				payload.Project,
+				data_id,
+				data_type_label,
+				timestamp,
+			)
+			vals := value.Values.([]service.SchemaFieldValues)
+			return h.downloadDataValuesSingleInternal(c, data_id, filename, vals)
+		default:
+			panic(fmt.Sprintf("unexpected service.DataStorage: %#v", value.Storage))
+		}
+	}
+
+	project_label := ""
+	var project_memberships []service.ProjectDataMembershipRx
+	if payload.Project != uuid.Nil {
+		project, project_valid, err := h.project_service.ProjectById(payload.Project)
+		if err != nil {
+			c.Logger().With(
+				"error", err,
+				"project", payload.Project,
+			).Error("could not get project")
+		} else if !project_valid {
+			c.Logger().With("project", payload.Project).Info("project not found")
+		} else {
+			project_label = project.Label
+		}
+
+		memberships, err := h.project_service.DataMemberships(payload.Project, payload.Data)
+		if err != nil {
+			c.Logger().With(
+				"error", err,
+				"project", payload.Project,
+				"data", payload.Data,
+			).Error("could not get project data memberships")
+		} else {
+			project_memberships = memberships
+		}
+	}
+
+	tmpfile, err := os.CreateTemp("", "")
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+		).Error("could not create temporary data file")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_FS_ERROR,
+			Message:   errMsg,
+			Payload:   nil,
+		})
+	}
+	defer tmpfile.Close()
+
+	archive := zip.NewWriter(tmpfile)
+	defer archive.Close()
+	for _, vals := range values {
+		data_idx := slices.IndexFunc(data, func(d service.DataRx) bool {
+			return d.Id == vals.Data
+		})
+		if data_idx < 0 {
+			c.Logger().With(
+				"data", vals.Data,
+			).Error("could not find data")
+			panic("could not find data")
+		}
+		vdata := data[data_idx]
+
+		type_idx := slices.IndexFunc(data_types, func(t service.DataType) bool {
+			switch t.DataStorage() {
+			case service.DataStorageExternal:
+				text := t.(service.DataTypeExternal)
+				return text.Id == vdata.Type
+			case service.DataStorageInternal:
+				tint := t.(service.DataTypeInternal)
+				return tint.Id == vdata.Type
+			default:
+				panic("unexpected service.DataStorage")
+			}
+		})
+		if type_idx < 0 {
+			c.Logger().With(
+				"data", vdata.Id,
+				"type", vdata.Type,
+			).Error("could not find data type")
+			panic("could not find data type")
+		}
+
+		var project_data_label *string
+		if project_memberships != nil {
+			membership_idx := slices.IndexFunc(project_memberships, func(membership service.ProjectDataMembershipRx) bool {
+				return membership.Data == vdata.Id
+			})
+			if membership_idx < 0 {
+				c.Logger().With(
+					"data", vdata.Id,
+					"project", payload.Project,
+				).Error("invalid project data membership")
+				panic("invalid project data membership")
+			} else {
+				project_data_label = project_memberships[membership_idx].Label
+			}
+
+		}
+
+		switch vals.Storage {
+		case service.DataStorageExternal:
+			data_type := data_types[type_idx].(service.DataTypeExternal)
+			sources := vals.Values.([]service.DataSource)
+			if len(sources) == 0 {
+				panic("invalid data sources")
+			}
+			if len(sources) == 1 {
+				src := sources[0]
+				if src.Cardinality == service.DataSourceCardinalitySingle {
+					info := src.Source.(service.SourceFileInfo)
+
+					var filename string
+					if project_data_label != nil && *project_data_label != "" {
+						filename = sanitizeStringForFilename(*project_data_label)
+					} else {
+						filename = fmt.Sprintf(
+							"%s.%s",
+							data_type.Label,
+							formatTimeForFilename(vdata.Timestamp),
+						)
+						if info.Label != "" {
+							filename = sanitizeStringForFilename(info.Label)
+						}
+					}
+
+					ext := filepath.Ext(info.Filename)
+					if ext != "" && !strings.HasSuffix(filename, ext) {
+						filename += ext
+					}
+					err := copyFileToZipArchive(c.Logger(), archive, info.Path, filename)
+					if err != nil {
+						c.Logger().With(
+							"error", err,
+							"data", vals.Data,
+						).Error("zip archive could not create file")
+						return c.JSON(http.StatusInternalServerError, AppError{
+							RequestId: requestId(c),
+							Code:      APP_ERR_FS_ERROR,
+							Message:   errMsg,
+							Payload:   nil,
+						})
+					}
+
+					continue
+				}
+			}
+
+			var data_name string
+			if project_data_label != nil && *project_data_label != "" {
+				data_name = sanitizeStringForFilename(*project_data_label)
+			} else {
+				data_name = fmt.Sprintf(
+					"%s.%s",
+					data_type.Label,
+					formatTimeForFilename(vdata.Timestamp),
+				)
+			}
+
+			for _, src := range sources {
+				var filename string
+				switch src.Cardinality {
+				case service.DataSourceCardinalitySingle:
+					info := src.Source.(service.SourceFileInfo)
+					filename = fmt.Sprintf(
+						"%s/%s",
+						data_name,
+						src.Label,
+					)
+
+					ext := filepath.Ext(info.Filename)
+					if ext != "" && !strings.HasSuffix(filename, ext) {
+						filename += ext
+					}
+					err := copyFileToZipArchive(c.Logger(), archive, info.Path, filename)
+					if err != nil {
+						c.Logger().With(
+							"error", err,
+							"source", src,
+						).Error("zip archive could not create file")
+						return c.JSON(http.StatusInternalServerError, AppError{
+							RequestId: requestId(c),
+							Code:      APP_ERR_FS_ERROR,
+							Message:   errMsg,
+							Payload:   nil,
+						})
+					}
+				case service.DataSourceCardinalityMultiple:
+					infos := src.Source.([]service.SourceFileInfo)
+					for _, info := range infos {
+						filename = fmt.Sprintf(
+							"%s/%s.%d",
+							data_name,
+							src.Label,
+							info.Index,
+						)
+
+						ext := filepath.Ext(info.Filename)
+						if ext != "" {
+							filename += ext
+						}
+						err := copyFileToZipArchive(c.Logger(), archive, info.Path, filename)
+						if err != nil {
+							c.Logger().With(
+								"error", err,
+								"data", vals.Data,
+							).Error("zip archive could not create file")
+							return c.JSON(http.StatusInternalServerError, AppError{
+								RequestId: requestId(c),
+								Code:      APP_ERR_FS_ERROR,
+								Message:   errMsg,
+								Payload:   nil,
+							})
+						}
+					}
+				default:
+					panic(fmt.Sprintf("unexpected service.DataSourceCardinality: %#v", src.Cardinality))
+				}
+			}
+
+		case service.DataStorageInternal:
+			data_type := data_types[type_idx].(service.DataTypeInternal)
+			fields := vals.Values.([]service.SchemaFieldValues)
+			csv, err := h.data_service.InternalValuesToCsv(fields)
+			if err != nil {
+				c.Logger().With(
+					"error", err,
+					"data", vals.Data,
+				).Error("could not convert data values to csv")
+				return c.JSON(http.StatusInternalServerError, AppError{
+					RequestId: requestId(c),
+					Code:      APP_ERR_OTHER,
+					Message:   errMsg,
+					Payload:   nil,
+				})
+			}
+
+			filename := fmt.Sprintf(
+				"%s.%s.csv",
+				sanitizeStringForFilename(data_type.Label),
+				formatTimeForFilename(vdata.Timestamp),
+			)
+			if project_data_label != nil && *project_data_label != "" {
+				filename = fmt.Sprintf(
+					"%s.csv",
+					sanitizeStringForFilename(*project_data_label),
+				)
+			}
+
+			err = writeBytesToZipArchive(c.Logger(), archive, []byte(csv), filename)
+			if err != nil {
+				c.Logger().With(
+					"error", err,
+					"data", vals.Data,
+				).Error("could not write data to archive file")
+				return c.JSON(http.StatusInternalServerError, AppError{
+					RequestId: requestId(c),
+					Code:      APP_ERR_FS_ERROR,
+					Message:   errMsg,
+					Payload:   nil,
+				})
+			}
+		default:
+			panic(fmt.Sprintf("unexpected service.DataStorage: %#v", vals.Storage))
+		}
+	}
+
+	archive_name := "data.zip"
+	if project_label != "" {
+		archive_name = fmt.Sprintf("%s.data.zip", project_label)
+	}
+
+	err = archive.Close()
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+			"project", payload.Project,
+		).Error("could not close archive")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_FS_ERROR,
+			Message:   errMsg,
+			Payload:   nil,
+		})
+	}
+
+	stat, err := tmpfile.Stat()
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+			"project", payload.Project,
+		).Error("could not stat archive")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_FS_ERROR,
+			Message:   errMsg,
+			Payload:   nil,
+		})
+	}
+
+	buf := make([]byte, stat.Size())
+	_, err = tmpfile.ReadAt(buf, 0)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+			"project", payload.Project,
+		).Error("could not read archive file")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_FS_ERROR,
+			Message:   errMsg,
+			Payload:   nil,
+		})
+	}
+
+	c.Response().Header().Set(
+		echo.HeaderContentDisposition,
+		fmt.Sprintf(`attachment; filename="%s"`, archive_name),
+	)
+	return c.Blob(
+		http.StatusOK,
+		"application/zip; charset=utf-8",
+		buf,
+	)
+}
+
 func (h *DataHandler) DownloadDataSource(c *echo.Context) error {
 	user_id := c.Get(UserIdKey).(uuid.UUID)
 	data_id, err := uuid.Parse(c.QueryParam("data"))
@@ -1618,7 +2125,7 @@ func (h *DataHandler) DownloadDataSource(c *echo.Context) error {
 	if data_rx.Visibility != service.VisibilityPublic {
 		permissions, err := h.data_service.DataUserPermissions(
 			user_id,
-			[]uuid.UUID{data_id},
+			uuid.UUIDs{data_id},
 		)
 		if err != nil {
 			c.Logger().With(
@@ -2347,7 +2854,7 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 		}
 	}
 
-	data_type_ids := make([]uuid.UUID, 0, len(info))
+	data_type_ids := make(uuid.UUIDs, 0, len(info))
 	for _, datum := range info {
 		if !slices.Contains(data_type_ids, datum.Type) {
 			data_type_ids = append(data_type_ids, datum.Type)
@@ -2563,7 +3070,7 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 		}
 	}
 
-	schema_ids := make([]uuid.UUID, 0, len(data_types))
+	schema_ids := make(uuid.UUIDs, 0, len(data_types))
 	for _, dtype := range data_types {
 		if dtype.DataStorage() == service.DataStorageInternal {
 			dt := dtype.(service.DataTypeInternal)
@@ -2754,8 +3261,8 @@ func (h *DataHandler) OrphanedData(c *echo.Context) error {
 		})
 	}
 
-	var origin_ids []uuid.UUID
-	var type_ids []uuid.UUID
+	var origin_ids uuid.UUIDs
+	var type_ids uuid.UUIDs
 	for _, r := range odata {
 		if !slices.Contains(origin_ids, r.Origin) {
 			origin_ids = append(origin_ids, r.Origin)
@@ -2795,7 +3302,7 @@ func (h *DataHandler) OrphanedData(c *echo.Context) error {
 	}
 
 	data := make([]service.DataWithOrigin, len(odata))
-	data_ids := make([]uuid.UUID, len(odata))
+	data_ids := make(uuid.UUIDs, len(odata))
 	for idx, rx := range odata {
 		data[idx] = service.DataWithOrigin{
 			Data: service.DataRx{
@@ -3025,7 +3532,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		})
 	}
 	if !user_is_db_owner {
-		project_permission_ids := make([]uuid.UUID, 0, len(project_resources))
+		project_permission_ids := make(uuid.UUIDs, 0, len(project_resources))
 		for _, project := range project_resources {
 			if project.Project.Visibility != service.VisibilityPublic {
 				project_permission_ids = append(project_permission_ids, project.Project.Id)
@@ -3058,7 +3565,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		project_resources = filtered
 	}
 
-	user_ids := []uuid.UUID{}
+	user_ids := uuid.UUIDs{}
 	for _, note := range notes {
 		user_ids = append(user_ids, note.Creator)
 	}
@@ -3637,9 +4144,9 @@ func (h *DataHandler) DataGetRecent(c *echo.Context) error {
 		})
 	}
 
-	var origin_ids []uuid.UUID
-	var type_ids []uuid.UUID
-	var user_ids []uuid.UUID
+	var origin_ids uuid.UUIDs
+	var type_ids uuid.UUIDs
+	var user_ids uuid.UUIDs
 	for _, r := range rdata {
 		if !slices.Contains(origin_ids, r.Origin) {
 			origin_ids = append(origin_ids, r.Origin)
@@ -3697,7 +4204,7 @@ func (h *DataHandler) DataGetRecent(c *echo.Context) error {
 	}
 
 	data := make([]service.DataWithCreatorAndOrigin, len(rdata))
-	data_ids := make([]uuid.UUID, len(rdata))
+	data_ids := make(uuid.UUIDs, len(rdata))
 	for idx, r := range rdata {
 		data[idx] = service.DataWithCreatorAndOrigin{
 			Data: service.DataRx{
@@ -3728,7 +4235,7 @@ func (h *DataHandler) DataGetRecent(c *echo.Context) error {
 		})
 	}
 
-	var data_project_ids []uuid.UUID
+	var data_project_ids uuid.UUIDs
 	for _, rx := range project_data_memberships {
 		data_project_ids = append(data_project_ids, rx.Project)
 	}
@@ -3748,7 +4255,7 @@ func (h *DataHandler) DataGetRecent(c *echo.Context) error {
 		})
 	}
 
-	user_project_ids := make([]uuid.UUID, len(data_project_ids))
+	user_project_ids := make(uuid.UUIDs, len(data_project_ids))
 	for prj, perms := range prj_permissions {
 		if slices.Contains(user_project_ids, prj) {
 			continue

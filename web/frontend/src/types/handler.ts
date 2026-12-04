@@ -23,7 +23,7 @@ export interface ResourceCreated {
   id: uuid.UUIDTypes;
 }
 export interface ResourceCreatedMultiple {
-  ids: uuid.UUIDTypes[];
+  ids: any /* uuid.UUIDs */;
 }
 
 //////////

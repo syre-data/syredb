@@ -14,7 +14,7 @@ export interface QuantityProperty {
     Unit: string;
 }
 
-export function type_string_to_variant(
+export function typeStringToVariant(
     value: string,
 ): types.PropertyType | undefined {
     switch (value) {
@@ -37,7 +37,28 @@ export function type_string_to_variant(
     }
 }
 
-export function value_is_compatible_with_type(
+export function typeToString(kind: types.PropertyType): string {
+    switch (kind) {
+        case types.PropertyTypeString:
+            return "String";
+        case types.PropertyTypeInt:
+            return "Int";
+        case types.PropertyTypeUint:
+            return "UInt";
+        case types.PropertyTypeFloat:
+            return "Float";
+        case types.PropertyTypeBool:
+            return "Boolean";
+        case types.PropertyTypeQuantity:
+            return "Quantity";
+        case types.PropertyTypeTimestamp:
+            return "Timestamp";
+        default:
+            throw new Error(`invalid type ${kind}`);
+    }
+}
+
+export function valueIsCompatibleWithType(
     value: any,
     property_type: types.PropertyType,
 ): boolean {
@@ -241,7 +262,7 @@ export class Property {
     }
 
     setValue(value: any) {
-        if (!value_is_compatible_with_type(value, this.#type)) {
+        if (!valueIsCompatibleWithType(value, this.#type)) {
             throw new IncompatiblePropertyValueError(this.#type, value);
         }
 

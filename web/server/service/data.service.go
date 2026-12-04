@@ -287,7 +287,7 @@ func (s *DataService) DataTypesAll() ([]DataType, error) {
 		}
 	}
 
-	internal_ids := make([]uuid.UUID, len(data_type_internal))
+	internal_ids := make(uuid.UUIDs, len(data_type_internal))
 	for idx, rx := range data_type_internal {
 		internal_ids[idx] = rx.Id
 	}
@@ -314,7 +314,7 @@ func (s *DataService) DataTypesAll() ([]DataType, error) {
 		data_type_internal[idx].Schema = rx.Schema
 	}
 
-	external_ids := make([]uuid.UUID, len(data_type_external))
+	external_ids := make(uuid.UUIDs, len(data_type_external))
 	for idx, rx := range data_type_external {
 		external_ids[idx] = rx.Id
 	}
@@ -352,7 +352,7 @@ func (s *DataService) DataTypesAll() ([]DataType, error) {
 	return data_types, nil
 }
 
-func (s *DataService) DataTypesById(ids []uuid.UUID) ([]DataType, error) {
+func (s *DataService) DataTypesById(ids uuid.UUIDs) ([]DataType, error) {
 	if len(ids) == 0 {
 		return []DataType{}, nil
 	}
@@ -394,7 +394,7 @@ func (s *DataService) DataTypesById(ids []uuid.UUID) ([]DataType, error) {
 		}
 	}
 
-	internal_ids := make([]uuid.UUID, len(data_type_internal))
+	internal_ids := make(uuid.UUIDs, len(data_type_internal))
 	for idx, rx := range data_type_internal {
 		internal_ids[idx] = rx.Id
 	}
@@ -421,7 +421,7 @@ func (s *DataService) DataTypesById(ids []uuid.UUID) ([]DataType, error) {
 		data_type_internal[idx].Schema = rx.Schema
 	}
 
-	external_ids := make([]uuid.UUID, len(data_type_external))
+	external_ids := make(uuid.UUIDs, len(data_type_external))
 	for idx, rx := range data_type_external {
 		external_ids[idx] = rx.Id
 	}
@@ -613,8 +613,8 @@ func (s *DataService) DataTypeResources(id uuid.UUID, user_id uuid.UUID, data_li
 		return DataTypeResources{}, false, err
 	}
 
-	created_by_user := []uuid.UUID{}
-	created_by_transform := []uuid.UUID{}
+	created_by_user := uuid.UUIDs{}
+	created_by_transform := uuid.UUIDs{}
 	for _, datum := range recent_data_rx {
 		switch datum.CreatorType {
 		case DataCreatorTypeTransform:
@@ -637,7 +637,7 @@ func (s *DataService) DataTypeResources(id uuid.UUID, user_id uuid.UUID, data_li
 		return DataTypeResources{}, false, err
 	}
 
-	user_ids := make([]uuid.UUID, len(creator_users))
+	user_ids := make(uuid.UUIDs, len(creator_users))
 	for idx, creator := range creator_users {
 		user_ids[idx] = creator.Creator
 	}
@@ -661,7 +661,7 @@ func (s *DataService) DataTypeResources(id uuid.UUID, user_id uuid.UUID, data_li
 		return DataTypeResources{}, false, err
 	}
 
-	transform_ids := make([]uuid.UUID, len(creator_transforms))
+	transform_ids := make(uuid.UUIDs, len(creator_transforms))
 	for idx, creator := range creator_transforms {
 		user_ids[idx] = creator.Creator
 	}
@@ -752,9 +752,9 @@ func (s *DataService) dataTypeSourcesCreate(
 	tx pgx.Tx,
 	data_type uuid.UUID,
 	sources []DataTypeSourceCreate,
-) ([]uuid.UUID, error) {
+) (uuid.UUIDs, error) {
 	if len(sources) == 0 {
-		return []uuid.UUID{}, nil
+		return uuid.UUIDs{}, nil
 	}
 
 	var query strings.Builder
@@ -1109,7 +1109,7 @@ func (s *DataService) DataSchemasGetAll() ([]DataSchema, error) {
 	return schemas, nil
 }
 
-func (s *DataService) DataSchemasById(schema_ids []uuid.UUID) ([]DataSchema, error) {
+func (s *DataService) DataSchemasById(schema_ids uuid.UUIDs) ([]DataSchema, error) {
 	if len(schema_ids) == 0 {
 		return nil, nil
 	}
@@ -1886,7 +1886,7 @@ func (s *DataService) DataOriginByLabel(label string) (DataOriginRx, bool, error
 	return origin, true, nil
 }
 
-func (s *DataService) DataOriginsByIds(ids []uuid.UUID) ([]DataOriginRx, error) {
+func (s *DataService) DataOriginsByIds(ids uuid.UUIDs) ([]DataOriginRx, error) {
 	query :=
 		`SELECT _id, label, description, active FROM data_origin_
 		WHERE _id=ANY($1)`
@@ -2041,7 +2041,7 @@ func (s *DataService) DataValuesById(data uuid.UUID) (DataValues, error) {
 }
 
 // DataValuesByIds gets the values associated with data.
-func (s *DataService) DataValuesByIds(data_ids []uuid.UUID) ([]DataValues, error) {
+func (s *DataService) DataValuesByIds(data_ids uuid.UUIDs) ([]DataValues, error) {
 	if len(data_ids) == 0 {
 		return []DataValues{}, nil
 	}
@@ -2504,8 +2504,8 @@ func (s *DataService) dataValuesPreviewByIdInternalMultiple(
 	return preview, nil
 }
 
-func (s *DataService) DataTree(roots []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error) {
-	tree := make(map[uuid.UUID][]uuid.UUID, len(roots))
+func (s *DataService) DataTree(roots uuid.UUIDs) (map[uuid.UUID]uuid.UUIDs, error) {
+	tree := make(map[uuid.UUID]uuid.UUIDs, len(roots))
 	for len(roots) > 0 {
 		idx_last := len(roots) - 1
 		parent := roots[idx_last]
@@ -2532,7 +2532,7 @@ func (s *DataService) DataTree(roots []uuid.UUID) (map[uuid.UUID][]uuid.UUID, er
 	return tree, nil
 }
 
-func (s *DataService) DataChildren(parent uuid.UUID) ([]uuid.UUID, error) {
+func (s *DataService) DataChildren(parent uuid.UUID) (uuid.UUIDs, error) {
 	query := "SELECT _child FROM data_relation_ WHERE _parent=$1"
 	rows, _ := s.db.Conn.Query(s.ctx, query, parent)
 	children, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
@@ -2547,7 +2547,7 @@ func (s *DataService) DataChildren(parent uuid.UUID) ([]uuid.UUID, error) {
 	return children, nil
 }
 
-func (s *DataService) DataChildrenMany(parents []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error) {
+func (s *DataService) DataChildrenMany(parents uuid.UUIDs) (map[uuid.UUID]uuid.UUIDs, error) {
 	type relation struct {
 		Parent uuid.UUID `db:"_parent"`
 		Child  uuid.UUID `db:"_child"`
@@ -2564,11 +2564,11 @@ func (s *DataService) DataChildrenMany(parents []uuid.UUID) (map[uuid.UUID][]uui
 		return nil, err
 	}
 
-	children := make(map[uuid.UUID][]uuid.UUID, len(parents))
+	children := make(map[uuid.UUID]uuid.UUIDs, len(parents))
 	for _, rx := range rxs {
 		_, exists := children[rx.Parent]
 		if !exists {
-			children[rx.Parent] = []uuid.UUID{rx.Child}
+			children[rx.Parent] = uuid.UUIDs{rx.Child}
 		} else {
 			children[rx.Parent] = append(children[rx.Parent], rx.Child)
 		}
@@ -2577,7 +2577,7 @@ func (s *DataService) DataChildrenMany(parents []uuid.UUID) (map[uuid.UUID][]uui
 	return children, nil
 }
 
-func (s *DataService) DataChildrenRxMap(data []uuid.UUID) (map[uuid.UUID][]DataRx, error) {
+func (s *DataService) DataChildrenRxMap(data uuid.UUIDs) (map[uuid.UUID][]DataRx, error) {
 	type record struct {
 		Parent      uuid.UUID       `db:"parent"`
 		Id          uuid.UUID       `db:"id"`
@@ -2923,7 +2923,7 @@ func (s *DataService) SaveProjectDataAll(project uuid.UUID, hierarchy []SaveData
 	// 	DataSchema uuid.UUID
 	// 	Timestamp  time.Time
 	// }
-	// sample_ids := make([]uuid.UUID, len(project_samples))
+	// sample_ids := make(uuid.UUIDs, len(project_samples))
 	// for idx, sample := range project_samples {
 	// 	sample_ids[idx] = sample.Sample
 	// }
@@ -2943,7 +2943,7 @@ func (s *DataService) SaveProjectDataAll(project uuid.UUID, hierarchy []SaveData
 	// 	Id    uuid.UUID
 	// 	Label string
 	// }
-	// data_schema_ids := []uuid.UUID{}
+	// data_schema_ids := uuid.UUIDs{}
 	// for _, data := range sample_data {
 	// 	if !slices.Contains(data_schema_ids, data.DataSchema) {
 	// 		data_schema_ids = append(data_schema_ids, data.DataSchema)
@@ -2961,7 +2961,7 @@ func (s *DataService) SaveProjectDataAll(project uuid.UUID, hierarchy []SaveData
 	// 	return "", err
 	// }
 
-	// sample_data_ids := make([]uuid.UUID, len(sample_data))
+	// sample_data_ids := make(uuid.UUIDs, len(sample_data))
 	// for idx, data := range sample_data {
 	// 	sample_data_ids[idx] = data.Id
 	// }
@@ -3137,7 +3137,7 @@ func (s *DataService) DataById(id uuid.UUID) (DataRx, bool, error) {
 	return data, true, nil
 }
 
-func (s *DataService) DataByIds(ids []uuid.UUID) ([]DataRx, error) {
+func (s *DataService) DataByIds(ids uuid.UUIDs) ([]DataRx, error) {
 	query :=
 		`SELECT _id, _type, _creator_type, timestamp, visibility
 		FROM data_ WHERE _id=ANY($1)`
@@ -3251,7 +3251,7 @@ func (s *DataService) DataUserPermission(user uuid.UUID, data uuid.UUID) ([]Data
 }
 
 // Get user permissions for each data.
-func (s *DataService) DataUserPermissions(user uuid.UUID, data_ids []uuid.UUID) ([]DataUserPermissions, error) {
+func (s *DataService) DataUserPermissions(user uuid.UUID, data_ids uuid.UUIDs) ([]DataUserPermissions, error) {
 	type permissionRx struct {
 		Data       uuid.UUID      `db:"_data"`
 		Permission DataPermission `db:"_permission"`
@@ -3320,7 +3320,7 @@ func (s *DataService) ProjectDataAll(project uuid.UUID) ([]ProjectDataWithMember
 		return nil, err
 	}
 
-	data_ids := make([]uuid.UUID, len(memberships))
+	data_ids := make(uuid.UUIDs, len(memberships))
 	for idx, mem := range memberships {
 		data_ids[idx] = mem.Data
 	}
@@ -3391,7 +3391,7 @@ func (s *DataService) DataTypeTransformsGetAll() ([]DataTypeTransform, error) {
 		return nil, err
 	}
 
-	cmd_ids := make([]uuid.UUID, len(transform_rxs))
+	cmd_ids := make(uuid.UUIDs, len(transform_rxs))
 	for idx, transform := range transform_rxs {
 		cmd_ids[idx] = transform.Cmd
 	}
@@ -3429,7 +3429,7 @@ func (s *DataService) DataTypeTransformsGetAll() ([]DataTypeTransform, error) {
 	return transforms, nil
 }
 
-func (s *DataService) DataTypeTransformRxByIds(transforms []uuid.UUID) ([]DataTypeTransformRx, error) {
+func (s *DataService) DataTypeTransformRxByIds(transforms uuid.UUIDs) ([]DataTypeTransformRx, error) {
 	transform_query :=
 		`SELECT _id, _creator, _source, _destination, cmd, label, description
 		FROM data_type_transform_ WHERE _id=ANY($1)`
@@ -3580,12 +3580,12 @@ type DataCreateValuesSources struct {
 func (s *DataService) DataCreate(
 	data []DataCreate,
 	owner uuid.UUID,
-) ([]uuid.UUID, error) {
+) (uuid.UUIDs, error) {
 	if len(data) == 0 {
-		return []uuid.UUID{}, nil
+		return uuid.UUIDs{}, nil
 	}
 
-	data_type_ids := make([]uuid.UUID, 0, len(data))
+	data_type_ids := make(uuid.UUIDs, 0, len(data))
 	for _, datum := range data {
 		if !slices.Contains(data_type_ids, datum.Type) {
 			data_type_ids = append(data_type_ids, datum.Type)
@@ -3737,7 +3737,7 @@ func (s *DataService) dataCreateValuesExternal(
 	tx pgx.Tx,
 	data DataCreate,
 	data_id uuid.UUID,
-) ([]uuid.UUID, error) {
+) (uuid.UUIDs, error) {
 	if data.Values.Storage != DataStorageExternal {
 		panic("invalid data storage")
 	}
@@ -3977,8 +3977,8 @@ func extensionIsValidForMediaType(ext string, media_type string) (bool, error) {
 	return false, nil
 }
 
-func (s *DataService) dataInsert(tx pgx.Tx, data []DataCreate) ([]uuid.UUID, error) {
-	data_ids := make([]uuid.UUID, len(data))
+func (s *DataService) dataInsert(tx pgx.Tx, data []DataCreate) (uuid.UUIDs, error) {
+	data_ids := make(uuid.UUIDs, len(data))
 	data_query :=
 		`INSERT INTO data_ (_type, _creator_type, timestamp, visibility) 
 		VALUES ($1, $2, $3, $4) RETURNING _id`
@@ -4005,7 +4005,7 @@ func (s *DataService) dataInsert(tx pgx.Tx, data []DataCreate) ([]uuid.UUID, err
 
 func (s *DataService) dataCreatePermissions(
 	tx pgx.Tx,
-	data_ids []uuid.UUID,
+	data_ids uuid.UUIDs,
 	owner uuid.UUID,
 ) error {
 	const argsOffset = 2
@@ -4040,7 +4040,7 @@ func (s *DataService) dataCreatePermissions(
 func (s *DataService) dataCreateCreatorUser(
 	tx pgx.Tx,
 	data []DataCreate,
-	data_ids []uuid.UUID,
+	data_ids uuid.UUIDs,
 ) error {
 	const FIELDS = 3
 
@@ -4085,7 +4085,7 @@ func (s *DataService) dataCreateCreatorUser(
 	return nil
 }
 
-func (s *DataService) dataCreateProperties(tx pgx.Tx, data []DataCreate, data_ids []uuid.UUID) error {
+func (s *DataService) dataCreateProperties(tx pgx.Tx, data []DataCreate, data_ids uuid.UUIDs) error {
 	num_properties := 0
 	for _, datum := range data {
 		num_properties += len(datum.Properties)
@@ -4154,7 +4154,7 @@ func (s *DataService) dataCreateProperties(tx pgx.Tx, data []DataCreate, data_id
 func (s *DataService) dataCreateNotes(
 	tx pgx.Tx,
 	data []DataCreate,
-	data_ids []uuid.UUID,
+	data_ids uuid.UUIDs,
 ) error {
 	num_notes := 0
 	for _, datum := range data {
@@ -4240,7 +4240,7 @@ func (s *DataService) DataUpdate(data uuid.UUID, update DataRxUpdate) error {
 }
 
 type DataResourcesUpdateResult struct {
-	NotesCreated []uuid.UUID
+	NotesCreated uuid.UUIDs
 }
 
 // All or none update of data resources.
@@ -4602,9 +4602,9 @@ type DataNoteCreate struct {
 }
 
 // All or nothing
-func (s *DataService) dataNotesCreate(db dbtx, data uuid.UUID, creator uuid.UUID, notes []DataNoteCreate) ([]uuid.UUID, error) {
+func (s *DataService) dataNotesCreate(db dbtx, data uuid.UUID, creator uuid.UUID, notes []DataNoteCreate) (uuid.UUIDs, error) {
 	if len(notes) == 0 {
-		return []uuid.UUID{}, nil
+		return uuid.UUIDs{}, nil
 	}
 
 	const argsOffset = 2
@@ -4651,7 +4651,7 @@ func (s *DataService) dataNotesCreate(db dbtx, data uuid.UUID, creator uuid.UUID
 }
 
 // All or nothing
-func (s *DataService) DataNotesCreate(data uuid.UUID, creator uuid.UUID, notes []DataNoteCreate) ([]uuid.UUID, error) {
+func (s *DataService) DataNotesCreate(data uuid.UUID, creator uuid.UUID, notes []DataNoteCreate) (uuid.UUIDs, error) {
 	return s.dataNotesCreate(s.db.Conn, data, creator, notes)
 }
 
@@ -4709,7 +4709,7 @@ func (s *DataService) DataProjectsResources(data uuid.UUID) ([]DataProjectResour
 		return nil, err
 	}
 
-	project_ids := make([]uuid.UUID, len(memberships))
+	project_ids := make(uuid.UUIDs, len(memberships))
 	for idx, membership := range memberships {
 		project_ids[idx] = membership.Project
 	}
@@ -4895,7 +4895,7 @@ func (s *DataService) DataProjectMemberships(data uuid.UUID) ([]DataProjectMembe
 }
 
 // Get the project memberships for multiple data.
-func (s *DataService) DataProjectMembershipsMany(data []uuid.UUID) ([]ProjectDataMembershipRx, error) {
+func (s *DataService) DataProjectMembershipsMany(data uuid.UUIDs) ([]ProjectDataMembershipRx, error) {
 	query :=
 		`SELECT _project, _data, _creator, label FROM project_data_membership_
 		WHERE _data=ANY($1)`
@@ -4912,7 +4912,7 @@ func (s *DataService) DataProjectMembershipsMany(data []uuid.UUID) ([]ProjectDat
 	return rxs, nil
 }
 
-func (s *DataService) dataProjects(projects []uuid.UUID) ([]Project, error) {
+func (s *DataService) dataProjects(projects uuid.UUIDs) ([]Project, error) {
 	query :=
 		`SELECT _id, _creator, label, description, visibility
 		FROM project_ WHERE _id=ANY($1)`
@@ -5076,7 +5076,7 @@ func (s *DataService) dataProjectNotes(data uuid.UUID) ([]projectNotes, error) {
 }
 
 // Return ids of all data the given user `read` or `ownership` permissions on.
-func (s *DataService) UserDataAllRead(user uuid.UUID) ([]uuid.UUID, error) {
+func (s *DataService) UserDataAllRead(user uuid.UUID) (uuid.UUIDs, error) {
 	query :=
 		`SELECT d._id FROM data_ as d 
 		JOIN data_user_permission_ as p ON d._id=p._data

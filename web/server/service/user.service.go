@@ -355,7 +355,7 @@ type DbUserPemission struct {
 	Permission DbPermission `db:"_permission"`
 }
 
-func (s *UserService) UsersById(user_ids []uuid.UUID) ([]User, error) {
+func (s *UserService) UsersById(user_ids uuid.UUIDs) ([]User, error) {
 	query :=
 		`SELECT _id, account_status, email, name FROM user_
 		WHERE _id=ANY($1)`
