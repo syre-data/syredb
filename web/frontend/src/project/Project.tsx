@@ -23,7 +23,7 @@ import {
 } from "@/types";
 import { useDismiss, useFloating, useInteractions } from "@floating-ui/react";
 import { useForm } from "@tanstack/react-form";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import classNames from "classnames";
 import React, {
     Suspense,
@@ -38,6 +38,7 @@ import { Link, redirect, useParams } from "react-router";
 import * as uuid from "uuid";
 import ProjectDataTableView from "./ProjectDataTable";
 import appService from "@/service/app.service";
+import { toast } from "sonner";
 
 export default function () {
     const { project_id } = useParams();
@@ -133,6 +134,7 @@ interface HeaderCardsProps extends ComponentProps<"div"> {
     resources: ProjectResources;
 }
 function HeaderCards({ resources, className, ...props }: HeaderCardsProps) {
+    const queryClient = useQueryClient();
     const [userListOpen, setUserListOpen] = useState(false);
     const {
         refs,
@@ -147,6 +149,13 @@ function HeaderCards({ resources, className, ...props }: HeaderCardsProps) {
     const { getReferenceProps, getFloatingProps } = useInteractions([
         dismissUserList,
     ]);
+
+    async function fetchProjectPermissions() {
+        queryClient.query({
+            queryKey: [QUERY_KEY_PROJECT_PERMISSIONS],
+            queryFn: appService.projectPermissions,
+        });
+    }
 
     function openUserList(e: MouseEvent<HTMLDivElement>) {
         if (e.button !== MouseButton.Primary) {
@@ -174,6 +183,8 @@ function HeaderCards({ resources, className, ...props }: HeaderCardsProps) {
                     ref={refs.setReference}
                     className="card cursor-pointer"
                     onMouseDown={openUserList}
+                    onMouseEnter={fetchProjectPermissions}
+                    onFocus={fetchProjectPermissions}
                     {...getReferenceProps()}
                 >
                     <div className="px-4 pt-2">Collaborators</div>
@@ -191,15 +202,25 @@ function HeaderCards({ resources, className, ...props }: HeaderCardsProps) {
                         {...getFloatingProps()}
                         className="px-4 py-2 rounded border shadow dark:border-2"
                     >
-                        <CollaboratorList
-                            permissions={resources.Permissions}
-                            users={resources.Users}
-                        />
+                        <ErrorBoundary FallbackComponent={UserListError}>
+                            <Suspense>
+                                <CollaboratorList
+                                    permissions={resources.Permissions}
+                                    users={resources.Users}
+                                />
+                            </Suspense>
+                        </ErrorBoundary>
                     </div>
                 )}
             </>
         </div>
     );
+}
+
+function UserListError({ error }: FallbackProps) {
+    console.error(error);
+    toast.error("Could not get user list");
+    return null;
 }
 
 interface CollaboratorListProps extends ComponentProps<"ul"> {
@@ -254,6 +275,7 @@ function CollaboratorList({
                                         projectPermissions.get(permission)!;
                                     return (
                                         <li
+                                            key={permission}
                                             className="text-sm rounded-full border px-2 py-0.5 bg-primary-600 text-white"
                                             title={perminfo.description}
                                         >

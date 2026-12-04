@@ -139,10 +139,12 @@ interface ProjectDataTableMeta {
     parents: Map<UUIDTypes, UUIDTypes>;
 }
 type ProjectDataColumnMeta = {
-    property: {
+    property?: {
         key: string;
         kind: ProjectData["Properties"][number]["Type"];
     };
+    headerClassName?: string;
+    cellClassName?: string;
 };
 
 const dataTableFeatures = tableFeatures({
@@ -217,17 +219,21 @@ function ProjectDataTable({
     const colSelect = colHelper.group({
         id: "select",
         header: ({ table }) => {
+            const selectionCount = table
+                .getRowModel()
+                .rows.filter((row) => row.getIsSelected()).length;
             return (
-                table.getIsSomeRowsSelected() && (
-                    <button
-                        type="button"
-                        title="Download selected"
-                        className="btn-cmd"
-                        onMouseDown={downloadSelected}
-                    >
-                        <Icon.Download />
-                    </button>
-                )
+                <button
+                    type="button"
+                    title={`Download ${selectionCount} selected`}
+                    className={classNames({
+                        "btn-cmd": true,
+                        invisible: !table.getIsSomeRowsSelected(),
+                    })}
+                    onMouseDown={downloadSelected}
+                >
+                    <Icon.Download />
+                </button>
             );
         },
         columns: colHelper.columns([
@@ -255,6 +261,10 @@ function ProjectDataTable({
                     />
                 ),
                 enableHiding: false,
+                meta: {
+                    headerClassName: "text-center",
+                    cellClassName: "text-center",
+                },
             }),
         ]),
     });
@@ -656,9 +666,9 @@ function ProjectDataTableColumnSelector({
                                                 "inline-flex gap-1 items-center justify-center text-sm leading-none \
                                                 rounded-full px-2 pr-1 py-0.5 border dark:border-transparent dark:bg-primary-600"
                                             }
-                                            title={typeToString(property.kind)}
+                                            title={typeToString(property!.kind)}
                                         >
-                                            <span>{property.key}</span>
+                                            <span>{property!.key}</span>
                                             <span>
                                                 <button
                                                     type="button"
@@ -731,11 +741,11 @@ function ProjectDataTableColumnSelector({
                                                     onChange={column.getToggleVisibilityHandler()}
                                                 />
                                                 <div>
-                                                    <span>{property.key}</span>
+                                                    <span>{property!.key}</span>
                                                     <span className="pl-1 text-secondary">
                                                         (
                                                         {typeToString(
-                                                            property.kind,
+                                                            property!.kind,
                                                         )}
                                                         )
                                                     </span>
@@ -762,7 +772,7 @@ function ProjectDataTableInner({ table, data }: ProjectDataTableInnerProps) {
             className={
                 "table-compact w-full \
                 [&_th]:last:w-full [&_td]:last:w-full [&_td]:text-nowrap \
-                [&_th]:first:pl-4 [&_td]:first:pl-4"
+                [&_th]:first:pl-2 [&_td]:first:pl-2"
             }
         >
             <thead className="[&_th]:bg-gray-200 dark:[&_th]:bg-gray-700">
@@ -770,10 +780,14 @@ function ProjectDataTableInner({ table, data }: ProjectDataTableInnerProps) {
                     return (
                         <tr key={headerGroup.id}>
                             {headerGroup.headers.map((header) => {
+                                const className =
+                                    header.column.columnDef.meta
+                                        ?.headerClassName ?? "";
                                 return (
                                     <th
                                         key={header.id}
                                         colSpan={header.colSpan}
+                                        className={className}
                                     >
                                         {header.isPlaceholder
                                             ? null
@@ -858,8 +872,10 @@ function ProjectDataRow({
             {...props}
         >
             {row.getVisibleCells().map((cell) => {
+                const className =
+                    cell.column.columnDef.meta?.cellClassName ?? "";
                 return (
-                    <td key={cell.id} className="select-all">
+                    <td key={cell.id} className={`select-all ${className}`}>
                         {flexRender(
                             cell.column.columnDef.cell,
                             cell.getContext(),
