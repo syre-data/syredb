@@ -14,11 +14,13 @@ import (
 type QueryHandler struct {
 	db            *database.DBConnection
 	query_service *service.QueryService
+	data_service  *service.DataService
 }
 
 func NewQueryHandler(
 	db *database.DBConnection,
 	query_service *service.QueryService,
+
 ) *QueryHandler {
 	return &QueryHandler{
 		db:            db,
@@ -26,16 +28,17 @@ func NewQueryHandler(
 	}
 }
 
-func (h *QueryHandler) DataSearch(c *echo.Context) error {
-	type dataSearchQuery struct {
+// Query project data. Returns ids of matching data.
+func (h *QueryHandler) ProjectDataFilter(c *echo.Context) error {
+	type dataQuery struct {
 		Query   string
 		Project uuid.UUID
 	}
 
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 
-	var searchQuery dataSearchQuery
-	err := c.Bind(&searchQuery)
+	var req dataQuery
+	err := c.Bind(&req)
 	if err != nil {
 		c.Logger().With(
 			"user", user_id,
@@ -48,12 +51,12 @@ func (h *QueryHandler) DataSearch(c *echo.Context) error {
 		})
 	}
 
-	exprs, err := query.Parse(searchQuery.Query)
+	exprs, err := query.Parse(req.Query)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
 			"user", user_id,
-			"query", searchQuery.Query,
+			"query", req.Query,
 		).Error("could not parse serach query")
 		return c.JSON(http.StatusUnprocessableEntity, AppError{
 			RequestId: requestId(c),
@@ -64,13 +67,13 @@ func (h *QueryHandler) DataSearch(c *echo.Context) error {
 	}
 
 	var data uuid.UUIDs
-	if searchQuery.Project == uuid.Nil {
-		data, err = h.query_service.SearchData(user_id, exprs)
+	if req.Project == uuid.Nil {
+		data, err = h.query_service.QueryData(user_id, exprs)
 		if err != nil {
 			c.Logger().With(
 				"error", err,
 				"user", user_id,
-				"query", searchQuery.Query,
+				"query", req.Query,
 			).Error("could not query data")
 			return c.JSON(http.StatusInternalServerError, AppError{
 				RequestId: requestId(c),
@@ -80,13 +83,13 @@ func (h *QueryHandler) DataSearch(c *echo.Context) error {
 			})
 		}
 	} else {
-		data, err = h.query_service.SearchProjectData(user_id, searchQuery.Project, exprs)
+		data, err = h.query_service.QueryProjectData(user_id, req.Project, exprs)
 		if err != nil {
 			c.Logger().With(
 				"error", err,
 				"user", user_id,
-				"project", searchQuery.Project,
-				"query", searchQuery.Query,
+				"project", req.Project,
+				"query", req.Query,
 			).Error("could not query project data")
 			return c.JSON(http.StatusInternalServerError, AppError{
 				RequestId: requestId(c),
@@ -98,5 +101,59 @@ func (h *QueryHandler) DataSearch(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, data)
+}
 
+func (h *QueryHandler) DataQuery(c *echo.Context) error {
+	type dataQuery struct {
+		Query string
+	}
+
+	const err_msg = "Could not query data"
+	user_id := userId(c)
+
+	var req dataQuery
+	err := c.Bind(&req)
+	if err != nil {
+		c.Logger().With(
+			"user", user_id,
+		).Error("could not bind data search query")
+		return c.JSON(http.StatusBadRequest, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_PAYLOAD,
+			Message:   "Invalid request payload",
+			Payload:   nil,
+		})
+	}
+
+	exprs, err := query.Parse(req.Query)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+			"query", req.Query,
+		).Error("could not parse serach query")
+		return c.JSON(http.StatusUnprocessableEntity, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_ITEM,
+			Message:   "Invalid query",
+			Payload:   fmt.Sprintf("{details: %v}", err),
+		})
+	}
+
+	data, err := h.query_service.QueryData(user_id, exprs)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+			"query", req.Query,
+		).Error("could not query data")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   err_msg,
+			Payload:   nil,
+		})
+	}
+
+	return c.JSON(http.StatusOK, data)
 }

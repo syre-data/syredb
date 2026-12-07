@@ -27,6 +27,7 @@ import DataOriginEdit from "../data_origin/DataOriginEdit";
 import DataOriginCreate from "../data_origin/DataOriginCreate";
 import Logout from "./Logout";
 import DataBrowser from "@/data/DataBrowser";
+import DataCreate from "@/data/DataCreate";
 
 export default function Home() {
     return (
@@ -83,6 +84,7 @@ export default function Home() {
                     <Route path="data/create" element={<ProjectDataCreate />} />
                 </Route>
                 <Route path="/data" element={<DataBrowser />} />
+                <Route path="/data/create" element={<DataCreate />} />
                 <Route path="data/:data_id" element={<Data />} />
                 <Route path="data/:data_id/edit" element={<DataEdit />} />
                 <Route path="*" element={<NotFound />} />

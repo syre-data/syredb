@@ -19,13 +19,15 @@ export const QUERY_KEY_PROJECT = "project";
 export const QUERY_KEY_PROJECT_WITH_USER_PERMISSIONS =
     "project_with_user_permissions";
 export const QUERY_KEY_PROJECT_USER_PERMISSIONS = "project_user_permissions";
-export const QUERY_KEY_ORPHANED_DATA = "orphaned_data";
+export const QUERY_KEY_DATA_ORPHANED = "data_orphaned";
 export const QUERY_KEY_DATA = "data";
+export const QUERY_KEY_DATA_STATS = "data_stats";
 export const QUERY_KEY_DATA_ORIGINS = "data_origins";
 export const QUERY_KEY_DATA_ORIGIN = "data_origin";
 export const QUERY_KEY_DATA_VALUES = "data_values";
 export const QUERY_KEY_DATA_PREVIEW = "data_preview";
-export const QUERY_KEY_RECENT_DATA = "recent_data";
+export const QUERY_KEY_DATA_RECENT = "data_recent";
+export const QUERY_KEY_DATA_SCAN = "data_scan";
 
 export enum MouseButton {
     Primary = 0,

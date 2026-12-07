@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { SyreBadge, ThemeLight } from "./SyreBadge";
 
 export const PageDashboard = "dashboard";
+export const PageDataBrowser = "data_browser";
 export const PageUserProfile = "user_profile";
 export const PageUsers = "users";
 export const PageDataSchemas = "data_schemas";
@@ -15,6 +16,7 @@ export const PageDataTransforms = "data_type_transforms";
 export const PageLogout = "logout";
 export type PageId =
     | typeof PageDashboard
+    | typeof PageDataBrowser
     | typeof PageUserProfile
     | typeof PageUsers
     | typeof PageDataSchemas
@@ -41,6 +43,12 @@ export function MainNav({ current, className, ...props }: MainNavProps) {
                             icon={<Icon.Home />}
                             url="/"
                             highlighted={current === PageDashboard}
+                        />
+                        <MainNavItem
+                            title="Data browser"
+                            icon={<Icon.MagnifyingGlass />}
+                            url="/data"
+                            highlighted={current === PageDataBrowser}
                         />
                         <MainNavItem
                             title="Profile"
@@ -119,9 +127,18 @@ function MainNavItem({
             <Link
                 to={url}
                 title={popoverTitle}
-                className="flex gap-2 items-center px-4 py-2"
+                className="flex gap-2 items-center px-4 py-2 text-nowrap"
             >
-                {icon} {title}
+                {icon}
+                <span className="grid">
+                    <span
+                        aria-hidden="true"
+                        className="invisible col-start-1 row-start-1 font-bold"
+                    >
+                        {title}
+                    </span>
+                    <span className="col-start-1 row-start-1">{title}</span>
+                </span>
             </Link>
         </li>
     );

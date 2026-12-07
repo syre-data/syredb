@@ -1,8 +1,8 @@
 import { Context } from "@/AppStateContext";
 import {
+    hasDbPermission,
     hasProjectPermission,
     MouseButton,
-    QUERY_KEY_DB_PERMISSIONS,
     QUERY_KEY_PROJECT_PERMISSIONS,
     QUERY_KEY_PROJECT_RESOURCES,
     uuidToString,
@@ -13,6 +13,7 @@ import Icon from "@/icon";
 import dataService from "@/service/data.service";
 import projectService from "@/service/project.service";
 import {
+    DbPermissionDataCreate,
     ProjectPermissionModify,
     type DataOriginRx,
     type DataType,
@@ -28,7 +29,6 @@ import classNames from "classnames";
 import React, {
     Suspense,
     useContext,
-    useMemo,
     useState,
     type ComponentProps,
     type MouseEvent,
@@ -51,7 +51,7 @@ export default function () {
 
     return (
         <ErrorBoundary FallbackComponent={ProjectError}>
-            <Suspense fallback={<Loading />}>
+            <Suspense fallback={<Loading className="px-4 pt-2" />}>
                 <Project projectId={project_id} />
             </Suspense>
         </ErrorBoundary>
@@ -311,25 +311,32 @@ function ProjectData({
     className,
     ...props
 }: ProjectDataProps) {
+    const ctx = useContext(Context);
     const [dataFilter, setDataFilter] = useState<null | uuid.UUIDTypes[]>(null);
     const params = new URLSearchParams();
     params.append("project", uuidToString(projectId));
     const download = `/resource/project/data?${params}`;
 
+    const canCreateData = hasDbPermission(
+        DbPermissionDataCreate,
+        ctx.user.DbPermissions,
+    );
     return (
         <div className={`group/table-wrapper ${className}`} {...props}>
             <div className="px-4 flex gap-2 items-center">
                 <h2 className="text-xl">Data</h2>
                 <div className="flex gap-2">
-                    <div>
-                        <Link
-                            to={`/project/${projectId}/data/create`}
-                            className="inline-block btn-cmd"
-                            title="Create data"
-                        >
-                            <Icon.Plus />
-                        </Link>
-                    </div>
+                    {canCreateData && (
+                        <div>
+                            <Link
+                                to={`/project/${projectId}/data/create`}
+                                className="inline-block btn-cmd"
+                                title="Create data"
+                            >
+                                <Icon.Plus />
+                            </Link>
+                        </div>
+                    )}
                     <div
                         className={classNames({
                             "invisible group-hover/table-wrapper:visible in-focus-within:visible": true,
@@ -366,7 +373,10 @@ function ProjectData({
                 />
             </div>
             {data.length === 0 ? (
-                <ProjectDataEmpty className="pt-4 px-4" />
+                <ProjectDataEmpty
+                    canCreateData={canCreateData}
+                    className="pt-4 px-4"
+                />
             ) : (
                 <div className="pt-4">
                     <ProjectDataTableView
@@ -405,7 +415,7 @@ function DataQuery({ projectId, setDataFilter, className }: DataQueryProps) {
     const form = useForm({
         defaultValues: { query: "" },
         onSubmit: async ({ value }) => {
-            const results = await dataService.search(
+            const results = await dataService.projectDataQueryFilter(
                 projectId,
                 value.query.trim(),
             );
@@ -448,13 +458,19 @@ function DataQuery({ projectId, setDataFilter, className }: DataQueryProps) {
     );
 }
 
-function ProjectDataEmpty(props: ComponentProps<"div">) {
+interface ProjectDataEmptyProps extends ComponentProps<"div"> {
+    canCreateData: boolean;
+}
+function ProjectDataEmpty({ canCreateData, ...props }: ProjectDataEmptyProps) {
     return (
         <div {...props}>
             <p>No data yet.</p>
-            <p>
-                Click the <Icon.Plus className="inline" /> above to create some.
-            </p>
+            {canCreateData && (
+                <p>
+                    Click the <Icon.Plus className="inline" /> above to create
+                    some.
+                </p>
+            )}
         </div>
     );
 }

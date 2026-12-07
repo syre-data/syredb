@@ -428,6 +428,10 @@ export interface DataCreatorUserInfo {
   User: User;
   Origin: DataOriginRx;
 }
+export interface DataCreatorRxs {
+  Users: DataCreatorUserRx[];
+  Transforms: DataCreatorTransformRx[];
+}
 export interface DataProjectMembership {
   Project: uuid.UUIDTypes;
   Creator: uuid.UUIDTypes;
@@ -441,6 +445,17 @@ export interface ProjectDataNote {
   Timestamp: Date;
   Visibility: Visibility;
   Content: string;
+}
+export interface DataStats {
+  DataTypeRecordCount: { [key: uuid.UUIDTypes]: number /* int */};
+  DataTypes: DataType[];
+}
+export const OrderDirectionAscending = "ASC";
+export const OrderDirectionDescending = "DESC";
+export type OrderDirection = typeof OrderDirectionAscending | typeof OrderDirectionDescending;
+export interface OrderClause {
+  Column: string;
+  Direction: OrderDirection;
 }
 
 //////////

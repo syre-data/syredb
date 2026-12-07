@@ -1095,7 +1095,7 @@ func (s *ProjectService) DataMembership(project uuid.UUID, data uuid.UUID) (Proj
 	return membership, true, nil
 }
 
-func (s *ProjectService) DataMemberships(project uuid.UUID, data uuid.UUIDs) ([]ProjectDataMembershipRx, error) {
+func (s *ProjectService) ProjectDataMemberships(project uuid.UUID, data uuid.UUIDs) ([]ProjectDataMembershipRx, error) {
 	query :=
 		`SELECT _project, _data, _creator, label FROM project_data_membership_
 		WHERE _project=$1 AND _data=ANY($2)`
@@ -1105,6 +1105,23 @@ func (s *ProjectService) DataMemberships(project uuid.UUID, data uuid.UUIDs) ([]
 		s.logger.With(
 			"error", err,
 			"project", project,
+			"data", data,
+		).Error("could not get project data memberships")
+		return nil, err
+	}
+
+	return memberships, nil
+}
+
+func (s *ProjectService) DataMemberships(data uuid.UUIDs) ([]ProjectDataMembershipRx, error) {
+	query :=
+		`SELECT _project, _data, _creator, label FROM project_data_membership_
+		WHERE _data=ANY($1)`
+	rows, _ := s.db.Conn.Query(s.ctx, query, data)
+	memberships, err := pgx.CollectRows(rows, pgx.RowToStructByName[ProjectDataMembershipRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
 			"data", data,
 		).Error("could not get project data memberships")
 		return nil, err

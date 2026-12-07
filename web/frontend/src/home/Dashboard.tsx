@@ -144,10 +144,21 @@ function ProjectCard({ project }: ProjectCardProps) {
 function OrphanedData() {
     return (
         <ErrorBoundary FallbackComponent={OrphanedDataError}>
-            <Suspense fallback={<Loading />}>
+            <Suspense fallback={<OrphandedDataLoading />}>
                 <OrphanedDataInner />
             </Suspense>
         </ErrorBoundary>
+    );
+}
+
+function OrphandedDataLoading() {
+    return (
+        <div className="px-4">
+            <div className="card">
+                <h3 className="text-lg font-bold">Orphaned data</h3>
+                <Loading />
+            </div>
+        </div>
     );
 }
 
@@ -166,7 +177,7 @@ function OrphanedDataError({ error }: ErrorBoundaryProps) {
 
 function OrphanedDataInner() {
     const { data } = useSuspenseQuery({
-        queryKey: [common.QUERY_KEY_ORPHANED_DATA],
+        queryKey: [common.QUERY_KEY_DATA_ORPHANED],
         queryFn: data_service.orphanedData,
     });
 
@@ -297,7 +308,7 @@ function RecentData() {
                 </div>
                 <div className="pb-2">
                     <ErrorBoundary FallbackComponent={RecentDataError}>
-                        <Suspense fallback={<Loading />}>
+                        <Suspense fallback={<Loading className="px-4" />}>
                             <RecentDataInner />
                         </Suspense>
                     </ErrorBoundary>
@@ -318,32 +329,27 @@ function RecentDataError({ resetErrorBoundary, error }: FallbackProps) {
 }
 
 function RecentDataInner() {
+    const recentDataLimit = 10;
     const { data } = useSuspenseQuery({
-        queryKey: [common.QUERY_KEY_RECENT_DATA],
-        queryFn: async () => await data_service.recentData(10),
+        queryKey: [common.QUERY_KEY_DATA_RECENT, { limit: recentDataLimit }],
+        queryFn: async () => await data_service.recentData(recentDataLimit),
     });
 
     return data.Data.length > 0 ? (
         <div className="px-4">
-            <RecentDataList data={data} />
+            <RecentDataTable data={data} />
         </div>
     ) : (
         <div className="px-4">No recent data</div>
     );
 }
 
-interface RecentDataListProps {
+interface RecentDataTableProps {
     data: types.RecentDataResources;
 }
-function RecentDataList({ data: resources }: RecentDataListProps) {
+function RecentDataTable({ data: resources }: RecentDataTableProps) {
     return (
-        <table
-            className={
-                "table-compact w-full \
-                [&_th]:last:w-full [&_td]:last:w-full [&_td]:text-nowrap \
-                [&_th]:first:pl-4 [&_td]:first:pl-4"
-            }
-        >
+        <table className="table-data">
             <thead>
                 <tr className="[&_th]:bg-gray-200 dark:[&_th]:bg-gray-700">
                     <th className="rounded-tl-lg">Type</th>

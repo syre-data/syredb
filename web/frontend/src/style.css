@@ -149,7 +149,6 @@
 
 @utility table-compact {
     @apply text-left [&_td]:px-2 [&_td]:py-0.5 [&_th]:px-2 [&_th]:py-0.5;
-    last:;
 }
 
 .table-compact thead tr,
@@ -159,6 +158,10 @@
 
 select option {
     @apply dark:bg-secondary-900;
+}
+
+@utility table-data {
+    @apply table-compact w-full [&_th]:last:w-full [&_td]:last:w-full [&_td]:text-nowrap [&_th]:first:pl-4 [&_td]:first:pl-4;
 }
 
 @utility text-secondary {

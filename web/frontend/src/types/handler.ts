@@ -106,6 +106,19 @@ export interface RecentDataResources {
   Projects: any /* service.Project */[];
   ProjectMemberships: any /* service.ProjectDataMembershipRx */[];
 }
+export interface DataScanRecord {
+  Data: any /* service.DataRx */;
+  Properties: any /* service.Property */[];
+  Creator: any /* service.DataCreator */;
+  ProjectMemberships: any /* service.ProjectDataMembershipRx */[];
+}
+export interface DataScanResources {
+  Data: DataScanRecord[];
+  DataTypes: any /* service.DataType */[];
+  Origins: any /* service.DataOriginRx */[];
+  Users: any /* service.User */[];
+  Projects: any /* service.Project */[];
+}
 
 //////////
 // source: project.handler.go

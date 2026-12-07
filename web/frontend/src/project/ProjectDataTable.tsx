@@ -388,7 +388,7 @@ interface ProjectDataTableViewProps extends ComponentProps<"div"> {
     users: User[];
     filter: UUIDTypes[] | null;
 }
-export default function ProjectDataTableView({
+export default function ({
     projectId,
     data,
     relations,
@@ -807,13 +807,7 @@ interface ProjectDataTableInnerProps {
 }
 function ProjectDataTableInner({ table, data }: ProjectDataTableInnerProps) {
     return (
-        <table
-            className={
-                "table-compact w-full \
-                [&_th]:last:w-full [&_td]:last:w-full [&_td]:text-nowrap \
-                [&_th]:first:pl-2 [&_td]:first:pl-2"
-            }
-        >
+        <table className="table-data">
             <thead className="[&_th]:bg-gray-200 dark:[&_th]:bg-gray-700">
                 {table.getHeaderGroups().map((headerGroup) => {
                     return (

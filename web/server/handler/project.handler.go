@@ -32,7 +32,7 @@ func NewProjectHandler(
 }
 
 func (h *ProjectHandler) UserProjects(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	projects, err := h.project_service.UserProjects(user_id)
 	if err != nil {
 		c.Logger().With(
@@ -51,7 +51,7 @@ func (h *ProjectHandler) UserProjects(c *echo.Context) error {
 }
 
 func (h *ProjectHandler) ProjectWithUserPermission(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	project_id, err := uuid.Parse(c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
@@ -98,7 +98,7 @@ func (h *ProjectHandler) ProjectWithUserPermission(c *echo.Context) error {
 }
 
 func (h *ProjectHandler) ProjectCreate(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	has_permission, err := h.user_service.UserHasPermission(user_id, service.DbPermissionProjectCreate)
 	if err != nil {
 		c.Logger().With(
@@ -152,7 +152,7 @@ func (h *ProjectHandler) ProjectCreate(c *echo.Context) error {
 }
 
 func (h *ProjectHandler) ProjectResources(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	project_id, err := uuid.Parse(c.QueryParam("project"))
 	if err != nil {
 		c.Logger().With(
@@ -217,7 +217,7 @@ func (h *ProjectHandler) ProjectUpdate(c *echo.Context) error {
 		Update  service.ProjectUpdate `form:"update"`
 	}
 
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	var payload payloadUpdate
 	err := c.Bind(&payload)
 	if err != nil {
@@ -294,7 +294,7 @@ type ProjectUserPermissions struct {
 }
 
 func (h *ProjectHandler) ProjectUserPermissionsAll(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	project_id, err := uuid.Parse(c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
@@ -398,7 +398,7 @@ type ProjectUserPermissionsUpdate struct {
 }
 
 func (h *ProjectHandler) ProjectUserPermissionsUpdate(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	var payload ProjectUserPermissionsUpdate
 	err := c.Bind(&payload)
 	if err != nil {
@@ -466,7 +466,7 @@ func (h *ProjectHandler) AddData(c *echo.Context) error {
 		Label   *string   `form:"label"`
 	}
 
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	var payload payloadData
 	err := c.Bind(&payload)
 	if err != nil {

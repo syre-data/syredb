@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"syredb/database"
+	"syredb/query"
 	"syredb/service"
 	"time"
 
@@ -31,6 +32,7 @@ type DataHandler struct {
 	app_service     *service.AppService
 	user_service    *service.UserService
 	project_service *service.ProjectService
+	query_service   *service.QueryService
 }
 
 func NewDataHandler(
@@ -39,6 +41,7 @@ func NewDataHandler(
 	app_service *service.AppService,
 	user_service *service.UserService,
 	project_service *service.ProjectService,
+	query_service *service.QueryService,
 ) *DataHandler {
 	return &DataHandler{
 		db:              db,
@@ -46,6 +49,7 @@ func NewDataHandler(
 		app_service:     app_service,
 		user_service:    user_service,
 		project_service: project_service,
+		query_service:   query_service,
 	}
 }
 
@@ -76,7 +80,7 @@ func (h *DataHandler) DataTypeCreateInternal(c *echo.Context) error {
 		Schema      uuid.UUID
 	}
 
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	sufficient_permission, err := h.user_service.UserHasPermission(
 		user_id,
 		service.DbPermissionDataTypeCreate,
@@ -146,7 +150,7 @@ func (h *DataHandler) DataTypeCreateExternal(c *echo.Context) error {
 		Sources     []service.DataTypeSourceCreate
 	}
 
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	sufficient_permission, err := h.user_service.UserHasPermission(
 		user_id,
 		service.DbPermissionDataTypeCreate,
@@ -212,7 +216,7 @@ func (h *DataHandler) DataTypeCreateExternal(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataTypeGet(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	data_type_id, err := uuid.Parse(c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
@@ -249,7 +253,7 @@ func (h *DataHandler) DataTypeGet(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataTypeUpdate(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	var update service.DataTypeUpdate
 	err := c.Bind(&update)
 	if err != nil {
@@ -285,7 +289,7 @@ func (h *DataHandler) DataTypeUpdate(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataTypeResources(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	data_type_id, err := uuid.Parse(c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
@@ -335,7 +339,7 @@ func (h *DataHandler) DataTypeResources(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataTypesGetAll(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	schemas, err := h.data_service.DataTypesAll()
 	if err != nil {
 		c.Logger().With(
@@ -355,7 +359,7 @@ func (h *DataHandler) DataTypesGetAll(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataSchemasGetAll(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	schemas, err := h.data_service.DataSchemasGetAll()
 	if err != nil {
 		c.Logger().With(
@@ -375,7 +379,7 @@ func (h *DataHandler) DataSchemasGetAll(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataSchemaCreate(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	var data_schema service.DataSchemaCreate
 	err := c.Bind(&data_schema)
 	if err != nil {
@@ -425,7 +429,7 @@ func (h *DataHandler) DataSchemaCreate(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataSchemaResources(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	data_schema_id, err := uuid.Parse(c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
@@ -459,7 +463,7 @@ func (h *DataHandler) DataSchemaResources(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataSchemaUpdate(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 
 	var update service.DataSchemaUpdate
 	err := c.Bind(&update)
@@ -495,7 +499,7 @@ func (h *DataHandler) DataSchemaUpdate(c *echo.Context) error {
 }
 
 func (h *DataHandler) DownloadDataValuesSingle(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	data_id, err := uuid.Parse(c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
@@ -757,7 +761,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 	data_type_label string,
 	timestamp time.Time,
 ) error {
-	const errMsg = "Could not get data"
+	const err_msg = "Could not get data"
 
 	if len(values) == 0 {
 		panic("no data sources")
@@ -818,7 +822,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 				return c.JSON(http.StatusInternalServerError, AppError{
 					RequestId: requestId(c),
 					Code:      APP_ERR_FS_ERROR,
-					Message:   errMsg,
+					Message:   err_msg,
 					Payload:   nil,
 				})
 			}
@@ -858,7 +862,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -885,7 +889,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 				return c.JSON(http.StatusInternalServerError, AppError{
 					RequestId: requestId(c),
 					Code:      APP_ERR_FS_ERROR,
-					Message:   errMsg,
+					Message:   err_msg,
 					Payload:   nil,
 				})
 			}
@@ -910,7 +914,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 					return c.JSON(http.StatusInternalServerError, AppError{
 						RequestId: requestId(c),
 						Code:      APP_ERR_FS_ERROR,
-						Message:   errMsg,
+						Message:   err_msg,
 						Payload:   nil,
 					})
 				}
@@ -932,7 +936,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 						return c.JSON(http.StatusInternalServerError, AppError{
 							RequestId: requestId(c),
 							Code:      APP_ERR_FS_ERROR,
-							Message:   errMsg,
+							Message:   err_msg,
 							Payload:   nil,
 						})
 					}
@@ -972,7 +976,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -986,7 +990,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -1001,7 +1005,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -1064,7 +1068,7 @@ func downloadDataValuesExternalIndividualFilename(
 }
 
 func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	project_id, err := uuid.Parse(c.QueryParam("project"))
 	if err != nil {
 		c.Logger().With(
@@ -1532,9 +1536,9 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		Data    uuid.UUIDs `json:"data"`
 	}
 
-	const errMsg = "Could not get data"
+	const err_msg = "Could not get data"
 
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	var payload payloadInfo
 	err := c.Bind(&payload)
 	if err != nil {
@@ -1545,7 +1549,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_INVALID_PAYLOAD,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -1559,7 +1563,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -1573,7 +1577,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -1617,7 +1621,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		return c.JSON(http.StatusForbidden, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_INSUFFICIENT_PERMISSIONS,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   insufficientPermission,
 		})
 	}
@@ -1631,7 +1635,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -1663,7 +1667,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 			return c.JSON(http.StatusInternalServerError, AppError{
 				RequestId: requestId(c),
 				Code:      APP_ERR_ENTITY_NOT_FOUND,
-				Message:   errMsg,
+				Message:   err_msg,
 				Payload:   nil,
 			})
 		}
@@ -1725,7 +1729,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 			project_label = project.Label
 		}
 
-		memberships, err := h.project_service.DataMemberships(payload.Project, payload.Data)
+		memberships, err := h.project_service.ProjectDataMemberships(payload.Project, payload.Data)
 		if err != nil {
 			c.Logger().With(
 				"error", err,
@@ -1745,7 +1749,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -1841,7 +1845,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 						return c.JSON(http.StatusInternalServerError, AppError{
 							RequestId: requestId(c),
 							Code:      APP_ERR_FS_ERROR,
-							Message:   errMsg,
+							Message:   err_msg,
 							Payload:   nil,
 						})
 					}
@@ -1885,7 +1889,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 						return c.JSON(http.StatusInternalServerError, AppError{
 							RequestId: requestId(c),
 							Code:      APP_ERR_FS_ERROR,
-							Message:   errMsg,
+							Message:   err_msg,
 							Payload:   nil,
 						})
 					}
@@ -1912,7 +1916,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 							return c.JSON(http.StatusInternalServerError, AppError{
 								RequestId: requestId(c),
 								Code:      APP_ERR_FS_ERROR,
-								Message:   errMsg,
+								Message:   err_msg,
 								Payload:   nil,
 							})
 						}
@@ -1934,7 +1938,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 				return c.JSON(http.StatusInternalServerError, AppError{
 					RequestId: requestId(c),
 					Code:      APP_ERR_OTHER,
-					Message:   errMsg,
+					Message:   err_msg,
 					Payload:   nil,
 				})
 			}
@@ -1960,7 +1964,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 				return c.JSON(http.StatusInternalServerError, AppError{
 					RequestId: requestId(c),
 					Code:      APP_ERR_FS_ERROR,
-					Message:   errMsg,
+					Message:   err_msg,
 					Payload:   nil,
 				})
 			}
@@ -1984,7 +1988,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -1999,7 +2003,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -2015,7 +2019,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_FS_ERROR,
-			Message:   errMsg,
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -2032,7 +2036,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 }
 
 func (h *DataHandler) DownloadDataSource(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	data_id, err := uuid.Parse(c.QueryParam("data"))
 	if err != nil {
 		c.Logger().With(
@@ -2579,7 +2583,7 @@ func downloadDataSourceMultipleArchiveName(
 }
 
 func (h *DataHandler) DataTypeTransformsGetAll(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	transforms, err := h.data_service.DataTypeTransformsGetAll()
 	if err != nil {
 		c.Logger().With(
@@ -2606,7 +2610,7 @@ func (h *DataHandler) DataTypeTransformCreate(c *echo.Context) error {
 		Description string                `form:"description"`
 	}
 
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	has_permission, err := h.user_service.UserHasPermission(
 		user_id,
 		service.DbPermissionTransformCreate,
@@ -2725,7 +2729,7 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 		details string
 	}
 
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	sufficient_permission, err := h.user_service.UserHasPermission(
 		user_id,
 		service.DbPermissionDataCreate,
@@ -3245,7 +3249,7 @@ type OrphanedDataResources struct {
 }
 
 func (h *DataHandler) OrphanedData(c *echo.Context) error {
-	user := c.Get(UserIdKey).(uuid.UUID)
+	user := userId(c)
 
 	odata, err := h.data_service.OrphanedData(user)
 	if err != nil {
@@ -3354,7 +3358,9 @@ type DataResources struct {
 }
 
 func (h *DataHandler) DataGet(c *echo.Context) error {
-	user := c.Get(UserIdKey).(uuid.UUID)
+	user := userId(c)
+	const err_msg = "Could not get data"
+
 	data_str := c.QueryParam("id")
 	data_id, err := uuid.Parse(data_str)
 	if err != nil {
@@ -3379,7 +3385,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get data",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -3396,7 +3402,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get data",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -3414,7 +3420,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 			return c.JSON(http.StatusInternalServerError, AppError{
 				RequestId: requestId(c),
 				Code:      APP_ERR_DB_QUERY,
-				Message:   "Could not get data",
+				Message:   err_msg,
 				Payload:   nil,
 			})
 		}
@@ -3440,7 +3446,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get data",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -3452,7 +3458,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_ENTITY_NOT_FOUND,
-			Message:   "Could not get data",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -3467,7 +3473,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get data",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -3482,7 +3488,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get data",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -3497,7 +3503,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get data",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -3512,7 +3518,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get data",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -3527,7 +3533,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get data",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -3549,7 +3555,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 			return c.JSON(http.StatusInternalServerError, AppError{
 				RequestId: requestId(c),
 				Code:      APP_ERR_DB_QUERY,
-				Message:   "Could not get data",
+				Message:   err_msg,
 				Payload:   nil,
 			})
 		}
@@ -3595,7 +3601,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get data",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -3618,7 +3624,7 @@ type DataUpdate struct {
 }
 
 func (h *DataHandler) DataUpdate(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	var update DataUpdate
 	err := c.Bind(&update)
 	if err != nil {
@@ -3696,7 +3702,7 @@ type DataResourcesUpdate struct {
 }
 
 func (h *DataHandler) DataResourcesUpdate(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	var update DataResourcesUpdate
 	err := c.Bind(&update)
 	if err != nil {
@@ -3836,7 +3842,7 @@ type DataPropertiesUpdate struct {
 }
 
 func (h *DataHandler) DataPropertiesUpdate(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	var update DataPropertiesUpdate
 	err := c.Bind(&update)
 	if err != nil {
@@ -4036,7 +4042,7 @@ type DataNotesCreate struct {
 }
 
 func (h *DataHandler) DataNotesCreate(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	var notes DataNotesCreate
 	err := c.Bind(&notes)
 	if err != nil {
@@ -4107,7 +4113,7 @@ type RecentDataResources struct {
 func (h *DataHandler) DataGetRecent(c *echo.Context) error {
 	const err_msg = "Could not get recent data"
 
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	var limit int
 	query_limit := c.QueryParam("limit")
 	if query_limit == "" {
@@ -4297,7 +4303,7 @@ func (h *DataHandler) DataGetRecent(c *echo.Context) error {
 func (h *DataHandler) DataOrigins(c *echo.Context) error {
 	origins, err := h.data_service.DataOriginsAll()
 	if err != nil {
-		user_id := c.Get(UserIdKey).(uuid.UUID)
+		user_id := userId(c)
 		c.Logger().With(
 			"error", err,
 			"user", user_id,
@@ -4314,7 +4320,7 @@ func (h *DataHandler) DataOrigins(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	sufficient_permission, err := h.user_service.UserHasPermission(
 		user_id,
 		service.DbPermissionDataOriginCreate,
@@ -4377,7 +4383,7 @@ func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataOriginGet(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	origin_id, err := uuid.Parse(c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
@@ -4419,7 +4425,7 @@ func (h *DataHandler) DataOriginGet(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataOriginUpdate(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	sufficient_permission, err := h.user_service.UserHasPermission(
 		user_id,
 		service.DbPermissionDataOriginModify,
@@ -4478,7 +4484,7 @@ func (h *DataHandler) DataOriginUpdate(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataValues(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	data_id_str := c.QueryParam("id")
 	if data_id_str == "" {
 		c.Logger().With("user", user_id).Warn("data id not present")
@@ -4566,7 +4572,7 @@ func (h *DataHandler) DataValues(c *echo.Context) error {
 func (h *DataHandler) DataValuesPreview(c *echo.Context) error {
 	const previewInternalMultipleLimitDefault = 100
 
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	data_id_str := c.QueryParam("id")
 	if data_id_str == "" {
 		c.Logger().With("user", user_id).Warn("data id not present")
@@ -4739,4 +4745,347 @@ func removeFiles(paths []string, logger *slog.Logger) {
 			).Error("could not remove file")
 		}
 	}
+}
+
+func (h *DataHandler) DataStats(c *echo.Context) error {
+	user_id := userId(c)
+
+	stats, err := h.data_service.DataStats(user_id)
+	if err != nil {
+		c.Logger().With("error", err).Error("could not get data stats")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   "Could not get data stats",
+			Payload:   nil,
+		})
+	}
+
+	return c.JSON(http.StatusCreated, stats)
+}
+
+type DataScanRecord struct {
+	Data               service.DataRx
+	Properties         []service.Property
+	Creator            service.DataCreator
+	ProjectMemberships []service.ProjectDataMembershipRx
+}
+
+type DataScanResources struct {
+	Data      []DataScanRecord
+	DataTypes []service.DataType
+	Origins   []service.DataOriginRx
+	Users     []service.User
+	Projects  []service.Project
+}
+
+func (h *DataHandler) DataScan(c *echo.Context) error {
+	type scanQueryParams struct {
+		Limit   int      `query:"limit"`
+		Offset  int      `query:"offset"`
+		OrderBy []string `query:"orderby"`
+		Query   *string  `query:"query"`
+	}
+	type scanQuery struct {
+		Limit   int                   `query:"limit"`
+		Offset  int                   `query:"offset"`
+		OrderBy []service.OrderClause `query:"orderby"`
+		Query   *string               `query:"query"`
+	}
+
+	user_id := userId(c)
+	const err_msg = "Could not get data"
+
+	var params scanQueryParams
+	err := c.Bind(&params)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+		).Info("could not bind data")
+		return c.JSON(http.StatusBadRequest, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_PAYLOAD,
+			Message:   "Invalid query",
+			Payload:   nil,
+		})
+	}
+	req := scanQuery{
+		Limit:   params.Limit,
+		Offset:  params.Offset,
+		OrderBy: make([]service.OrderClause, 0, 1),
+		Query:   params.Query,
+	}
+	for _, clause := range params.OrderBy {
+		cparams := strings.Split(clause, ":")
+		var col string
+		var dir service.OrderDirection
+		switch len(cparams) {
+		case 1:
+			col = cparams[0]
+			dir = service.OrderDirectionAscending
+		case 2:
+			col = cparams[0]
+			switch strings.ToLower(cparams[1]) {
+			case "asc":
+				dir = service.OrderDirectionAscending
+			case "desc":
+				dir = service.OrderDirectionDescending
+			default:
+				c.Logger().With(
+					"error", err,
+					"user", user_id,
+					"direction", cparams[1],
+				).Info("invalid order direction")
+				return c.JSON(http.StatusBadRequest, AppError{
+					RequestId: requestId(c),
+					Code:      APP_ERR_INVALID_PAYLOAD,
+					Message:   "Invalid query",
+					Payload:   nil,
+				})
+			}
+		default:
+			c.Logger().With(
+				"error", err,
+				"user", user_id,
+				"orderby", clause,
+			).Info("invalid orderby query")
+			return c.JSON(http.StatusBadRequest, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_INVALID_PAYLOAD,
+				Message:   "Invalid query",
+				Payload:   nil,
+			})
+		}
+
+		req.OrderBy = append(req.OrderBy, service.OrderClause{
+			Column:    col,
+			Direction: dir,
+		})
+	}
+
+	var data_ids uuid.UUIDs
+	if req.Query == nil {
+		data_ids, err = h.data_service.DataScan(user_id, req.Limit, req.Offset, req.OrderBy)
+		if err != nil {
+			c.Logger().With(
+				"error", err,
+				"user", user_id,
+				"request", req,
+			).Error("could not parse serach query")
+			return c.JSON(http.StatusUnprocessableEntity, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_INVALID_ITEM,
+				Message:   "Invalid query",
+				Payload:   fmt.Sprintf("{details: %v}", err),
+			})
+		}
+	} else {
+		exprs, err := query.Parse(*req.Query)
+		if err != nil {
+			c.Logger().With(
+				"error", err,
+				"user", user_id,
+				"request", req,
+				"query", req.Query,
+			).Error("could not parse serach query")
+			return c.JSON(http.StatusUnprocessableEntity, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_INVALID_ITEM,
+				Message:   "Invalid query",
+				Payload:   fmt.Sprintf("{details: %v}", err),
+			})
+		}
+		data_ids, err = h.query_service.QueryDataScan(user_id, exprs, req.Limit, req.Offset, req.OrderBy)
+		if err != nil {
+			c.Logger().With(
+				"error", err,
+				"user", user_id,
+				"query", req.Query,
+			).Error("could not parse serach query")
+			return c.JSON(http.StatusUnprocessableEntity, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_INVALID_ITEM,
+				Message:   "Invalid query",
+				Payload:   fmt.Sprintf("{details: %v}", err),
+			})
+		}
+	}
+
+	data, err := h.data_service.DataByIds(data_ids)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"data", data_ids,
+		).Error("could not get data")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   err_msg,
+			Payload:   nil,
+		})
+	}
+
+	data_properties, err := h.data_service.DataPropertiesById(data_ids)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"data", data_ids,
+		).Error("could not get data properties")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   err_msg,
+			Payload:   nil,
+		})
+	}
+
+	data_rows := make([]DataScanRecord, len(data))
+	for idx, data_rx := range data {
+		data_rows[idx] = DataScanRecord{
+			Data:       data_rx,
+			Properties: data_properties[data_rx.Id],
+		}
+	}
+
+	data_type_ids := uuid.UUIDs{}
+	for _, d := range data {
+		if !slices.Contains(data_type_ids, d.Type) {
+			data_type_ids = append(data_type_ids, d.Type)
+		}
+	}
+	data_types, err := h.data_service.DataTypesById(data_type_ids)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"data types", data_type_ids,
+		).Error("could not get data types")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   err_msg,
+			Payload:   nil,
+		})
+	}
+
+	data_creators, err := h.data_service.DataCreators(data_ids)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"data", data_ids,
+		).Error("could not get data creators")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   err_msg,
+			Payload:   nil,
+		})
+	}
+	user_ids := make(uuid.UUIDs, 0)
+	data_origin_ids := make(uuid.UUIDs, 0)
+	for _, creator := range data_creators.Users {
+		idx := slices.IndexFunc(data_rows, func(rx DataScanRecord) bool {
+			return rx.Data.Id == creator.Data
+		})
+		if idx < 0 {
+			panic("invalid data")
+		}
+
+		data_origin_ids = append(data_origin_ids, creator.Origin)
+		user_ids = append(user_ids, creator.Creator)
+		data_rows[idx].Creator = creator
+	}
+	for _, creator := range data_creators.Transforms {
+		idx := slices.IndexFunc(data_rows, func(rx DataScanRecord) bool {
+			return rx.Data.Id == creator.Data
+		})
+		if idx < 0 {
+			panic("invalid data")
+		}
+
+		data_rows[idx].Creator = creator
+	}
+
+	origins, err := h.data_service.DataOriginsByIds(data_origin_ids)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"origins", data_origin_ids,
+		).Error("could not get data origins")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   err_msg,
+			Payload:   nil,
+		})
+	}
+
+	project_memberships, err := h.project_service.DataMemberships(data_ids)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"data", data_ids,
+		).Error("could not get project memberships")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   err_msg,
+			Payload:   nil,
+		})
+	}
+	project_ids := make(uuid.UUIDs, 0)
+	for _, membership := range project_memberships {
+		idx := slices.IndexFunc(data_rows, func(rx DataScanRecord) bool {
+			return rx.Data.Id == membership.Data
+		})
+		if idx < 0 {
+			panic("invalid data")
+		}
+
+		user_ids = append(user_ids, membership.Creator)
+		project_ids = append(project_ids, membership.Project)
+		if data_rows[idx].ProjectMemberships == nil {
+			data_rows[idx].ProjectMemberships = []service.ProjectDataMembershipRx{membership}
+		} else {
+			data_rows[idx].ProjectMemberships = append(data_rows[idx].ProjectMemberships, membership)
+		}
+	}
+
+	projects, err := h.project_service.ProjectsById(project_ids)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"projects", project_ids,
+		).Error("could not get project")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   err_msg,
+			Payload:   nil,
+		})
+	}
+
+	users, err := h.user_service.UsersById(user_ids)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"users", user_ids,
+		).Error("could not get users")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   err_msg,
+			Payload:   nil,
+		})
+	}
+
+	resources := DataScanResources{
+		Data:      data_rows,
+		DataTypes: data_types,
+		Origins:   origins,
+		Users:     users,
+		Projects:  projects,
+	}
+
+	return c.JSON(http.StatusOK, resources)
 }

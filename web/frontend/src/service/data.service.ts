@@ -670,11 +670,27 @@ function notesCreate(
     });
 }
 
-function search(
+function query(query: string): Promise<uuid.UUIDTypes[]> {
+    return fetch("/api/data/query", {
+        credentials: "same-origin",
+        method: "post",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query }),
+    }).then(async (res) => {
+        if (!res.ok) {
+            const data = (await res.json()) as types.AppError;
+            throw new AppError(res.status, data);
+        }
+
+        return (await res.json()) as uuid.UUIDTypes[];
+    });
+}
+
+function projectDataQueryFilter(
     project: uuid.UUIDTypes,
     query: string,
 ): Promise<uuid.UUIDTypes[]> {
-    return fetch("/api/data/search", {
+    return fetch("/api/project/data/query", {
         credentials: "same-origin",
         method: "post",
         headers: { "Content-Type": "application/json" },
@@ -712,6 +728,56 @@ function recentData(limit?: number): Promise<types.RecentDataResources> {
     });
 }
 
+function dataStats(): Promise<types.DataStats> {
+    return fetch("/api/data/stats", {
+        credentials: "same-origin",
+    }).then(async (res) => {
+        if (!res.ok) {
+            const data = (await res.json()) as types.AppError;
+            throw new AppError(res.status, data);
+        }
+
+        return (await res.json()) as types.DataStats;
+    });
+}
+
+interface DataScanOptions {
+    limit: number;
+    offset?: number;
+    orderBy?: types.OrderClause[];
+    query?: string;
+}
+function dataScan({
+    limit,
+    offset,
+    orderBy,
+    query,
+}: DataScanOptions): Promise<types.DataScanResources> {
+    const params = new URLSearchParams();
+    params.set("limit", limit.toString());
+    if (offset !== undefined) {
+        params.set("offset", offset.toString());
+    }
+    if (orderBy !== undefined) {
+        for (const clause of orderBy) {
+            params.append("orderby", `${clause.Column}:${clause.Direction}`);
+        }
+    }
+    if (query !== undefined && query !== "") {
+        params.set("query", query);
+    }
+    return fetch(`/api/data/scan?${params}`, {
+        credentials: "same-origin",
+    }).then(async (res) => {
+        if (!res.ok) {
+            const data = (await res.json()) as types.AppError;
+            throw new AppError(res.status, data);
+        }
+
+        return (await res.json()) as types.DataScanResources;
+    });
+}
+
 export default {
     dataTypesGetAll,
     dataTypeCreateInternal,
@@ -744,6 +810,9 @@ export default {
     dataPreview,
     propertiesUpdate,
     notesCreate,
-    search,
+    query,
+    projectDataQueryFilter,
     recentData,
+    dataStats,
+    dataScan,
 };

@@ -1,15 +1,5 @@
 package handler
 
-import "github.com/labstack/echo/v5"
-
-func requestId(c *echo.Context) string {
-	id := c.Request().Header.Get(echo.HeaderXRequestID)
-	if id == "" {
-		id = c.Response().Header().Get(echo.HeaderXRequestID)
-	}
-	return id
-}
-
 type AppError struct {
 	RequestId string       `json:"requestId"`
 	Code      AppErrorCode `json:"code"`

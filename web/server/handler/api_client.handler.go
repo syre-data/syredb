@@ -334,7 +334,7 @@ type dataCreate struct {
 
 func (h *ApiClientHandler) DataCreate(c *echo.Context) error {
 	token := c.Get(ApiClientTokenKey).(string)
-	user := c.Get(UserIdKey).(uuid.UUID)
+	user := userId(c)
 	data_str := c.FormValue("data")
 	if data_str == "" {
 		c.Logger().Debug("data not present")

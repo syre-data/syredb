@@ -3199,6 +3199,37 @@ func (s *DataService) DataPropertiesByKeys(data uuid.UUID, keys []string) ([]Pro
 	return properties, nil
 }
 
+func (s *DataService) DataPropertiesById(data uuid.UUIDs) (map[uuid.UUID][]Property, error) {
+	query := "SELECT _data, _key, _type, value FROM data_property_ WHERE _data=ANY($1)"
+	rows, _ := s.db.Conn.Query(s.ctx, query, data)
+	properties, err := pgx.CollectRows(rows, pgx.RowToStructByName[PropertyRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"data", data,
+		).Error("could not get data properties")
+		return nil, err
+	}
+
+	data_properties := make(map[uuid.UUID][]Property)
+	for _, property := range properties {
+		prop := Property{
+			Key:   property.Key,
+			Type:  property.Type,
+			Value: property.Value,
+		}
+
+		data_props, ok := data_properties[property.Data]
+		if ok {
+			data_properties[property.Data] = append(data_props, prop)
+		} else {
+			data_properties[property.Data] = []Property{prop}
+		}
+	}
+
+	return data_properties, nil
+}
+
 func (s *DataService) DataNotes(id uuid.UUID) ([]Note, error) {
 	query :=
 		`SELECT _id, _creator, timestamp, visibility, content 
@@ -4870,6 +4901,44 @@ func (s *DataService) DataCreator(data uuid.UUID) (DataCreator, error) {
 	}
 }
 
+type DataCreatorRxs struct {
+	Users      []DataCreatorUserRx
+	Transforms []DataCreatorTransformRx
+}
+
+func (s *DataService) DataCreators(data uuid.UUIDs) (DataCreatorRxs, error) {
+	query_user :=
+		`SELECT _data, _creator, _origin FROM data_creator_user_
+		WHERE _data=ANY($1)`
+	rows, _ := s.db.Conn.Query(s.ctx, query_user, data)
+	creator_users, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataCreatorUserRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"data", data,
+		).Error("could not get data creator users")
+		return DataCreatorRxs{}, err
+	}
+
+	query_transforms :=
+		`SELECT _data, _creator FROM data_creator_transform_
+		WHERE _data=ANY($1)`
+	rows, _ = s.db.Conn.Query(s.ctx, query_transforms, data)
+	creator_transforms, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataCreatorTransformRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"data", data,
+		).Error("could not get data creator transforms")
+		return DataCreatorRxs{}, err
+	}
+
+	return DataCreatorRxs{
+		Users:      creator_users,
+		Transforms: creator_transforms,
+	}, nil
+}
+
 type DataProjectMembership struct {
 	Project uuid.UUID `db:"_project"`
 	Creator uuid.UUID `db:"_creator"`
@@ -5088,6 +5157,123 @@ func (s *DataService) UserDataAllRead(user uuid.UUID) (uuid.UUIDs, error) {
 			"error", err,
 			"user", user,
 		).Error("could not get user data")
+		return nil, err
+	}
+
+	return data, nil
+}
+
+type DataStats struct {
+	DataTypeRecordCount map[uuid.UUID]int
+	DataTypes           []DataType
+}
+
+func (s *DataService) DataStats(user uuid.UUID) (DataStats, error) {
+	type dataTypeCountsRx struct {
+		Type  uuid.UUID `db:"_type"`
+		Count int       `db:"count"`
+	}
+
+	query :=
+		`SELECT _type, COUNT(*) as count FROM data_ d
+		WHERE EXISTS (
+			SELECT 1 from data_user_permission_ p
+			WHERE p._data=d._id AND p._user=$1
+		)
+		GROUP BY _type`
+	rows, _ := s.db.Conn.Query(s.ctx, query, user)
+	data_type_counts_rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[dataTypeCountsRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+		).Error("could not get data type record counts")
+		return DataStats{}, err
+	}
+	data_type_counts := make(map[uuid.UUID]int)
+	for _, rx := range data_type_counts_rxs {
+		data_type_counts[rx.Type] = rx.Count
+	}
+
+	data_type_ids := make([]uuid.UUID, 0, len(data_type_counts))
+	for dtype_id := range data_type_counts {
+		data_type_ids = append(data_type_ids, dtype_id)
+	}
+
+	data_types, err := s.DataTypesById(data_type_ids)
+	if err != nil {
+		return DataStats{}, err
+	}
+
+	stats := DataStats{
+		DataTypeRecordCount: data_type_counts,
+		DataTypes:           data_types,
+	}
+	return stats, nil
+}
+
+type OrderDirection string
+
+const (
+	OrderDirectionAscending  OrderDirection = "ASC"
+	OrderDirectionDescending OrderDirection = "DESC"
+)
+
+type OrderClause struct {
+	Column    string
+	Direction OrderDirection
+}
+
+func (c OrderClause) ToString() string {
+	return fmt.Sprintf("%s %s", c.Column, c.Direction)
+}
+
+func (s *DataService) DataScan(user uuid.UUID, limit int, offset int, orderby []OrderClause) (uuid.UUIDs, error) {
+	var query strings.Builder
+	args := make([]any, 3+len(orderby)*2)
+	args[0] = user
+	args[1] = limit
+	args[2] = offset
+	idx_args := 3
+
+	fmt.Fprintf(
+		&query,
+		`SELECT _id FROM data_ d WHERE
+		EXISTS (
+			SELECT 1 FROM data_user_permission_ dp WHERE
+			dp._data=d._id AND dp._user=$1
+		)`,
+	)
+
+	if len(orderby) > 0 {
+		query.WriteString(" ORDER BY ")
+		for idx, clause := range orderby {
+			if idx > 0 {
+				query.WriteString(", ")
+			}
+
+			fmt.Fprintf(
+				&query,
+				"$%d $%d",
+				idx_args+1,
+				idx_args+2,
+			)
+			args[idx_args] = clause.Column
+			args[idx_args+1] = clause.Direction
+			idx_args += 2
+		}
+	}
+	query.WriteString(" LIMIT $2 OFFSET $3")
+
+	rows, _ := s.db.Conn.Query(s.ctx, query.String(), args...)
+	data, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"user", user,
+			"limit", limit,
+			"offset", offset,
+			"orderby", orderby,
+		).Error("could not query data")
 		return nil, err
 	}
 

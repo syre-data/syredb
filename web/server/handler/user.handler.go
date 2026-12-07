@@ -38,7 +38,7 @@ func NewUserHandler(
 }
 
 func (h *UserHandler) UserGet(c *echo.Context) error {
-	auth_user_id := c.Get(UserIdKey).(uuid.UUID)
+	auth_user_id := userId(c)
 	user_id_str := c.QueryParam("id")
 	var user_id uuid.UUID
 	if user_id_str == "" {
@@ -83,7 +83,7 @@ func (h *UserHandler) UserGet(c *echo.Context) error {
 }
 
 func (h *UserHandler) guardUserHasPermission(c *echo.Context, permission service.DbPermission) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 	has_permission, err := h.user_service.UserHasPermission(user_id, permission)
 	if err != nil {
 		c.Logger().With("error", err).Error("could not verify user permission")
@@ -227,7 +227,7 @@ func (h *UserHandler) DeactivateUser(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 
 	user_to_deactivate, err := uuid.Parse(c.FormValue("user"))
 	if err != nil {
@@ -344,7 +344,7 @@ func (h *UserHandler) PasswordUpdate(c *echo.Context) error {
 		Update  string
 	}
 
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 
 	var payload payloadData
 	err := c.Bind(&payload)
@@ -402,7 +402,7 @@ func (h *UserHandler) PasswordUpdate(c *echo.Context) error {
 
 // TODO: Limit results without limit query
 func (h *UserHandler) UserSearch(c *echo.Context) error {
-	user_id := c.Get(UserIdKey).(uuid.UUID)
+	user_id := userId(c)
 
 	query := c.QueryParam("query")
 	if len(query) == 0 {
