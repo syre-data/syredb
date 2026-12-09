@@ -381,7 +381,6 @@ func serve_prod(e *echo.Echo) {
 	if err != nil {
 		panic(err)
 	}
-	// e.FileFS("/", "index.html", dist)
 
 	e.GET("/*", echo.WrapHandler(http.FileServer(http.FS(dist))))
 }
@@ -392,22 +391,3 @@ func proxy_to_vite(e *echo.Echo) {
 
 	e.GET("/*", echo.WrapHandler(proxy))
 }
-
-// //go:embed _include/*
-// var embeddedFiles embed.FS
-
-// env_production := os.Getenv(ENV_KEY) == "production"
-// file_system := http.FileServer(getFileSystem(env_production))
-
-// func getFileSystem(production bool) http.FileSystem {
-// 	if production {
-// 		return http.FS(os.DirFS(INCLUDE_PATH))
-// 	}
-
-// 	fsys, err := fs.Sub(embeddedFiles, INCLUDE_PATH)
-// 	if err != nil {
-// 		panic(err)
-// 	}
-
-// 	return http.FS(fsys)
-// }
