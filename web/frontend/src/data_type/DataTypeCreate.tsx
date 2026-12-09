@@ -5,20 +5,19 @@ import * as common from "@/common";
 import icon from "@/icon";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
-import { Loading, StandardError, SuspenseError } from "@/components";
+import { Loading, StandardError } from "@/components";
 import dataService from "@/service/data.service";
 import * as uuid from "uuid";
-import { StatusCodes } from "http-status-codes";
 import {
     DataSourceCardinalityMultiple,
     DataSourceCardinalitySingle,
     DataStorageExternal,
     DataStorageInternal,
-    type AppError,
     type DataSchema,
     type DataSourceCardinality,
     type DataStorage,
 } from "@/types";
+import Icon from "@/icon";
 
 export default function () {
     return (
@@ -89,14 +88,8 @@ function DataTypeCreate() {
 
         await dataService
             .dataTypeCreateInternal(label, description, data_schema)
-            .then((resp) => {
-                if (resp.status === StatusCodes.OK) {
-                    navigate(-1);
-                    return;
-                }
-
-                console.error(resp);
-            });
+            .then((_id) => navigate(-1))
+            .catch((err) => console.error(err));
     }
 
     async function create_data_type_storage_external(
@@ -162,14 +155,8 @@ function DataTypeCreate() {
 
         dataService
             .dataTypeCreateExternal(label, description, sources)
-            .then((resp) => {
-                if (resp.status === StatusCodes.OK) {
-                    navigate(-1);
-                    return;
-                }
-
-                console.error(resp);
-            });
+            .then((_id) => navigate(-1))
+            .catch((err) => console.error(err));
     }
 
     async function create_data_type(e: SubmitEvent<HTMLFormElement>) {
@@ -220,23 +207,15 @@ function DataTypeCreate() {
 
     return (
         <div>
-            <div className="px-4 pt-2 flex justify-between">
-                <h2 className="text-lg">Create data type</h2>
-                <div>
-                    <button
-                        type="button"
-                        className="btn-cmd"
-                        onMouseDown={cancel}
-                    >
-                        <icon.Close />
-                    </button>
-                </div>
+            <div className="px-4 pt-2 flex gap-2 items-center text-xl font-bold">
+                <Icon.Data />
+                <h1>Create data type</h1>
             </div>
             <form className="flex flex-col gap-4" onSubmit={create_data_type}>
                 <div className="px-4 pt-2 flex flex-col gap-2">
                     <div>
                         <label>
-                            <span className="sr-only">Label</span>
+                            <span className="block font-semibold">Label</span>
                             <input
                                 type="text"
                                 id="label"
@@ -249,7 +228,9 @@ function DataTypeCreate() {
                     </div>
                     <div>
                         <label>
-                            <span className="sr-only">Description</span>
+                            <span className="block font-semibold">
+                                Description
+                            </span>
                             <textarea
                                 id="description"
                                 name="description"
@@ -259,8 +240,8 @@ function DataTypeCreate() {
                         </label>
                     </div>
                     <div>
-                        <fieldset className="flex gap-2 ">
-                            <legend>Storage</legend>
+                        <fieldset className="flex gap-2">
+                            <legend className="font-semibold">Storage</legend>
                             <label>
                                 <input
                                     type="radio"
@@ -301,9 +282,20 @@ function DataTypeCreate() {
                         <StorageExternal />
                     )}
                 </div>
-                <div className="px-4 flex gap-2">
-                    <button type="submit" className="btn-submit">
-                        Create
+                <div className="px-4 flex gap-2 justify-end">
+                    <button
+                        type="button"
+                        className="btn-cancel"
+                        onMouseDown={cancel}
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        className="btn-submit flex gap-2 items-center"
+                    >
+                        <Icon.Save />
+                        Save
                     </button>
                 </div>
             </form>
@@ -316,38 +308,42 @@ interface StorageInternalProps {
 }
 function StorageInternal({ dataSchemas }: StorageInternalProps) {
     return (
-        <>
-            <div>
-                <label>
-                    <span className="sr-only">Data schema</span>
-                    <select
-                        id={`storage[schema]`}
-                        name={`storage[schema]`}
-                        className="input-basic"
-                        defaultValue=""
-                        required
-                    >
-                        <option disabled hidden>
-                            Data schema
+        <div>
+            <label>
+                <span className="block font-semibold">Data schema</span>
+                <select
+                    id={`storage[schema]`}
+                    name={`storage[schema]`}
+                    className="input-basic"
+                    defaultValue=""
+                    required
+                >
+                    <option disabled hidden>
+                        Data schema
+                    </option>
+                    {dataSchemas.map((schema) => (
+                        <option
+                            key={schema.Id.toString()}
+                            value={schema.Id.toString()}
+                        >
+                            {schema.Label}
                         </option>
-                        {dataSchemas.map((schema) => (
-                            <option
-                                key={schema.Id.toString()}
-                                value={schema.Id.toString()}
-                            >
-                                {schema.Label}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-            </div>
-        </>
+                    ))}
+                </select>
+            </label>
+        </div>
     );
 }
 
 interface SourcesListProps {}
 function StorageExternal({}: SourcesListProps) {
-    const [sources, setSources] = useState<DataTypeSourceInput[]>([]);
+    const [sources, setSources] = useState<DataTypeSourceInput[]>([
+        {
+            id: 0,
+            label: "",
+            storage: DataStorageInternal,
+        },
+    ]);
 
     function add_source(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== common.MouseButton.Primary) {
@@ -397,88 +393,89 @@ function StorageExternal({}: SourcesListProps) {
     }
 
     return (
-        <fieldset>
+        <fieldset className="">
             <div className="flex gap-2">
-                <legend>Sources</legend>
+                <legend className="font-semibold font-lg">Sources</legend>
                 <div>
                     <button
                         type="button"
-                        className="btn-cmd"
+                        className="btn-action"
                         title="Add source"
                         onMouseDown={add_source}
                     >
                         <icon.Plus />
+                        Add source
                     </button>
                 </div>
             </div>
-
-            <ol className="flex flex-col gap-2 list-decimal px-4">
-                {sources.map((source, idx) => {
-                    return (
-                        <li key={source.id}>
-                            <div className="flex flex-col gap-2 pt-2 group">
-                                <div>
-                                    <div className="flex gap-2 whitespace-nowrap">
-                                        <div>
-                                            <label>
-                                                <span className="sr-only">
-                                                    Label
-                                                </span>
-                                                <input
-                                                    type="text"
-                                                    id={`source[${idx}][label]`}
-                                                    name={`source[${idx}][label]`}
-                                                    placeholder="Label"
-                                                    className="input-basic"
-                                                    onChange={(e) =>
-                                                        update_label(idx, e)
-                                                    }
-                                                    required
-                                                />
-                                            </label>
-                                        </div>
-                                        <div>
-                                            <button
-                                                type="button"
-                                                className="btn-cmd invisible group-hover:visible"
-                                                onMouseDown={(e) =>
-                                                    remove_source(source.id, e)
-                                                }
-                                            >
-                                                <icon.Trash />
-                                            </button>
-                                        </div>
-                                    </div>
+            <div className="relative grid grid-cols-[repeat(7,max-content)] gap-x-4 gap-y-2 pt-2">
+                <div
+                    className={
+                        "grid col-span-full grid-cols-subgrid \
+                        py-1 font-semibold bg-gray-200 dark:bg-gray-700 \
+                        rounded-t"
+                    }
+                >
+                    <div className="col-1 text-center px-2">#</div>
+                    <div className="col-2">Name</div>
+                    <div className="col-3">Required</div>
+                    <div className="col-4">Description</div>
+                    <div className="col-5 px-2">Cardinality</div>
+                    <div className="col-6">File types</div>
+                    <div className="col-7"></div>
+                </div>
+                <ol className="contents">
+                    {sources.map((source, idx) => {
+                        return (
+                            <li
+                                key={source.id}
+                                className="grid col-span-full grid-cols-subgrid group last:pb-2"
+                            >
+                                <div className="col-1 text-center">
+                                    <span className="align-middle">
+                                        {idx + 1}
+                                    </span>
                                 </div>
-                                <div>
-                                    <label>
-                                        <input
-                                            type="checkbox"
-                                            id={`source[${idx}][required]`}
-                                            name={`source[${idx}][required]`}
-                                            className="input-basic"
-                                            defaultChecked={true}
-                                        />
-                                        <span className="pl-2">Required</span>
-                                    </label>
-                                </div>
-                                <div>
-                                    <label>
-                                        <span className="sr-only">
-                                            Description
-                                        </span>
-                                        <textarea
-                                            id={`source[${idx}][description]`}
-                                            name={`source[${idx}][description]`}
-                                            className="input-basic"
-                                            placeholder="Description"
-                                        ></textarea>
-                                    </label>
-                                </div>
-                                <div>
-                                    <fieldset className="flex gap-2">
-                                        <legend>Cardinality</legend>
-                                        <label title="Accept a single file">
+                                <label className="col-2">
+                                    <span className="sr-only">Name</span>
+                                    <input
+                                        type="text"
+                                        id={`source[${idx}][label]`}
+                                        name={`source[${idx}][label]`}
+                                        placeholder="Source label"
+                                        className="input-basic"
+                                        onChange={(e) => update_label(idx, e)}
+                                        required
+                                    />
+                                </label>
+                                <label className="col-3 text-center">
+                                    <span className="sr-only">Required</span>
+                                    <input
+                                        type="checkbox"
+                                        id={`source[${idx}][required]`}
+                                        name={`source[${idx}][required]`}
+                                        className="input-basic"
+                                        defaultChecked={true}
+                                    />
+                                </label>
+                                <label className="col-4">
+                                    <span className="sr-only">Description</span>
+                                    <textarea
+                                        id={`source[${idx}][description]`}
+                                        name={`source[${idx}][description]`}
+                                        className="input-basic h-8"
+                                        placeholder="Source description"
+                                    ></textarea>
+                                </label>
+                                <div className="col-5 px-2">
+                                    <fieldset className="flex border rounded">
+                                        <legend className="sr-only">
+                                            Cardinality
+                                        </legend>
+                                        <label
+                                            className="px-2 py-1 has-checked:bg-blue-100 dark:has-checked:bg-primary-900 rounded"
+                                            title="Accept a single file"
+                                        >
                                             <input
                                                 type="radio"
                                                 id={`source[${idx}][cardinality][single]`}
@@ -488,9 +485,15 @@ function StorageExternal({}: SourcesListProps) {
                                                 }
                                                 defaultChecked={true}
                                             />
-                                            <span className="pl-2">Single</span>
+                                            <span className="pl-2 inline-flex gap-2 items-center">
+                                                Single
+                                                <Icon.File />
+                                            </span>
                                         </label>
-                                        <label title="Accepts multiple files">
+                                        <label
+                                            className="px-2 py-1 has-checked:bg-blue-100 dark:has-checked:bg-primary-900 rounded"
+                                            title="Accept multiple files"
+                                        >
                                             <input
                                                 type="radio"
                                                 id={`source[${idx}][cardinality][multiple]`}
@@ -499,31 +502,47 @@ function StorageExternal({}: SourcesListProps) {
                                                     DataSourceCardinalityMultiple
                                                 }
                                             />
-                                            <span className="pl-2">
+                                            <span className="pl-2 inline-flex gap-2 items-center">
                                                 Multiple
+                                                <Icon.Files />
                                             </span>
                                         </label>
                                     </fieldset>
                                 </div>
-                                <div>
-                                    <label title="Comma separated list of accepted media types (e.g. .jpg, .pdf, text/csv)">
-                                        <span className="sr-only">
-                                            Media types
-                                        </span>
-                                        <input
-                                            type="text"
-                                            id={`source[${idx}][media_types]`}
-                                            name={`source[${idx}][media_types]`}
-                                            className="input-basic"
-                                            placeholder="Media types"
-                                        />
-                                    </label>
+                                <label
+                                    className="col-6"
+                                    title="Comma separated list of accepted media types (e.g. .jpg, .pdf, text/csv)"
+                                >
+                                    <span className="sr-only">Media types</span>
+                                    <input
+                                        type="text"
+                                        id={`source[${idx}][media_types]`}
+                                        name={`source[${idx}][media_types]`}
+                                        className="input-basic"
+                                        placeholder="Media types"
+                                    />
+                                </label>
+                                <div className="col-7">
+                                    <button
+                                        type="button"
+                                        className="btn-cmd invisible group-hover:visible"
+                                        onMouseDown={(e) =>
+                                            remove_source(source.id, e)
+                                        }
+                                    >
+                                        <icon.Trash />
+                                    </button>
                                 </div>
-                            </div>
-                        </li>
-                    );
-                })}
-            </ol>
+                            </li>
+                        );
+                    })}
+                </ol>
+                <div
+                    aria-hidden="true"
+                    className="absolute inset-0 col-start-5 col-end-6 border border-gray-500 rounded pointer-events-none"
+                    style={{ gridRow: `1 / span ${sources.length + 1}` }}
+                ></div>
+            </div>
         </fieldset>
     );
 }

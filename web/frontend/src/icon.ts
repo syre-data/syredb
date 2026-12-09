@@ -12,6 +12,7 @@ import {
     FaSearch,
     FaFileCode,
     FaRegQuestionCircle,
+    FaRegSave,
 } from "react-icons/fa";
 import {
     FaArrowLeft,
@@ -93,6 +94,7 @@ export default {
     PowerOff: FaPowerOff,
     Question: FaRegQuestionCircle,
     Reload: AiOutlineReload,
+    Save: FaRegSave,
     Search: FaSearch,
     Shield: GoShieldCheck,
     Spinner: FaSpinner,

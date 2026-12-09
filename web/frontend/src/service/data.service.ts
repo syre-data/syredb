@@ -236,7 +236,13 @@ function downloadDataSourceIndex(
     });
 }
 
-function dataSchemaCreate(schema: types.DataSchemaCreate): Promise<null> {
+function dataSchemaCreate(
+    schema: types.DataSchemaCreate,
+): Promise<uuid.UUIDTypes> {
+    interface ResponseOk {
+        id: string;
+    }
+
     return fetch("/api/data-schema", {
         credentials: "same-origin",
         method: "post",
@@ -248,7 +254,8 @@ function dataSchemaCreate(schema: types.DataSchemaCreate): Promise<null> {
             throw new AppError(res.status, data);
         }
 
-        return null;
+        const body = (await res.json()) as ResponseOk;
+        return body.id;
     });
 }
 
@@ -411,7 +418,7 @@ function dataTypeTransformsGetAll(): Promise<types.DataTypeTransform[]> {
     });
 }
 
-function dataTypeTransformCreate(data: FormData): Promise<null> {
+function dataTypeTransformCreate(data: FormData): Promise<uuid.UUIDTypes> {
     return fetch("/api/data-type-transform", {
         credentials: "same-origin",
         method: "post",
@@ -422,7 +429,8 @@ function dataTypeTransformCreate(data: FormData): Promise<null> {
             throw new AppError(res.status, data);
         }
 
-        return null;
+        const body = (await res.json()) as types.ResourceCreated;
+        return body.id;
     });
 }
 

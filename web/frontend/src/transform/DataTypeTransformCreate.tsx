@@ -6,9 +6,8 @@ import {
 import { Loading, StandardError } from "@/components";
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
-import type { AppError, DataTypeTransformCreate } from "@/types";
+import type { DataTypeTransformCreate } from "@/types";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { StatusCodes } from "http-status-codes";
 import {
     Suspense,
     type ChangeEvent,
@@ -53,7 +52,7 @@ function DataTypeTransformCreate() {
     const queryClient = useQueryClient();
     const navigate = useNavigate();
 
-    function close(e: MouseEvent<HTMLButtonElement>) {
+    function cancel(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
             return;
         }
@@ -96,53 +95,48 @@ function DataTypeTransformCreate() {
         e.preventDefault();
 
         const data = new FormData(e.target);
-        dataService.dataTypeTransformCreate(data).then((resp) => {
-            if (resp.status == StatusCodes.OK) {
-                queryClient.invalidateQueries({
-                    queryKey: [QUERY_KEY_DATA_TYPE_TRANSFORMS],
-                });
+        dataService.dataTypeTransformCreate(data).then((_id) => {
+            queryClient.invalidateQueries({
+                queryKey: [QUERY_KEY_DATA_TYPE_TRANSFORMS],
+            });
 
-                navigate(-1);
-            }
+            navigate(-1);
         });
     }
 
     return (
         <div>
-            <div className="flex justify-between px-4 pt-2">
-                <h2 className="text-lg">Create data type transform</h2>
-                <div>
-                    <button
-                        type="button"
-                        className="btn-cmd"
-                        onMouseDown={close}
-                    >
-                        <Icon.Close />
-                    </button>
-                </div>
+            <div className="flex gap-2 items-center px-4 pt-2 text-xl">
+                <Icon.Function />
+                <h1 className="title">Create data type transform</h1>
             </div>
             <div className="pt-4">
                 <form
                     onSubmit={create_data_type_transform}
-                    className="flex flex-col gap-2 px-4"
+                    className="flex flex-col gap-2 px-4 w-96"
                 >
                     <div className="flex flex-col gap-2">
                         <div>
                             <label>
-                                <span className="sr-only">Label</span>
+                                <span className="block font-semibold">
+                                    Label
+                                </span>
                                 <input
                                     type="text"
                                     id="label"
                                     name="label"
-                                    className="input-basic"
+                                    className="input-basic w-full"
                                     placeholder="Label"
                                     onChange={validate_label}
                                     required
                                 />
                             </label>
                         </div>
-                        <div className="flex gap-2 items-center">
-                            <div>
+                        <fieldset className="flex gap-2 items-center">
+                            <legend className="font-semibold">
+                                Source & Destination
+                            </legend>
+                            <div className="grow">
                                 <label>
                                     <span className="sr-only">
                                         Source data type
@@ -150,7 +144,7 @@ function DataTypeTransformCreate() {
                                     <select
                                         id="source"
                                         name="source"
-                                        className="input-basic"
+                                        className="input-basic w-full"
                                         onChange={validate_source_dest}
                                         required
                                     >
@@ -174,7 +168,7 @@ function DataTypeTransformCreate() {
                             <div>
                                 <Icon.ArrowRight />
                             </div>
-                            <div>
+                            <div className="grow">
                                 <label>
                                     <span className="sr-only">
                                         Destination data type
@@ -182,7 +176,7 @@ function DataTypeTransformCreate() {
                                     <select
                                         id="destination"
                                         name="destination"
-                                        className="input-basic"
+                                        className="input-basic w-full"
                                         onChange={validate_source_dest}
                                         required
                                     >
@@ -203,34 +197,49 @@ function DataTypeTransformCreate() {
                                     </select>
                                 </label>
                             </div>
-                        </div>
+                        </fieldset>
                         <div>
-                            <label className="flex gap-2">
-                                <span>Script</span>
+                            <label>
+                                <span className="block font-semibold">
+                                    Script
+                                </span>
                                 <input
                                     type="file"
                                     id="script"
                                     name="script"
                                     accept=".py"
-                                    className="input-basic"
+                                    className="input-basic w-full"
                                     required
                                 />
                             </label>
                         </div>
                         <div>
                             <label>
-                                <span className="sr-only">Description</span>
+                                <span className="block font-semibold">
+                                    Description
+                                </span>
                                 <textarea
                                     id="description"
                                     name="description"
                                     placeholder="Description"
-                                    className="input-basic"
+                                    className="input-basic w-full h-24"
                                 ></textarea>
                             </label>
                         </div>
                     </div>
-                    <div>
-                        <button type="submit" className="btn-submit">
+                    <div className="flex gap-2 justify-end">
+                        <button
+                            type="button"
+                            className="btn-cancel"
+                            onMouseDown={cancel}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            className="btn-submit flex gap-2 items-center"
+                        >
+                            <Icon.Save />
                             Create
                         </button>
                     </div>

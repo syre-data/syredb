@@ -1,4 +1,9 @@
-import type { ChangeEvent, MouseEvent, SubmitEvent } from "react";
+import type {
+    ChangeEvent,
+    ComponentProps,
+    MouseEvent,
+    SubmitEvent,
+} from "react";
 import { Suspense, useContext, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import * as common from "@/common";
@@ -19,10 +24,10 @@ import {
     ValueTypeString,
     ValueTypeTimestamp,
     ValueTypeUint,
-    type AppError,
     type DataSchemaCreate,
     type DataSchemaField,
 } from "@/types";
+import Icon from "@/icon";
 
 export default function () {
     const ctx = useContext(Context);
@@ -258,14 +263,7 @@ function DataSchemaCreate() {
 
         await data_service
             .dataSchemaCreate(data_schema)
-            .then((res) => {
-                if (res.status !== 200) {
-                    console.error(
-                        `failed to create data schema: ${res.status}`,
-                    );
-                    return;
-                }
-
+            .then((_id) => {
                 queryClient.invalidateQueries({
                     queryKey: [common.QUERY_KEY_DATA_SCHEMA],
                 });
@@ -279,39 +277,43 @@ function DataSchemaCreate() {
 
     return (
         <div>
-            <div>
-                <h2 className="px-4 text-lg font-bold pb-4">
-                    Create data schema
-                </h2>
+            <div className="flex gap-2 items-center px-4 text-xl font-bold pt-2">
+                <Icon.Columns />
+                <h1>Create data schema</h1>
             </div>
-            <div>
+            <div className="pt-4">
                 <form
                     id="schema-form"
                     onSubmit={create_data_schema}
                     className="flex flex-col gap-2 px-4"
                 >
                     <div className="flex flex-col gap-2">
-                        <div>
-                            <label>
-                                <span className="sr-only">Label</span>
+                        <div className="grid grid-cols-[min-content_min-content] gap-x-4 gap-y-2">
+                            <label className="contents">
+                                <span className="col-1 font-semibold">
+                                    Schema name
+                                </span>
                                 <input
                                     type="text"
                                     id="label"
                                     name="label"
-                                    placeholder="Label"
-                                    className="input-basic invalid:ring-red-600"
+                                    placeholder="Data schema name"
+                                    className="col-2 input-basic invalid:ring-red-600"
                                     required
                                 />
                             </label>
-                        </div>
-                        <div>
-                            <label className="flex gap-2">
-                                <span>Cardinality</span>
+                            <label className="contents">
+                                <div className="col-1 text-nowrap flex items-center gap-2">
+                                    <span className="font-semibold">
+                                        Cardinality
+                                    </span>
+                                    <icon.Question title="Can each field contain multiple values or only a single entry?" />
+                                </div>
                                 <select
                                     id="cardinality"
                                     name="cardinality"
                                     aria-placeholder="Cardinality"
-                                    className="input-basic"
+                                    className="col-2 input-basic"
                                     defaultValue={DataSchemaCardinalityMultiple}
                                 >
                                     <option
@@ -323,66 +325,89 @@ function DataSchemaCreate() {
                                         Single
                                     </option>
                                 </select>
-                                <div>
-                                    <icon.Question title="Can each field contain multiple values or only a single entry?" />
-                                </div>
                             </label>
-                        </div>
-                        <div>
-                            <label>
-                                <span className="sr-only">Description</span>
+                            <label className="contents">
+                                <span className="col-1 font-semibold">
+                                    Description
+                                </span>
                                 <textarea
                                     id="description"
                                     name="description"
                                     cols={80}
                                     placeholder="Description"
-                                    className="input-basic"
+                                    className="col-2 input-basic"
                                 ></textarea>
                             </label>
                         </div>
+                        <div className="py-4 text-gray-200 dark:text-gray-600">
+                            <hr />
+                        </div>
                         <div>
-                            <div className="flex gap-2">
-                                <h3 className="text-lg pb-2">Columns</h3>
+                            <div className="flex gap-2 items-center pb-2">
+                                <h2 className="text-lg font-bold">Columns</h2>
                                 <div>
                                     <button
                                         type="button"
                                         onMouseDown={add_column}
-                                        className="btn-cmd"
+                                        className="btn-action"
                                     >
                                         <icon.Plus />
+                                        Add column
                                     </button>
                                 </div>
                             </div>
-                            <ol>
-                                {cols.map((col, index) => (
-                                    <li
-                                        key={col.id}
-                                        className="flex gap-2 pb-2"
-                                    >
-                                        <div>{index + 1}.</div>
+                            <div
+                                className={
+                                    "grid grid-cols-[repeat(3,min-content)_auto_auto] gap-x-4 gap-y-2"
+                                }
+                            >
+                                <div
+                                    className={
+                                        "grid col-span-full grid-cols-subgrid \
+                                        py-1 font-semibold bg-gray-200 dark:bg-gray-700 \
+                                        rounded-t"
+                                    }
+                                >
+                                    <div className="col-1 text-center px-2">
+                                        #
+                                    </div>
+                                    <div className="col-2">Name</div>
+                                    <div className="col-3">Type</div>
+                                    <div className="col-4">Description</div>
+                                    <div className="col-5 text-center px-2"></div>
+                                </div>
+                                <ol className="contents">
+                                    {cols.map((col, index) => (
                                         <ColumnSchema
+                                            key={col.id}
+                                            index={index}
                                             schema={col}
                                             onRemove={remove_column}
                                             onChangeLabel={on_label_change}
+                                            className=""
                                         />
-                                    </li>
-                                ))}
-                            </ol>
+                                    ))}
+                                </ol>
+                            </div>
                         </div>
                     </div>
-                    <div className="flex gap-2 justify-center pt-4">
+                    <div className="flex gap-2 justify-end pt-4">
                         <div>
-                            <button type="submit" className="btn-submit">
-                                Save
+                            <button
+                                type="button"
+                                className="btn-cancel"
+                                onMouseDown={cancel}
+                            >
+                                Cancel
                             </button>
                         </div>
                         <div>
                             <button
-                                type="button"
-                                className="btn-submit"
-                                onMouseDown={cancel}
+                                type="submit"
+                                className="btn-submit flex gap-2 items-center"
                             >
-                                Cancel
+                                <Icon.Save />
+                                Save
                             </button>
                         </div>
                     </div>
@@ -393,12 +418,20 @@ function DataSchemaCreate() {
     );
 }
 
-interface ColumnSchemaProps {
+interface ColumnSchemaProps extends ComponentProps<"li"> {
+    index: number;
     schema: ColumnSchema;
     onRemove: (id: number) => void;
     onChangeLabel: (id: number, event: ChangeEvent<HTMLInputElement>) => void;
 }
-function ColumnSchema({ schema, onRemove, onChangeLabel }: ColumnSchemaProps) {
+function ColumnSchema({
+    index,
+    schema,
+    onRemove,
+    onChangeLabel,
+    className,
+    ...props
+}: ColumnSchemaProps) {
     const labelNode = useRef<HTMLInputElement>(null);
 
     function remove(e: MouseEvent<HTMLButtonElement>) {
@@ -423,58 +456,64 @@ function ColumnSchema({ schema, onRemove, onChangeLabel }: ColumnSchemaProps) {
     }
 
     return (
-        <div className="flex gap-2">
-            <div>
-                <label>
-                    <span className="sr-only">Label</span>
-                    <input
-                        ref={labelNode}
-                        type="text"
-                        id={`column[${schema.id}][label]`}
-                        name={`column[${schema.id}][label]`}
-                        placeholder="Label"
-                        title="Column label"
-                        className="input-basic invalid:ring-red-600"
-                        onChange={on_change_label}
-                    />
-                </label>
+        <li
+            className={`grid col-span-full grid-cols-subgrid \
+                not-last:border-b border-gray-200 dark:border-gray-600 not-last:pb-2 \
+                ${className}`}
+            {...props}
+        >
+            <div className="col-1 text-center">
+                <span className="align-middle">{index + 1}</span>
             </div>
-            <div>
-                <label>
-                    <span className="sr-only">Data type</span>
-                    <select
-                        id={`column[${schema.id}][dtype]`}
-                        name={`column[${schema.id}][dtype]`}
-                        title="Column data type"
-                        defaultValue="string"
-                        className="input-basic invalid:ring-red-600"
-                    >
-                        <option value={ValueTypeString}>String</option>
-                        <option value={ValueTypeInt}>Int</option>
-                        <option value={ValueTypeUint}>Uint</option>
-                        <option value={ValueTypeFloat}>Float</option>
-                        <option value={ValueTypeBoolean}>Boolean</option>
-                        <option value={ValueTypeTimestamp}>Timestamp</option>
-                    </select>
-                </label>
+            <div className="col-2">
+                <span className="sr-only">Label</span>
+                <input
+                    ref={labelNode}
+                    type="text"
+                    id={`column[${schema.id}][label]`}
+                    name={`column[${schema.id}][label]`}
+                    placeholder="Label"
+                    title="Column label"
+                    className="input-basic invalid:ring-red-600"
+                    onChange={on_change_label}
+                />
             </div>
-            <div>
-                <label>
-                    <span className="sr-only">Field description</span>
-                    <textarea
-                        id={`column[${schema.id}][description]`}
-                        name={`column[${schema.id}][description]`}
-                        title="Field description"
-                        placeholder="Field description"
-                        className="input-basic h-lh"
-                    ></textarea>
-                </label>
+            <div className="col-3">
+                <span className="sr-only">Data type</span>
+                <select
+                    id={`column[${schema.id}][dtype]`}
+                    name={`column[${schema.id}][dtype]`}
+                    title="Column data type"
+                    defaultValue="string"
+                    className="input-basic invalid:ring-red-600"
+                >
+                    <option value={ValueTypeString}>String</option>
+                    <option value={ValueTypeInt}>Int</option>
+                    <option value={ValueTypeUint}>Uint</option>
+                    <option value={ValueTypeFloat}>Float</option>
+                    <option value={ValueTypeBoolean}>Boolean</option>
+                    <option value={ValueTypeTimestamp}>Timestamp</option>
+                </select>
             </div>
-            <div>
-                <button type="button" onMouseDown={remove} className="btn-cmd">
+            <div className="col-4">
+                <span className="sr-only">Field description</span>
+                <textarea
+                    id={`column[${schema.id}][description]`}
+                    name={`column[${schema.id}][description]`}
+                    title="Field description"
+                    placeholder="Field description"
+                    className="input-basic h-8 w-full"
+                ></textarea>
+            </div>
+            <div className="col-5">
+                <button
+                    type="button"
+                    onMouseDown={remove}
+                    className="btn-cmd align-middle"
+                >
                     <icon.Trash />
                 </button>
             </div>
-        </div>
+        </li>
     );
 }
