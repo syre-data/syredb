@@ -401,15 +401,12 @@ function prepareDataInternalMultiple(
     return values;
 }
 
-type SubmissionMeta = {
-    dataSchemas: Map<string, DataSchema>;
-};
-
-function useFormProjectData(project: UUIDTypes, data_types: DataType[]) {
+function useFormProjectData(
+    project: UUIDTypes,
+    data_types: DataType[],
+    dataSchemas: Map<string, DataSchema>,
+) {
     const navigate = useNavigate();
-    const defaultMeta: SubmissionMeta = {
-        dataSchemas: new Map(),
-    };
     return useForm({
         defaultValues: {
             data: [
@@ -426,13 +423,12 @@ function useFormProjectData(project: UUIDTypes, data_types: DataType[]) {
                 } as DataIngest,
             ],
         },
-        onSubmitMeta: defaultMeta,
-        onSubmit: async ({ value, meta }) => {
+        onSubmit: async ({ value }) => {
             const {
                 ingest,
                 labels,
                 files: fileMap,
-            } = prepareData(value.data, data_types, meta.dataSchemas);
+            } = prepareData(value.data, data_types, dataSchemas);
 
             const files = Array.from(fileMap.entries());
             await dataService
@@ -454,7 +450,11 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
     const [dataTypeSchemas, setDataTypeSchemas] = useState<
         Map<string, DataSchemaResources>
     >(new Map());
-    const form = useFormProjectData(project, dataTypes);
+    const dataSchemas = new Map<string, DataSchema>();
+    for (const [key, resource] of dataTypeSchemas) {
+        dataSchemas.set(key, resource.DataSchema);
+    }
+    const form = useFormProjectData(project, dataTypes, dataSchemas);
 
     function create_new_datum(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
@@ -483,15 +483,9 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
         );
     }
 
-    const dataSchemas = new Map();
-    for (let [key, resource] of dataTypeSchemas) {
-        dataSchemas.set(key, resource.DataSchema);
-    }
     async function create_project_data(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
-        form.handleSubmit({
-            dataSchemas: dataSchemas,
-        });
+        await form.handleSubmit();
     }
 
     return (
@@ -501,9 +495,9 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
         >
             <div className="flex flex-col gap-2">
                 <ol className="list-decimal space-y-8">
-                    <form.Field name="data" mode="array">
+                    <form.ArrayField name="data">
                         {(data) => {
-                            return data.state.value.map((_datum, idx) => (
+                            return data.value.map((_datum, idx) => (
                                 <ProjectDataItem
                                     key={idx}
                                     form={form}
@@ -514,7 +508,7 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
                                 />
                             ));
                         }}
-                    </form.Field>
+                    </form.ArrayField>
                 </ol>
                 <div className="px-4">
                     <button
@@ -528,13 +522,17 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
                 </div>
             </div>
             <div className="px-4">
-                <button
-                    type="submit"
-                    className="btn-submit"
-                    disabled={!form.state.canSubmit}
-                >
-                    Create data
-                </button>
+                <form.Subscribe selector={(state) => state.canSubmit}>
+                    {(canSubmit) => (
+                        <button
+                            type="submit"
+                            className="btn-submit"
+                            disabled={!canSubmit}
+                        >
+                            Create data
+                        </button>
+                    )}
+                </form.Subscribe>
             </div>
         </form>
     );
@@ -575,12 +573,15 @@ function ProjectDataItem({
         form.setFieldValue(`data[${idx}].type`, data_type.Id);
     }
 
-    const datum_type = useSelector(form.store, (state) => {
+    const datum_type = useSelector(form.atom, (state) => {
         return dataTypes.find(
             (dtype) => dtype.Id === state.values.data[idx]?.type,
         );
     });
-    const canRemove = form.state.values.data.length > 1;
+    const canRemove = useSelector(
+        form.atom,
+        (state) => state.values.data.length > 1,
+    );
     const now = timestampToString(new Date());
     return (
         <li className="px-4 pb-2 group">
@@ -589,32 +590,37 @@ function ProjectDataItem({
                     <div>
                         <form.Field
                             name={`data[${idx}].projectLabel`}
-                            validators={{
-                                onChange: ({ value, fieldApi }) => {
-                                    if (!value) {
+                            validators={[
+                                {
+                                    triggers: ["change"],
+                                    run: ({ value, fieldApi }) => {
+                                        if (!value) {
+                                            return undefined;
+                                        }
+
+                                        const labels =
+                                            fieldApi.form.state.values.data
+                                                .filter((_, ddx) => ddx !== idx)
+                                                .map(
+                                                    (data) => data.projectLabel,
+                                                )
+                                                .filter(
+                                                    (label) =>
+                                                        label !== undefined &&
+                                                        label !== null &&
+                                                        label.length > 0,
+                                                );
+
+                                        if (
+                                            labels.includes(value) ||
+                                            projectLabels.includes(value)
+                                        ) {
+                                            return "Label already exists";
+                                        }
                                         return undefined;
-                                    }
-
-                                    const labels =
-                                        fieldApi.form.state.values.data
-                                            .filter((_, ddx) => ddx !== idx)
-                                            .map((data) => data.projectLabel)
-                                            .filter(
-                                                (label) =>
-                                                    label !== undefined &&
-                                                    label !== null &&
-                                                    label.length > 0,
-                                            );
-
-                                    if (
-                                        labels.includes(value) ||
-                                        projectLabels.includes(value)
-                                    ) {
-                                        return "Label already exists";
-                                    }
-                                    return undefined;
+                                    },
                                 },
-                            }}
+                            ]}
                         >
                             {(field) => {
                                 return (
@@ -624,18 +630,21 @@ function ProjectDataItem({
                                             type="text"
                                             placeholder="Label"
                                             className="input-basic"
-                                            value={field.state.value}
+                                            value={field.value}
                                             onChange={(e) =>
                                                 field.handleChange(
                                                     e.target.value.trimStart(),
                                                 )
                                             }
                                         />
-                                        {field.state.meta.isValid ? null : (
+                                        {field.meta.isValid ? null : (
                                             <div className="text-sm">
-                                                {field.state.meta.errors.join(
-                                                    ", ",
-                                                )}
+                                                {field.errors
+                                                    .map(
+                                                        (error) =>
+                                                            error.message,
+                                                    )
+                                                    .join(", ")}
                                             </div>
                                         )}
                                     </label>
@@ -663,17 +672,20 @@ function ProjectDataItem({
                 <div>
                     <form.Field
                         name={`data[${idx}].timestamp`}
-                        validators={{
-                            onBlur: (state) => {
-                                if (isNaN(+state.value)) {
-                                    return "Timestamp is invalid";
-                                }
-                                if (state.value > new Date()) {
-                                    return "Timestamp can not be in the future";
-                                }
-                                return undefined;
+                        validators={[
+                            {
+                                triggers: ["blur"],
+                                run: ({ value }) => {
+                                    if (isNaN(+value)) {
+                                        return "Timestamp is invalid";
+                                    }
+                                    if (value > new Date()) {
+                                        return "Timestamp can not be in the future";
+                                    }
+                                    return undefined;
+                                },
                             },
-                        }}
+                        ]}
                     >
                         {(field) => {
                             return (
@@ -682,9 +694,7 @@ function ProjectDataItem({
                                     <input
                                         type="datetime-local"
                                         max={now}
-                                        value={timestampToString(
-                                            field.state.value,
-                                        )}
+                                        value={timestampToString(field.value)}
                                         placeholder="Timestamp"
                                         className="input-basic"
                                         onChange={(e) =>
@@ -694,9 +704,11 @@ function ProjectDataItem({
                                         }
                                         onBlur={field.handleBlur}
                                     />
-                                    {field.state.meta.isValid ? null : (
+                                    {field.meta.isValid ? null : (
                                         <div className="text-sm">
-                                            {field.state.meta.errors.join(", ")}
+                                            {field.errors
+                                                .map((error) => error.message)
+                                                .join(", ")}
                                         </div>
                                     )}
                                 </label>
@@ -707,7 +719,7 @@ function ProjectDataItem({
                 <div>
                     <form.Field name={`data[${idx}].type`}>
                         {(field) => {
-                            const type_id = field.state.value;
+                            const type_id = field.value;
                             return (
                                 <label>
                                     <span className="sr-only">Data type</span>
@@ -866,9 +878,9 @@ function DatumStorageInternalSingle({
 
     return (
         <ol>
-            <form.Field name={`data[${idx}].valuesSingle`} mode="array">
+            <form.ArrayField name={`data[${idx}].valuesSingle`}>
                 {(values) => {
-                    return values.state.value.map((_val, sdx) => {
+                    return values.value.map((_val, sdx) => {
                         const field = schema[sdx]!;
                         return (
                             <li key={sdx} className="pb-2">
@@ -876,42 +888,48 @@ function DatumStorageInternalSingle({
                                     <div>{field.Label}</div>
                                     <form.Field
                                         name={`data[${idx}].valuesSingle[${sdx}]`}
-                                        validators={{
-                                            onBlur: ({ value }) => {
-                                                const field = schema[sdx]!;
-                                                if (
-                                                    !field.Nullable &&
-                                                    value === ""
-                                                ) {
-                                                    return "Value is required";
-                                                }
-                                                try {
-                                                    stringToDataValue(
-                                                        value,
-                                                        field.DType,
-                                                    );
-                                                } catch (error) {
-                                                    return "Invalid value";
-                                                }
+                                        validators={[
+                                            {
+                                                triggers: ["blur"],
+                                                run: ({ value }) => {
+                                                    const field = schema[sdx]!;
+                                                    if (
+                                                        !field.Nullable &&
+                                                        value === ""
+                                                    ) {
+                                                        return "Value is required";
+                                                    }
+                                                    try {
+                                                        stringToDataValue(
+                                                            value,
+                                                            field.DType,
+                                                        );
+                                                    } catch (error) {
+                                                        return "Invalid value";
+                                                    }
 
-                                                return undefined;
+                                                    return undefined;
+                                                },
                                             },
-                                        }}
+                                        ]}
                                     >
                                         {(ffield) => (
                                             <InputFieldManual
                                                 field={field}
-                                                value={ffield.state.value}
+                                                value={ffield.value}
                                                 title={
-                                                    ffield.state.meta.isValid
+                                                    ffield.meta.isValid
                                                         ? undefined
-                                                        : ffield.state.meta.errors.join(
-                                                              ", ",
-                                                          )
+                                                        : ffield.errors
+                                                              .map(
+                                                                  (error) =>
+                                                                      error.message,
+                                                              )
+                                                              .join(", ")
                                                 }
                                                 className={`input-basic \
                                                 ${
-                                                    ffield.state.meta.isValid
+                                                    ffield.meta.isValid
                                                         ? ""
                                                         : "border border-syre-red-500 bg-syre-red-50 dark:bg-syre-red-900"
                                                 }`}
@@ -929,7 +947,7 @@ function DatumStorageInternalSingle({
                         );
                     });
                 }}
-            </form.Field>
+            </form.ArrayField>
         </ol>
     );
 }
@@ -1094,32 +1112,34 @@ function DatumStorageInternalMultipleManualTable({
                     </tr>
                 </thead>
                 <tbody>
-                    <form.Field
+                    <form.ArrayField
                         name={`data[${idx}].valuesMultiple`}
-                        mode="array"
-                        validators={{
-                            onSubmit: ({ value }) => {
-                                let empty = true;
-                                for (let rx of value) {
-                                    for (let val of rx) {
-                                        if (val !== "") {
-                                            empty = false;
-                                            break;
-                                        }
-                                        if (!empty) {
-                                            break;
+                        validators={[
+                            {
+                                triggers: [],
+                                run: ({ value }) => {
+                                    let empty = true;
+                                    for (let rx of value) {
+                                        for (let val of rx) {
+                                            if (val !== "") {
+                                                empty = false;
+                                                break;
+                                            }
+                                            if (!empty) {
+                                                break;
+                                            }
                                         }
                                     }
-                                }
-                                if (empty) {
-                                    return "Values can not be empty";
-                                }
-                                return undefined;
+                                    if (empty) {
+                                        return "Values can not be empty";
+                                    }
+                                    return undefined;
+                                },
                             },
-                        }}
+                        ]}
                     >
                         {(values) =>
-                            values.state.value.map((_row, rdx) => (
+                            values.value.map((_row, rdx) => (
                                 <DatumStorageInternalMultipleManualTableRow
                                     key={rdx}
                                     form={form}
@@ -1129,20 +1149,20 @@ function DatumStorageInternalMultipleManualTable({
                                 />
                             ))
                         }
-                    </form.Field>
+                    </form.ArrayField>
                 </tbody>
             </table>
-            <form.Subscribe
-                selector={(state) =>
-                    state.fieldMeta[`data[${idx}].valuesMultiple`]
-                }
-            >
-                {(meta) =>
-                    meta?.isValid ? null : (
-                        <div className="text-sm">{meta?.errors.join(", ")}</div>
+            <form.ArrayField name={`data[${idx}].valuesMultiple`}>
+                {(values) =>
+                    values.meta.isValid ? null : (
+                        <div className="text-sm">
+                            {values.errors
+                                .map((error) => error.message)
+                                .join(", ")}
+                        </div>
                     )
                 }
-            </form.Subscribe>
+            </form.ArrayField>
         </div>
     );
 }
@@ -1191,52 +1211,58 @@ function DatumStorageInternalMultipleManualTableRow({
         }
     }
 
-    const num_rows = form.state.values.data[idx]!.valuesMultiple.length;
+    const num_rows = useSelector(
+        form.atom,
+        (state) => state.values.data[idx]!.valuesMultiple.length,
+    );
     return (
         <tr className="group/input-row">
-            <form.Field
-                name={`data[${idx}].valuesMultiple[${rdx}]`}
-                mode="array"
-            >
+            <form.ArrayField name={`data[${idx}].valuesMultiple[${rdx}]`}>
                 {(values) =>
-                    values.state.value.map((_val, sdx) => (
+                    values.value.map((_val, sdx) => (
                         <td
                             key={sdx}
                             className={`border ${classTableBorderColors}`}
                         >
                             <form.Field
                                 name={`data[${idx}].valuesMultiple[${rdx}][${sdx}]`}
-                                validators={{
-                                    onBlur: ({ value, fieldApi }) => {
-                                        const field = schema[sdx]!;
-                                        if (!field.Nullable && value === "") {
-                                            const rx = fieldApi.form
-                                                .getFieldValue(
-                                                    `data[${idx}].valuesMultiple[${rdx}]`,
-                                                )!
-                                                .filter(
-                                                    (val, tdx) =>
-                                                        tdx !== sdx &&
-                                                        val !== "",
-                                                );
-                                            if (rx.length === 0) {
-                                                return undefined;
-                                            } else {
-                                                return "Value is required";
+                                validators={[
+                                    {
+                                        triggers: ["blur"],
+                                        run: ({ value, fieldApi }) => {
+                                            const field = schema[sdx]!;
+                                            if (
+                                                !field.Nullable &&
+                                                value === ""
+                                            ) {
+                                                const rx = fieldApi.form
+                                                    .getFieldValue(
+                                                        `data[${idx}].valuesMultiple[${rdx}]`,
+                                                    )!
+                                                    .filter(
+                                                        (val, tdx) =>
+                                                            tdx !== sdx &&
+                                                            val !== "",
+                                                    );
+                                                if (rx.length === 0) {
+                                                    return undefined;
+                                                } else {
+                                                    return "Value is required";
+                                                }
                                             }
-                                        }
-                                        try {
-                                            stringToDataValue(
-                                                value,
-                                                field.DType,
-                                            );
-                                        } catch (error) {
-                                            return "Invalid value";
-                                        }
+                                            try {
+                                                stringToDataValue(
+                                                    value,
+                                                    field.DType,
+                                                );
+                                            } catch (error) {
+                                                return "Invalid value";
+                                            }
 
-                                        return undefined;
+                                            return undefined;
+                                        },
                                     },
-                                }}
+                                ]}
                             >
                                 {(ffield) => {
                                     const field = schema[sdx]!;
@@ -1244,17 +1270,20 @@ function DatumStorageInternalMultipleManualTableRow({
                                         <InputFieldManual
                                             key={sdx}
                                             field={field}
-                                            value={ffield.state.value}
+                                            value={ffield.value}
                                             title={
-                                                ffield.state.meta.isValid
+                                                ffield.meta.isValid
                                                     ? undefined
-                                                    : ffield.state.meta.errors.join(
-                                                          ", ",
-                                                      )
+                                                    : ffield.errors
+                                                          .map(
+                                                              (error) =>
+                                                                  error.message,
+                                                          )
+                                                          .join(", ")
                                             }
                                             className={`px-1 py-0.5 \
                                                 ${
-                                                    ffield.state.meta.isValid
+                                                    ffield.meta.isValid
                                                         ? ""
                                                         : "border border-syre-red-500 bg-syre-red-50 dark:bg-syre-red-900"
                                                 }`}
@@ -1272,7 +1301,7 @@ function DatumStorageInternalMultipleManualTableRow({
                         </td>
                     ))
                 }
-            </form.Field>
+            </form.ArrayField>
             <td>
                 <div className="pl-2 flex gap-1 invisible group-hover/input-row:visible">
                     <div>
@@ -1398,7 +1427,7 @@ function DatumStorageExternal({
             <fieldset>
                 <legend>Sources</legend>
                 <div className="flex flex-col gap-2">
-                    <form.Field name={`data[${idx}].sources`} mode="array">
+                    <form.ArrayField name={`data[${idx}].sources`}>
                         {(_values) =>
                             dataType.Sources.map((source, sdx) => (
                                 <DataSource
@@ -1410,7 +1439,7 @@ function DatumStorageExternal({
                                 />
                             ))
                         }
-                    </form.Field>
+                    </form.ArrayField>
                 </div>
             </fieldset>
         </div>
@@ -1525,25 +1554,20 @@ function DatumProperties({ form, idx }: DatumPropertiesProps) {
                         <div className="text-secondary">(no properties)</div>
                     ) : (
                         <ul className="grid grid-cols-[repeat(4,min-content)] gap-2">
-                            <form.Field
-                                name={`data[${idx}].properties`}
-                                mode="array"
-                            >
+                            <form.ArrayField name={`data[${idx}].properties`}>
                                 {(properties) =>
-                                    properties.state.value.map(
-                                        (_property, pdx) => {
-                                            return (
-                                                <DatumPropertiesItem
-                                                    key={pdx}
-                                                    form={form}
-                                                    idx={idx}
-                                                    pdx={pdx}
-                                                />
-                                            );
-                                        },
-                                    )
+                                    properties.value.map((_property, pdx) => {
+                                        return (
+                                            <DatumPropertiesItem
+                                                key={pdx}
+                                                form={form}
+                                                idx={idx}
+                                                pdx={pdx}
+                                            />
+                                        );
+                                    })
                                 }
-                            </form.Field>
+                            </form.ArrayField>
                         </ul>
                     )
                 }
@@ -1573,23 +1597,27 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                 <div className="col-1">
                     <form.Field
                         name={`data[${idx}].properties[${pdx}].key`}
-                        validators={{
-                            onChange: ({ value, fieldApi }) => {
-                                if (value === "") {
-                                    return undefined;
-                                }
+                        validators={[
+                            {
+                                triggers: ["change"],
+                                run: ({ value, fieldApi }) => {
+                                    if (value === "") {
+                                        return undefined;
+                                    }
 
-                                const keys = fieldApi.form.state.values.data[
-                                    idx
-                                ]!.properties.filter(
-                                    (_, prop_dx) => prop_dx !== pdx,
-                                ).map((prop) => prop.key);
-                                if (keys.includes(value)) {
-                                    return "Key already exists";
-                                }
-                                return undefined;
+                                    const keys =
+                                        fieldApi.form.state.values.data[
+                                            idx
+                                        ]!.properties.filter(
+                                            (_, prop_dx) => prop_dx !== pdx,
+                                        ).map((prop) => prop.key);
+                                    if (keys.includes(value)) {
+                                        return "Key already exists";
+                                    }
+                                    return undefined;
+                                },
                             },
-                        }}
+                        ]}
                     >
                         {(field) => {
                             return (
@@ -1599,16 +1627,18 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                                         type="text"
                                         placeholder="Label"
                                         className="input-basic"
-                                        value={field.state.value}
+                                        value={field.value}
                                         onChange={(e) =>
                                             field.handleChange(
                                                 e.target.value.trimStart(),
                                             )
                                         }
                                     />
-                                    {field.state.meta.isValid ? null : (
+                                    {field.meta.isValid ? null : (
                                         <div className="text-sm">
-                                            {field.state.meta.errors.join(", ")}
+                                            {field.errors
+                                                .map((error) => error.message)
+                                                .join(", ")}
                                         </div>
                                     )}
                                 </label>
@@ -1622,7 +1652,7 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                             return (
                                 <SelectPropertyType
                                     className="input-basic"
-                                    value={field.state.value}
+                                    value={field.value}
                                     onChange={(e) =>
                                         field.handleChange(
                                             typeStringToVariant(
@@ -1643,20 +1673,26 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                         children={(ptype) => (
                             <form.Field
                                 name={`data[${idx}].properties[${pdx}].value`}
-                                validators={{
-                                    onChange: ({ value }) => {
-                                        if (value.trim().length === 0) {
-                                            return undefined;
-                                        }
+                                validators={[
+                                    {
+                                        triggers: ["change"],
+                                        run: ({ value }) => {
+                                            if (value.trim().length === 0) {
+                                                return undefined;
+                                            }
 
-                                        try {
-                                            stringToPropertyValue(value, ptype);
-                                        } catch (err) {
-                                            return "Value is incompatible with type";
-                                        }
-                                        return undefined;
+                                            try {
+                                                stringToPropertyValue(
+                                                    value,
+                                                    ptype,
+                                                );
+                                            } catch (err) {
+                                                return "Value is incompatible with type";
+                                            }
+                                            return undefined;
+                                        },
                                     },
-                                }}
+                                ]}
                             >
                                 {(field) => {
                                     return (
@@ -1665,7 +1701,7 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                                                 type={ptype}
                                                 className="input-basic"
                                                 placeholder="Value"
-                                                value={field.state.value}
+                                                value={field.value}
                                                 onChange={(e) => {
                                                     let value;
                                                     switch (ptype) {
@@ -1686,7 +1722,7 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                                                     )
                                                 }
                                             />
-                                            {field.state.meta.isValid ? (
+                                            {field.meta.isValid ? (
                                                 nativeError === "" ? null : (
                                                     <div className="text-sm">
                                                         {nativeError}
@@ -1694,9 +1730,12 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                                                 )
                                             ) : (
                                                 <div className="text-sm">
-                                                    {field.state.meta.errors.join(
-                                                        ", ",
-                                                    )}
+                                                    {field.errors
+                                                        .map(
+                                                            (error) =>
+                                                                error.message,
+                                                        )
+                                                        .join(", ")}
                                                 </div>
                                             )}
                                         </div>
@@ -1768,12 +1807,9 @@ function DatumNotes({ form, idx }: DatumNotesProps) {
                         <div className="text-secondary">(no notes)</div>
                     ) : (
                         <ul className="list-decimal px-4">
-                            <form.Field
-                                name={`data[${idx}].notes`}
-                                mode="array"
-                            >
+                            <form.ArrayField name={`data[${idx}].notes`}>
                                 {(notes) =>
-                                    notes.state.value.map((_note, ndx) => {
+                                    notes.value.map((_note, ndx) => {
                                         return (
                                             <DatumNotesItem
                                                 key={ndx}
@@ -1784,7 +1820,7 @@ function DatumNotes({ form, idx }: DatumNotesProps) {
                                         );
                                     })
                                 }
-                            </form.Field>
+                            </form.ArrayField>
                         </ul>
                     )
                 }
@@ -1815,18 +1851,21 @@ function DatumNotesItem({ form, idx, ndx }: DatumNotesItemProps) {
                     <div>
                         <form.Field
                             name={`data[${idx}].notes[${ndx}].Timestamp`}
-                            validators={{
-                                onBlur: (state) => {
-                                    if (isNaN(+state.value)) {
-                                        return "Timestamp is invalid";
-                                    }
-                                    if (state.value > new Date()) {
-                                        return "Timestamp can not be in the future";
-                                    }
+                            validators={[
+                                {
+                                    triggers: ["blur"],
+                                    run: ({ value }) => {
+                                        if (isNaN(+value)) {
+                                            return "Timestamp is invalid";
+                                        }
+                                        if (value > new Date()) {
+                                            return "Timestamp can not be in the future";
+                                        }
 
-                                    return undefined;
+                                        return undefined;
+                                    },
                                 },
-                            }}
+                            ]}
                         >
                             {(field) => {
                                 return (
@@ -1838,7 +1877,7 @@ function DatumNotesItem({ form, idx, ndx }: DatumNotesItemProps) {
                                             type="datetime-local"
                                             max={now_str}
                                             value={timestampToString(
-                                                field.state.value,
+                                                field.value,
                                             )}
                                             onChange={(e) =>
                                                 field.handleChange(
@@ -1848,11 +1887,14 @@ function DatumNotesItem({ form, idx, ndx }: DatumNotesItemProps) {
                                             onBlur={field.handleBlur}
                                             required
                                         />
-                                        {field.state.meta.isValid ? null : (
+                                        {field.meta.isValid ? null : (
                                             <div className="text-sm">
-                                                {field.state.meta.errors.join(
-                                                    ", ",
-                                                )}
+                                                {field.errors
+                                                    .map(
+                                                        (error) =>
+                                                            error.message,
+                                                    )
+                                                    .join(", ")}
                                             </div>
                                         )}
                                     </label>
@@ -1879,7 +1921,7 @@ function DatumNotesItem({ form, idx, ndx }: DatumNotesItemProps) {
                                     <textarea
                                         placeholder="Content"
                                         className="input-basic resize"
-                                        value={field.state.value}
+                                        value={field.value}
                                         onChange={(e) =>
                                             field.handleChange(
                                                 e.target.value.trimStart(),

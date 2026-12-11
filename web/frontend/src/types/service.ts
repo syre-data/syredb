@@ -608,14 +608,14 @@ export const DbPermissionDataSchemaCreate = "data_schema_create";
 export const DbPermissionDataSchemaModify = "data_schema_modify";
 export const DbPermissionDataTypeCreate = "data_type_create";
 export const DbPermissionDataTypeModify = "data_type_modify";
-export const DbPermissionTransformCreate = "transform_create";
-export const DbPermissionTransformModify = "transform_modify";
+export const DbPermissionDataTypeTransformCreate = "data_type_transform_create";
+export const DbPermissionDataTypeTransformModify = "data_type_transform_modify";
 export const DbPermissionProjectCreate = "project_create";
 export const DbPermissionDataCreate = "data_create";
 export const DbPermissionDataReadAll = "data_read_all";
 export const DbPermissionDataOriginCreate = "data_origin_create";
 export const DbPermissionDataOriginModify = "data_origin_modify";
-export type DbPermission = typeof DbPermissionOwner | typeof DbPermissionUserCreate | typeof DbPermissionUserModify | typeof DbPermissionDataSchemaCreate | typeof DbPermissionDataSchemaModify | typeof DbPermissionDataTypeCreate | typeof DbPermissionDataTypeModify | typeof DbPermissionTransformCreate | typeof DbPermissionTransformModify | typeof DbPermissionProjectCreate | typeof DbPermissionDataCreate | typeof DbPermissionDataReadAll | typeof DbPermissionDataOriginCreate | typeof DbPermissionDataOriginModify;
+export type DbPermission = typeof DbPermissionOwner | typeof DbPermissionUserCreate | typeof DbPermissionUserModify | typeof DbPermissionDataSchemaCreate | typeof DbPermissionDataSchemaModify | typeof DbPermissionDataTypeCreate | typeof DbPermissionDataTypeModify | typeof DbPermissionDataTypeTransformCreate | typeof DbPermissionDataTypeTransformModify | typeof DbPermissionProjectCreate | typeof DbPermissionDataCreate | typeof DbPermissionDataReadAll | typeof DbPermissionDataOriginCreate | typeof DbPermissionDataOriginModify;
 export const AccountStatusActive = "active";
 export const AccountStatusDeactivated = "deactivated";
 export type AccountStatus = typeof AccountStatusActive | typeof AccountStatusDeactivated;
@@ -638,7 +638,7 @@ export interface UserCreate {
   email: string;
   name: string;
   password: string;
-  db_permissions: DbPermission[];
+  dbPermissions: DbPermission[];
 }
 export interface DbUserPemission {
   User: uuid.UUIDTypes;

@@ -110,19 +110,15 @@
 }
 
 @utility btn-submit {
-    @apply cursor-pointer px-4 py-1 font-bold rounded dark:border-primary-800 bg-primary-700 text-white;
-}
-
-.btn-submit:hover {
-    @apply bg-primary-600 dark:bg-primary-800;
+    @apply cursor-pointer px-4 py-1 font-bold rounded dark:border-primary-800 bg-primary-700 text-white
+    hover:bg-primary-600 dark:hover:bg-primary-800
+    disabled:cursor-not-allowed disabled:bg-primary-800 disabled:hover:bg-primary-800;
 }
 
 @utility btn-cancel {
-    @apply cursor-pointer px-4 py-1 rounded border dark:bg-gray-700;
-}
-
-.btn-cancel:hover {
-    @apply bg-gray-200 dark:bg-gray-800;
+    @apply cursor-pointer px-4 py-1 rounded border dark:bg-gray-700
+    hover:bg-gray-200 dark:hover:bg-gray-800
+    disabled:cursor-not-allowed disabled:bg-gray-800 disabled:hover:bg-gray-800;
 }
 
 @utility btn-action {

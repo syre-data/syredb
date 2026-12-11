@@ -29,6 +29,7 @@ import {
     type AppError,
     type ValueType,
 } from "@/types";
+import { toast } from "sonner";
 
 export default function () {
     const { data_schema_id } = useParams();
@@ -142,8 +143,9 @@ function DataSchema({ data_schema_id }: DataSchemaProps) {
             Label: label,
             Description: description,
         };
-        await dataService.dataSchemaUpdate(update).then((resp) => {
-            if (resp.status === StatusCodes.OK) {
+        await dataService
+            .dataSchemaUpdate(update)
+            .then(() => {
                 queryClient.invalidateQueries({
                     queryKey: [common.QUERY_KEY_DATA_SCHEMAS],
                 });
@@ -152,8 +154,11 @@ function DataSchema({ data_schema_id }: DataSchemaProps) {
                 });
 
                 navigate(-1);
-            }
-        });
+            })
+            .catch((err) => {
+                console.error(err);
+                toast.error("Could not update data schema");
+            });
     }
 
     return (

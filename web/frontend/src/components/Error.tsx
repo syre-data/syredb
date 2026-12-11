@@ -1,8 +1,9 @@
 import * as common from "@/common";
-import type { MouseEvent } from "react";
+import type { ComponentProps, MouseEvent } from "react";
 import { Link } from "react-router";
 import icon from "@/icon";
 import { AppError } from "@/errors";
+import type { FieldWithValue, ValidationIssue } from "@tanstack/react-form";
 
 interface SuspenseErrorProps {
     resetErrorBoundary: (...args: unknown[]) => void;
@@ -97,6 +98,30 @@ function AppErrorView({ title, error }: AppErrorProps) {
             <div className="text-syre-red-700 dark:text-syre-red-400">
                 {error.message}
             </div>
+        </div>
+    );
+}
+
+interface FormInputErrorProps extends ComponentProps<"div"> {
+    errors: ValidationIssue[];
+}
+export function FormInputError({
+    errors,
+    className,
+    ...props
+}: FormInputErrorProps) {
+    if (errors.length === 0) {
+        return null;
+    }
+
+    return (
+        <div
+            {...props}
+            className={`text-sm text-syre-red-700 dark:text-syre-red-400 ${className ?? ""}`}
+        >
+            {errors.map((err, idx) => {
+                return <span key={idx}>{err.message}</span>;
+            })}
         </div>
     );
 }

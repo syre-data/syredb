@@ -12,7 +12,7 @@ import {
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
 import {
-    DbPermissionTransformCreate,
+    DbPermissionDataTypeTransformCreate,
     type DataType,
     type DataTypeTransform,
 } from "@/types";
@@ -59,7 +59,7 @@ function DataTypeTransforms() {
     const user = ctx.user;
 
     const canCreateTransform = hasDbPermission(
-        DbPermissionTransformCreate,
+        DbPermissionDataTypeTransformCreate,
         user.DbPermissions,
     );
     return (

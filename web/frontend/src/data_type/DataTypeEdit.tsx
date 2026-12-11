@@ -15,7 +15,6 @@ import {
     DataStorageExternal,
     DataStorageInternal,
     DbPermissionDataTypeModify,
-    type AppError,
     type DataType,
     type DataTypeExternal,
     type DataTypeInternal,
@@ -32,7 +31,7 @@ import {
 } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
-import * as uuid from "uuid";
+import { toast } from "sonner";
 
 export default function () {
     const { data_type_id } = useParams();
@@ -181,8 +180,9 @@ function DataTypeInternal({ dataType, dataTypes }: DataTypeInternalProps) {
             Active: active,
             Description: description,
         } satisfies DataTypeUpdate;
-        await dataService.dataTypeUpdate(update).then((resp) => {
-            if (resp.status === StatusCodes.OK) {
+        await dataService
+            .dataTypeUpdate(update)
+            .then(() => {
                 queryClient.invalidateQueries({
                     queryKey: [QUERY_KEY_DATA_TYPES],
                 });
@@ -191,10 +191,11 @@ function DataTypeInternal({ dataType, dataTypes }: DataTypeInternalProps) {
                     queryKey: [QUERY_KEY_DATA_TYPE, dataType.Id],
                 });
                 navigate(-1);
-            }
-
-            console.error(resp);
-        });
+            })
+            .catch((err) => {
+                console.error(err);
+                toast.error("Could not update data type");
+            });
     }
 
     return (

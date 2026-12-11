@@ -99,7 +99,7 @@ func (h *ProjectHandler) ProjectWithUserPermission(c *echo.Context) error {
 
 func (h *ProjectHandler) ProjectCreate(c *echo.Context) error {
 	user_id := userId(c)
-	has_permission, err := h.user_service.UserHasPermission(user_id, service.DbPermissionProjectCreate)
+	has_permission, err := h.user_service.UserHasDbPermission(user_id, service.DbPermissionProjectCreate)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -459,6 +459,7 @@ func (h *ProjectHandler) ProjectUserPermissionsUpdate(c *echo.Context) error {
 	return c.NoContent(http.StatusOK)
 }
 
+// Add data to a project by creating a project data membership record.
 func (h *ProjectHandler) AddData(c *echo.Context) error {
 	type payloadData struct {
 		Project uuid.UUID `form:"project"`

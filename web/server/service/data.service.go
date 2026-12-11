@@ -1291,7 +1291,7 @@ type DataSchemaCreate struct {
 }
 
 func (s *DataService) DataSchemaCreate(user_id uuid.UUID, data_schema DataSchemaCreate) (uuid.UUID, error) {
-	has_permission, err := s.user_service.UserHasPermission(user_id, DbPermissionDataSchemaCreate)
+	has_permission, err := s.user_service.UserHasDbPermission(user_id, DbPermissionDataSchemaCreate)
 	if err != nil {
 		return uuid.Nil, err
 	}

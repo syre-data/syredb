@@ -81,7 +81,7 @@ func (h *DataHandler) DataTypeCreateInternal(c *echo.Context) error {
 	}
 
 	user_id := userId(c)
-	sufficient_permission, err := h.user_service.UserHasPermission(
+	sufficient_permission, err := h.user_service.UserHasDbPermission(
 		user_id,
 		service.DbPermissionDataTypeCreate,
 	)
@@ -151,7 +151,7 @@ func (h *DataHandler) DataTypeCreateExternal(c *echo.Context) error {
 	}
 
 	user_id := userId(c)
-	sufficient_permission, err := h.user_service.UserHasPermission(
+	sufficient_permission, err := h.user_service.UserHasDbPermission(
 		user_id,
 		service.DbPermissionDataTypeCreate,
 	)
@@ -390,7 +390,7 @@ func (h *DataHandler) DataSchemaCreate(c *echo.Context) error {
 		).Error("could not bind data")
 	}
 
-	has_permission, err := h.user_service.UserHasPermission(
+	has_permission, err := h.user_service.UserHasDbPermission(
 		user_id,
 		service.DbPermissionDataSchemaCreate,
 	)
@@ -2611,9 +2611,9 @@ func (h *DataHandler) DataTypeTransformCreate(c *echo.Context) error {
 	}
 
 	user_id := userId(c)
-	has_permission, err := h.user_service.UserHasPermission(
+	has_permission, err := h.user_service.UserHasDbPermission(
 		user_id,
-		service.DbPermissionTransformCreate,
+		service.DbPermissionDataTypeTransformCreate,
 	)
 	if err != nil {
 		c.Logger().With(
@@ -2687,8 +2687,7 @@ func (h *DataHandler) DataTypeTransformCreate(c *echo.Context) error {
 	}
 
 	// TODO: If add endpoint to get single data type transform, add Location header.
-	res := ResourceCreated{Id: id}
-	return c.JSON(http.StatusCreated, res)
+	return c.JSON(http.StatusCreated, ResourceCreated{Id: id})
 }
 
 func data_type_transform_command_from_file_ext(ext string) (string, error) {
@@ -2730,7 +2729,7 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 	}
 
 	user_id := userId(c)
-	sufficient_permission, err := h.user_service.UserHasPermission(
+	sufficient_permission, err := h.user_service.UserHasDbPermission(
 		user_id,
 		service.DbPermissionDataCreate,
 	)
@@ -3408,7 +3407,7 @@ func (h *DataHandler) DataGet(c *echo.Context) error {
 	}
 
 	if !has_permission {
-		has_read_all, err := h.user_service.UserHasPermission(
+		has_read_all, err := h.user_service.UserHasDbPermission(
 			user,
 			service.DbPermissionDataReadAll,
 		)
@@ -4042,6 +4041,8 @@ type DataNotesCreate struct {
 }
 
 func (h *DataHandler) DataNotesCreate(c *echo.Context) error {
+	const err_msg = "Could not create data notes"
+
 	user_id := userId(c)
 	var notes DataNotesCreate
 	err := c.Bind(&notes)
@@ -4053,7 +4054,7 @@ func (h *DataHandler) DataNotesCreate(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_INVALID_PAYLOAD,
-			Message:   "Could not create data notes",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -4071,7 +4072,7 @@ func (h *DataHandler) DataNotesCreate(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not create data notes",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -4093,7 +4094,7 @@ func (h *DataHandler) DataNotesCreate(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not create data notes",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -4320,8 +4321,9 @@ func (h *DataHandler) DataOrigins(c *echo.Context) error {
 }
 
 func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
+	const err_msg = "Could not create data origin"
 	user_id := userId(c)
-	sufficient_permission, err := h.user_service.UserHasPermission(
+	sufficient_permission, err := h.user_service.UserHasDbPermission(
 		user_id,
 		service.DbPermissionDataOriginCreate,
 	)
@@ -4333,7 +4335,7 @@ func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not create data origin",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -4355,7 +4357,7 @@ func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_INVALID_PAYLOAD,
-			Message:   "Could not create data origin",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -4370,7 +4372,7 @@ func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not create data origin",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
@@ -4426,7 +4428,7 @@ func (h *DataHandler) DataOriginGet(c *echo.Context) error {
 
 func (h *DataHandler) DataOriginUpdate(c *echo.Context) error {
 	user_id := userId(c)
-	sufficient_permission, err := h.user_service.UserHasPermission(
+	sufficient_permission, err := h.user_service.UserHasDbPermission(
 		user_id,
 		service.DbPermissionDataOriginModify,
 	)

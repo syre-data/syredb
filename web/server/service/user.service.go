@@ -21,20 +21,20 @@ const AppEmailFromKey = "app:email:from"
 type DbPermission string
 
 const (
-	DbPermissionOwner            DbPermission = "owner"
-	DbPermissionUserCreate       DbPermission = "user_create"
-	DbPermissionUserModify       DbPermission = "user_modify"
-	DbPermissionDataSchemaCreate DbPermission = "data_schema_create"
-	DbPermissionDataSchemaModify DbPermission = "data_schema_modify"
-	DbPermissionDataTypeCreate   DbPermission = "data_type_create"
-	DbPermissionDataTypeModify   DbPermission = "data_type_modify"
-	DbPermissionTransformCreate  DbPermission = "transform_create"
-	DbPermissionTransformModify  DbPermission = "transform_modify"
-	DbPermissionProjectCreate    DbPermission = "project_create"
-	DbPermissionDataCreate       DbPermission = "data_create"
-	DbPermissionDataReadAll      DbPermission = "data_read_all"
-	DbPermissionDataOriginCreate DbPermission = "data_origin_create"
-	DbPermissionDataOriginModify DbPermission = "data_origin_modify"
+	DbPermissionOwner                   DbPermission = "owner"
+	DbPermissionUserCreate              DbPermission = "user_create"
+	DbPermissionUserModify              DbPermission = "user_modify"
+	DbPermissionDataSchemaCreate        DbPermission = "data_schema_create"
+	DbPermissionDataSchemaModify        DbPermission = "data_schema_modify"
+	DbPermissionDataTypeCreate          DbPermission = "data_type_create"
+	DbPermissionDataTypeModify          DbPermission = "data_type_modify"
+	DbPermissionDataTypeTransformCreate DbPermission = "data_type_transform_create"
+	DbPermissionDataTypeTransformModify DbPermission = "data_type_transform_modify"
+	DbPermissionProjectCreate           DbPermission = "project_create"
+	DbPermissionDataCreate              DbPermission = "data_create"
+	DbPermissionDataReadAll             DbPermission = "data_read_all"
+	DbPermissionDataOriginCreate        DbPermission = "data_origin_create"
+	DbPermissionDataOriginModify        DbPermission = "data_origin_modify"
 )
 
 type AccountStatus string
@@ -133,7 +133,7 @@ type UserCreate struct {
 	Email         string         `json:"email"`
 	Name          string         `json:"name"`
 	Password      string         `json:"password"`
-	DbPermissions []DbPermission `json:"db_permissions"`
+	DbPermissions []DbPermission `json:"dbPermissions"`
 }
 
 func (s *UserService) CreateUser(user UserCreate) (uuid.UUID, error) {
@@ -406,7 +406,8 @@ func (s *UserService) UsersById(user_ids uuid.UUIDs) ([]User, error) {
 }
 
 // Check if a user has the given permission.
-func (s *UserService) UserHasPermission(
+// If user is owner returns true for every permission.
+func (s *UserService) UserHasDbPermission(
 	user uuid.UUID,
 	permission DbPermission,
 ) (bool, error) {

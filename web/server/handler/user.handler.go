@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syredb/database"
@@ -82,9 +83,11 @@ func (h *UserHandler) UserGet(c *echo.Context) error {
 	return c.JSON(http.StatusOK, user)
 }
 
-func (h *UserHandler) guardUserHasPermission(c *echo.Context, permission service.DbPermission) error {
+// Check if the user has the given permission.
+// If not return a no content response with http status Forbidden.
+func (h *UserHandler) guardUserHasDbPermission(c *echo.Context, permission service.DbPermission) error {
 	user_id := userId(c)
-	has_permission, err := h.user_service.UserHasPermission(user_id, permission)
+	has_permission, err := h.user_service.UserHasDbPermission(user_id, permission)
 	if err != nil {
 		c.Logger().With("error", err).Error("could not verify user permission")
 		return c.JSON(http.StatusInternalServerError, AppError{
@@ -119,8 +122,14 @@ func (h *UserHandler) UsersAll(c *echo.Context) error {
 	return c.JSON(http.StatusOK, users)
 }
 
+// Create a new user.
+// For database owner permissions to be assigned, the assigning user must be a database owner.
+// If the password field is left blank, a random one is assigned and emailed to the new user.
+// If emailing the password fails, the password is sent back in the response.
 func (h *UserHandler) UserCreate(c *echo.Context) error {
-	err := h.guardUserHasPermission(c, service.DbPermissionUserCreate)
+	const err_msg = "Could not create user"
+
+	err := h.guardUserHasDbPermission(c, service.DbPermissionUserCreate)
 	if err != nil {
 		return err
 	}
@@ -136,18 +145,46 @@ func (h *UserHandler) UserCreate(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_INVALID_PAYLOAD,
-			Message:   "Could not create user",
+			Message:   err_msg,
 			Payload:   nil,
 		})
 	}
 
-	user.Password = rand.Text()
-	user_id, err := h.user_service.CreateUser(user)
+	user_id := userId(c)
+	if slices.Contains(user.DbPermissions, service.DbPermissionOwner) {
+		userIsOwner, err := h.user_service.IsDbOwner(user_id)
+		if err != nil {
+			return c.JSON(http.StatusInternalServerError, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_DB_QUERY,
+				Message:   err_msg,
+				Payload:   nil,
+			})
+		}
+		if !userIsOwner {
+			return c.JSON(http.StatusForbidden, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_INSUFFICIENT_PERMISSIONS,
+				Message:   "Must be a database owner to assign owners",
+				Payload:   nil,
+			})
+		}
+	}
+
+	if strings.TrimSpace(user.Password) == "" {
+		user.Password = rand.Text()
+	}
+	id, err := h.user_service.CreateUser(user)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) {
 			if pgErr.Code == string(DB_ERR_DUPLICATE_RECORD) {
-				return c.NoContent(http.StatusConflict)
+				return c.JSON(http.StatusConflict, AppError{
+					RequestId: requestId(c),
+					Code:      APP_ERR_ENTITY_ALREADY_EXISTS,
+					Message:   fmt.Sprintf("User with email %s already exists", user.Email),
+					Payload:   nil,
+				})
 			}
 		} else {
 			c.Logger().With(
@@ -157,7 +194,7 @@ func (h *UserHandler) UserCreate(c *echo.Context) error {
 			return c.JSON(http.StatusInternalServerError, AppError{
 				RequestId: requestId(c),
 				Code:      APP_ERR_DB_QUERY,
-				Message:   "Could not create user",
+				Message:   err_msg,
 				Payload:   nil,
 			})
 		}
@@ -181,7 +218,7 @@ func (h *UserHandler) UserCreate(c *echo.Context) error {
 		})
 	}
 
-	res := ResourceCreated{Id: user_id}
+	res := ResourceCreated{Id: id}
 	loc := url.URL{Path: "/api/user"}
 	loc.RawQuery = res.ToUrlQuery().Encode()
 	c.Response().Header().Set(echo.HeaderLocation, loc.String())
@@ -189,7 +226,7 @@ func (h *UserHandler) UserCreate(c *echo.Context) error {
 }
 
 func (h *UserHandler) UserUpdate(c *echo.Context) error {
-	err := h.guardUserHasPermission(c, service.DbPermissionUserModify)
+	err := h.guardUserHasDbPermission(c, service.DbPermissionUserModify)
 	if err != nil {
 		return err
 	}
@@ -223,7 +260,7 @@ func (h *UserHandler) UserUpdate(c *echo.Context) error {
 }
 
 func (h *UserHandler) DeactivateUser(c *echo.Context) error {
-	err := h.guardUserHasPermission(c, service.DbPermissionUserModify)
+	err := h.guardUserHasDbPermission(c, service.DbPermissionUserModify)
 	if err != nil {
 		return err
 	}
@@ -271,7 +308,7 @@ func (h *UserHandler) PasswordReset(c *echo.Context) error {
 		User uuid.UUID
 	}
 
-	err := h.guardUserHasPermission(c, service.DbPermissionUserModify)
+	err := h.guardUserHasDbPermission(c, service.DbPermissionUserModify)
 	if err != nil {
 		return err
 	}

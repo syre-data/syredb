@@ -32,6 +32,7 @@ import {
     FaMagnifyingGlass,
     FaGears,
     FaChartSimple,
+    FaCopy,
 } from "react-icons/fa6";
 import { IoIosLogOut, IoMdHome, IoIosArrowRoundBack } from "react-icons/io";
 import {
@@ -40,7 +41,7 @@ import {
     MdOutlineScience,
     MdOutlineSpaceDashboard,
 } from "react-icons/md";
-import { TbColumns3 } from "react-icons/tb";
+import { TbColumns3, TbMail, TbMailX } from "react-icons/tb";
 import {
     IoEyeOutline,
     IoEyeOffOutline,
@@ -51,7 +52,7 @@ import { LuSquareFunction } from "react-icons/lu";
 import { RxText } from "react-icons/rx";
 import { PiNotebookLight, PiTagSimple } from "react-icons/pi";
 import { GoFile, GoShieldCheck } from "react-icons/go";
-import { CiMail } from "react-icons/ci";
+import { VscKey } from "react-icons/vsc";
 
 export default {
     ArrowBack: IoIosArrowRoundBack,
@@ -65,6 +66,7 @@ export default {
     CircleX: FaRegCircleXmark,
     Close: FaX,
     Columns: TbColumns3,
+    Copy: FaCopy,
     Dashboard: MdOutlineSpaceDashboard,
     Data: MdOutlineScience,
     DataType: MdOutlineCategory,
@@ -81,12 +83,14 @@ export default {
     Gear: FaGear,
     Gears: FaGears,
     Home: IoMdHome,
+    Key: VscKey,
     LeftArrow: FaArrowLeft,
     LocationPin: FaLocationPin,
     Lock: BiSolidLock,
     Logout: IoIosLogOut,
     MagnifyingGlass: FaMagnifyingGlass,
-    Mail: CiMail,
+    Mail: TbMail,
+    MailX: TbMailX,
     Minus: AiOutlineMinus,
     Notebook: PiNotebookLight,
     Pen: MdEdit,

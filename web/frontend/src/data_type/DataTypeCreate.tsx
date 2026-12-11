@@ -1,6 +1,6 @@
 import type { ChangeEvent, MouseEvent, SubmitEvent } from "react";
-import { Suspense, useState } from "react";
-import { useNavigate } from "react-router";
+import { Suspense, useContext, useState } from "react";
+import { redirect, useNavigate } from "react-router";
 import * as common from "@/common";
 import icon from "@/icon";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -13,19 +13,39 @@ import {
     DataSourceCardinalitySingle,
     DataStorageExternal,
     DataStorageInternal,
+    DbPermissionDataTypeCreate,
     type DataSchema,
     type DataSourceCardinality,
     type DataStorage,
 } from "@/types";
 import Icon from "@/icon";
+import { Context } from "@/AppStateContext";
+import { toast } from "sonner";
 
 export default function () {
+    const ctx = useContext(Context);
+    if (
+        !common.hasDbPermission(
+            DbPermissionDataTypeCreate,
+            ctx.user.DbPermissions,
+        )
+    ) {
+        toast.warning("You don't have permission to create new data types");
+        redirect("/data-type");
+    }
+
     return (
-        <ErrorBoundary FallbackComponent={DataTypeCreateError}>
-            <Suspense fallback={<Loading />}>
-                <DataTypeCreate />
-            </Suspense>
-        </ErrorBoundary>
+        <div>
+            <div className="px-4 pt-2 flex gap-2 items-center text-xl font-bold">
+                <Icon.Data />
+                <h1>Create data type</h1>
+            </div>
+            <ErrorBoundary FallbackComponent={DataTypeCreateError}>
+                <Suspense fallback={<Loading />}>
+                    <DataTypeCreate />
+                </Suspense>
+            </ErrorBoundary>
+        </div>
     );
 }
 
@@ -109,7 +129,6 @@ function DataTypeCreate() {
                 sources_idx.push(idx);
             }
         }
-        console.debug(sources_idx);
 
         const sources = [];
         for (const idx of sources_idx) {
@@ -206,100 +225,88 @@ function DataTypeCreate() {
     }
 
     return (
-        <div>
-            <div className="px-4 pt-2 flex gap-2 items-center text-xl font-bold">
-                <Icon.Data />
-                <h1>Create data type</h1>
-            </div>
-            <form className="flex flex-col gap-4" onSubmit={create_data_type}>
-                <div className="px-4 pt-2 flex flex-col gap-2">
-                    <div>
+        <form className="flex flex-col gap-4" onSubmit={create_data_type}>
+            <div className="px-4 pt-2 flex flex-col gap-2">
+                <div>
+                    <label>
+                        <span className="block font-semibold">Label</span>
+                        <input
+                            type="text"
+                            id="label"
+                            name="label"
+                            className="input-basic"
+                            placeholder="Label"
+                            required
+                        />
+                    </label>
+                </div>
+                <div>
+                    <label>
+                        <span className="block font-semibold">Description</span>
+                        <textarea
+                            id="description"
+                            name="description"
+                            className="input-basic"
+                            placeholder="Description"
+                        ></textarea>
+                    </label>
+                </div>
+                <div>
+                    <fieldset className="flex gap-2">
+                        <legend className="font-semibold">Storage</legend>
                         <label>
-                            <span className="block font-semibold">Label</span>
                             <input
-                                type="text"
-                                id="label"
-                                name="label"
+                                type="radio"
+                                id={`storage[internal]`}
+                                name={`storage`}
+                                value={DataStorageInternal}
+                                onChange={(_) =>
+                                    setStorage(DataStorageInternal)
+                                }
+                                defaultChecked={storage === DataStorageInternal}
                                 className="input-basic"
-                                placeholder="Label"
-                                required
                             />
+                            <span className="pl-2">Internal</span>
                         </label>
-                    </div>
-                    <div>
                         <label>
-                            <span className="block font-semibold">
-                                Description
-                            </span>
-                            <textarea
-                                id="description"
-                                name="description"
+                            <input
+                                type="radio"
+                                id={`storage[external]`}
+                                name={`storage`}
+                                value={DataStorageExternal}
+                                onChange={(_) =>
+                                    setStorage(DataStorageExternal)
+                                }
+                                defaultChecked={storage === DataStorageExternal}
                                 className="input-basic"
-                                placeholder="Description"
-                            ></textarea>
+                            />
+                            <span className="pl-2">External</span>
                         </label>
-                    </div>
-                    <div>
-                        <fieldset className="flex gap-2">
-                            <legend className="font-semibold">Storage</legend>
-                            <label>
-                                <input
-                                    type="radio"
-                                    id={`storage[internal]`}
-                                    name={`storage`}
-                                    value={DataStorageInternal}
-                                    onChange={(_) =>
-                                        setStorage(DataStorageInternal)
-                                    }
-                                    defaultChecked={
-                                        storage === DataStorageInternal
-                                    }
-                                    className="input-basic"
-                                />
-                                <span className="pl-2">Internal</span>
-                            </label>
-                            <label>
-                                <input
-                                    type="radio"
-                                    id={`storage[external]`}
-                                    name={`storage`}
-                                    value={DataStorageExternal}
-                                    onChange={(_) =>
-                                        setStorage(DataStorageExternal)
-                                    }
-                                    defaultChecked={
-                                        storage === DataStorageExternal
-                                    }
-                                    className="input-basic"
-                                />
-                                <span className="pl-2">External</span>
-                            </label>
-                        </fieldset>
-                    </div>
-                    {storage === DataStorageInternal ? (
-                        <StorageInternal dataSchemas={data_schemas} />
-                    ) : (
-                        <StorageExternal />
-                    )}
+                    </fieldset>
                 </div>
-                <div className="px-4 flex gap-2 justify-end">
-                    <button
-                        type="button"
-                        className="btn-cancel"
-                        onMouseDown={cancel}
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        type="submit"
-                        className="btn-submit flex gap-2 items-center"
-                    >
-                        <Icon.Save />
-                        Save
-                    </button>
-                </div>
-            </form>
-        </div>
+                {storage === DataStorageInternal ? (
+                    <StorageInternal dataSchemas={data_schemas} />
+                ) : (
+                    <StorageExternal />
+                )}
+            </div>
+            <div className="px-4 flex gap-2 justify-end">
+                <button
+                    type="button"
+                    className="btn-cancel"
+                    onMouseDown={cancel}
+                >
+                    Cancel
+                </button>
+                <button
+                    type="submit"
+                    className="btn-submit flex gap-2 items-center"
+                >
+                    <Icon.Save />
+                    Save
+                </button>
+            </div>
+        </form>
     );
 }
 

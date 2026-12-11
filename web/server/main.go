@@ -20,6 +20,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	echojwt "github.com/labstack/echo-jwt/v5"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
@@ -224,6 +225,17 @@ func (m *ApiMiddleware) UserIdFromSessionToken(next echo.HandlerFunc) echo.Handl
 		var user uuid.UUID
 		query := "SELECT _user FROM _user_session_ WHERE _token=$1 AND _expires>$2 AND active=true"
 		err := m.db.Conn.QueryRow(m.ctx, query, session_token, time.Now()).Scan(&user)
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.SetCookie(&http.Cookie{
+				HttpOnly: true,
+				Path:     "/",
+				SameSite: http.SameSiteLaxMode,
+				Name:     handler.SessionTokenKey,
+				Value:    "",
+				MaxAge:   -1,
+			})
+			return c.NoContent(http.StatusUnauthorized)
+		}
 		if err != nil {
 			c.Logger().With(
 				"error", err,

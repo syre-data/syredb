@@ -209,7 +209,7 @@ function UserEdit({ user_id }: UserEditProps) {
     return (
         <div>
             <div className="px-4 py-2 flex justify-between">
-                <h2 className="text-xl font-bold">Edit user</h2>
+                <h1 className="title text-xl font-bold">Edit user</h1>
                 <div className="bg-red-700 rounded-lg px-4-py-2">{error}</div>
             </div>
             <form onSubmit={update_user} className="py-2">

@@ -91,7 +91,7 @@ function DataTypeTransformCreate() {
         }
     }
 
-    function create_data_type_transform(e: SubmitEvent<HTMLFormElement>) {
+    function createDataTypeTransform(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
 
         const data = new FormData(e.target);
@@ -112,7 +112,7 @@ function DataTypeTransformCreate() {
             </div>
             <div className="pt-4">
                 <form
-                    onSubmit={create_data_type_transform}
+                    onSubmit={createDataTypeTransform}
                     className="flex flex-col gap-2 px-4 w-96"
                 >
                     <div className="flex flex-col gap-2">
