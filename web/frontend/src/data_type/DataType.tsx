@@ -17,13 +17,13 @@ import {
     DataCreatorTypeUser,
     DataSourceCardinalityMultiple,
     DataSourceCardinalitySingle,
-    DataStorageExternal,
-    DataStorageInternal,
+    DataStorageFiles,
+    DataStorageTable,
     DbPermissionDataTypeModify,
     type DataType,
-    type DataTypeExternal,
-    type DataTypeExternalSourceRx,
-    type DataTypeInternal,
+    type DataTypeFiles,
+    type DataTypeFilesSourceRx,
+    type DataTypeTable,
     type DataTypeResources,
 } from "@/types";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -88,9 +88,9 @@ function DataType({ data_type_id }: DataTypeProps) {
                 dataCount={dataTypeResources.DataCount}
                 className="px-4 pt-4"
             />
-            {dataType.Storage === DataStorageExternal ? (
-                <StorageExternal
-                    dataType={dataType as DataTypeExternal}
+            {dataType.Storage === DataStorageFiles ? (
+                <StorageFiles
+                    dataType={dataType as DataTypeFiles}
                     className="px-4 pt-2"
                 />
             ) : null}
@@ -176,11 +176,11 @@ function OverviewCards({
     let storageTitle;
     let storageIcon;
     switch (dataType.Storage) {
-        case DataStorageInternal:
+        case DataStorageTable:
             storageTitle = "Table";
             storageIcon = <Icon.Columns />;
             break;
-        case DataStorageExternal:
+        case DataStorageFiles:
             storageTitle = "Files";
             storageIcon = <Icon.Files />;
             break;
@@ -203,12 +203,12 @@ function OverviewCards({
                     <span className="font-bold select-all">{storageTitle}</span>
                 </div>
             </div>
-            {dataType.Storage === DataStorageInternal ? (
+            {dataType.Storage === DataStorageTable ? (
                 <div className="card px-4">
                     <div>Schema</div>
                     <div className="pt-2 text-right">
-                        <OverviewCardStorageInternal
-                            dataType={dataType as DataTypeInternal}
+                        <OverviewCardStorageTable
+                            dataType={dataType as DataTypeTable}
                             className="font-bold hover:underline"
                         />
                     </div>
@@ -218,13 +218,13 @@ function OverviewCards({
     );
 }
 
-interface OverviewCardStorageInternalProps extends ComponentProps<"a"> {
-    dataType: DataTypeInternal;
+interface OverviewCardStorageTableProps extends ComponentProps<"a"> {
+    dataType: DataTypeTable;
 }
-function OverviewCardStorageInternal({
+function OverviewCardStorageTable({
     dataType,
     ...props
-}: OverviewCardStorageInternalProps) {
+}: OverviewCardStorageTableProps) {
     const { data: schemaResources } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DATA_SCHEMA, dataType.Schema],
         queryFn: async () =>
@@ -242,10 +242,10 @@ function OverviewCardStorageInternal({
     );
 }
 
-interface StorageExternalProps extends ComponentProps<"div"> {
-    dataType: DataTypeExternal;
+interface StorageFilesProps extends ComponentProps<"div"> {
+    dataType: DataTypeFiles;
 }
-function StorageExternal({ dataType, ...props }: StorageExternalProps) {
+function StorageFiles({ dataType, ...props }: StorageFilesProps) {
     return (
         <div {...props}>
             <div className="pb-2">
@@ -265,7 +265,7 @@ function StorageExternal({ dataType, ...props }: StorageExternalProps) {
 }
 
 interface DataTypeSourceProps extends ComponentProps<"li"> {
-    source: DataTypeExternalSourceRx;
+    source: DataTypeFilesSourceRx;
 }
 function DataTypeSource({ source, ...props }: DataTypeSourceProps) {
     return (

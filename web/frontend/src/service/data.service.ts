@@ -16,13 +16,13 @@ function dataTypesGetAll(): Promise<types.DataType[]> {
     });
 }
 
-function dataTypeCreateInternal(
+function dataTypeCreateTable(
     label: string,
     description: string,
     schema: uuid.UUIDTypes,
 ): Promise<uuid.UUIDTypes> {
     const params = new URLSearchParams();
-    params.set("storage", types.DataStorageInternal);
+    params.set("storage", types.DataStorageTable);
     const data = {
         label,
         description,
@@ -45,13 +45,13 @@ function dataTypeCreateInternal(
     });
 }
 
-function dataTypeCreateExternal(
+function dataTypeCreateFiles(
     label: string,
     description: string,
-    sources: types.ExternalSourceCreate[],
+    sources: types.FilesSourceCreate[],
 ): Promise<uuid.UUIDTypes> {
     const params = new URLSearchParams();
-    params.set("storage", types.DataStorageExternal);
+    params.set("storage", types.DataStorageFiles);
     const data = {
         label,
         description,
@@ -76,7 +76,7 @@ function dataTypeCreateExternal(
 
 function dataTypeGet(
     data_type: uuid.UUIDTypes,
-): Promise<types.DataTypeInternal | types.DataTypeExternal> {
+): Promise<types.DataTypeTable | types.DataTypeFiles> {
     const params = new URLSearchParams();
     params.append("id", data_type.toString());
     return fetch(`/api/data-type?${params}`, {
@@ -788,8 +788,8 @@ function dataScan({
 
 export default {
     dataTypesGetAll,
-    dataTypeCreateInternal,
-    dataTypeCreateExternal,
+    dataTypeCreateTable,
+    dataTypeCreateFiles,
     dataTypeGet,
     dataTypeResources,
     dataTypeUpdate,

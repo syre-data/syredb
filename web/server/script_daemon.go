@@ -132,26 +132,28 @@ func (d *ScriptDaemon) pollPendingTransforms() ([]transformJobRx, error) {
 	return jobs, nil
 }
 
-type dataTypeTransformCmdRx struct {
-	Id      uuid.UUID `db:"_id"`
-	Creator uuid.UUID `db:"_creator"`
-	Path    string    `db:"_path"`
-	Cmd     string    `db:"_cmd"`
-	Args    []string  `db:"_args"`
+type dataTypeTransformCmdInfo struct {
+	Id       uuid.UUID `db:"_id"`
+	Revision int       `db:"_revision"`
+	Creator  uuid.UUID `db:"_creator"`
+	Path     string    `db:"_path"`
+	Cmd      string    `db:"_cmd"`
+	Args     []string  `db:"_args"`
 }
 
 type transformInfoRx struct {
 	Id          uuid.UUID `db:"_id"`
 	Source      uuid.UUID `db:"_source"`
 	Destination uuid.UUID `db:"_destination"`
-	Cmd         uuid.UUID `db:"cmd"`
+	Cmd         uuid.UUID `db:"_cmd"`
+	CmdRevision int       `db:"_cmd_revision"`
 }
 
 // transformInfo
-// `.Source` and `.Destination` are `dataTypeInfoInternal` or `dataTypeInfoExternal`.
+// .Source and .Destination are dataTypeInfoTable or dataTypeInfoFiles.
 type transformInfo struct {
 	Id          uuid.UUID
-	Cmd         dataTypeTransformCmdRx
+	Cmd         dataTypeTransformCmdInfo
 	Source      service.DataType
 	Destination service.DataType
 }
@@ -159,8 +161,9 @@ type transformInfo struct {
 func (d *ScriptDaemon) transformsById(transforms uuid.UUIDs) ([]transformInfo, error) {
 	// TODO
 	transform_query :=
-		`SELECT _id, _source, _destination, cmd FROM data_type_transform_
-		WHERE _id=ANY($1)`
+		`SELECT DISTINCT ON (_id) _id, _source, _destination, _cmd, _cmd_revision FROM data_type_transform_
+		WHERE _id=ANY($1)
+		ORDER BY _id, _cmd_revision DESC`
 	rows, _ := d.db.Conn.Query(d.ctx, transform_query, transforms)
 	transform_rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[transformInfoRx])
 	if err != nil {
@@ -194,10 +197,11 @@ func (d *ScriptDaemon) transformsById(transforms uuid.UUIDs) ([]transformInfo, e
 	}
 
 	cmd_query :=
-		`SELECT _id, _creator, _path, _cmd, _args FROM data_type_transform_cmd_
-		WHERE _id=ANY($1)`
+		`SELECT DISTINCT ON (_id) _id, _revision, _creator, _path, _cmd, _args FROM data_type_transform_cmd_
+		WHERE _id=ANY($1)
+		ORDER BY _id, _revision DESC`
 	rows, _ = d.db.Conn.Query(d.ctx, cmd_query, cmd_ids)
-	cmds, err := pgx.CollectRows(rows, pgx.RowToStructByName[dataTypeTransformCmdRx])
+	cmds, err := pgx.CollectRows(rows, pgx.RowToStructByName[dataTypeTransformCmdInfo])
 	if err != nil {
 		d.logger.With(
 			"error", err,
@@ -208,7 +212,7 @@ func (d *ScriptDaemon) transformsById(transforms uuid.UUIDs) ([]transformInfo, e
 
 	transforms_info := make([]transformInfo, len(transforms))
 	for idx, transform := range transform_rxs {
-		cmd_idx := slices.IndexFunc(cmds, func(cmd dataTypeTransformCmdRx) bool {
+		cmd_idx := slices.IndexFunc(cmds, func(cmd dataTypeTransformCmdInfo) bool {
 			return cmd.Id == transform.Cmd
 		})
 		if cmd_idx < 0 {
@@ -217,10 +221,10 @@ func (d *ScriptDaemon) transformsById(transforms uuid.UUIDs) ([]transformInfo, e
 
 		src_idx := slices.IndexFunc(types, func(info service.DataType) bool {
 			switch info.DataStorage() {
-			case service.DataStorageInternal:
-				return info.(*dataTypeInfoInternal).Id == transform.Source
-			case service.DataStorageExternal:
-				return info.(*dataTypeInfoExternal).Id == transform.Source
+			case service.DataStorageTable:
+				return info.(*dataTypeInfoTable).Id == transform.Source
+			case service.DataStorageFiles:
+				return info.(*dataTypeInfoFiles).Id == transform.Source
 			default:
 				panic("unexpected service.DataStorage")
 			}
@@ -231,10 +235,10 @@ func (d *ScriptDaemon) transformsById(transforms uuid.UUIDs) ([]transformInfo, e
 
 		dst_idx := slices.IndexFunc(types, func(info service.DataType) bool {
 			switch info.DataStorage() {
-			case service.DataStorageInternal:
-				return info.(*dataTypeInfoInternal).Id == transform.Destination
-			case service.DataStorageExternal:
-				return info.(*dataTypeInfoExternal).Id == transform.Destination
+			case service.DataStorageTable:
+				return info.(*dataTypeInfoTable).Id == transform.Destination
+			case service.DataStorageFiles:
+				return info.(*dataTypeInfoFiles).Id == transform.Destination
 			default:
 				panic("unexpected service.DataStorage")
 			}
@@ -259,27 +263,27 @@ type dataTypeInfoBasic struct {
 	Storage service.DataStorage `db:"_storage"`
 }
 
-type dataTypeInfoInternal struct {
+type dataTypeInfoTable struct {
 	Id          uuid.UUID
 	Cardinality service.DataSchemaCardinality
 	SchemaId    uuid.UUID
 	Schema      []service.DataSchemaField
 }
 
-func (d *dataTypeInfoInternal) DataStorage() service.DataStorage {
-	return service.DataStorageInternal
+func (d *dataTypeInfoTable) DataStorage() service.DataStorage {
+	return service.DataStorageTable
 }
 
-type dataTypeInfoExternal struct {
+type dataTypeInfoFiles struct {
 	Id      uuid.UUID
 	Sources []dataSourceInfo
 }
 
-func (d *dataTypeInfoExternal) DataStorage() service.DataStorage {
-	return service.DataStorageExternal
+func (d *dataTypeInfoFiles) DataStorage() service.DataStorage {
+	return service.DataStorageFiles
 }
 
-// dataTypesById returns `dataTypeInfoInternal` and `dataTypeInfoExternal`.
+// dataTypesById returns dataTypeInfoTable and dataTypeInfoFiles.
 func (d *ScriptDaemon) dataTypesById(type_ids uuid.UUIDs) ([]service.DataType, error) {
 	query := "SELECT _id, _storage FROM data_type_ WHERE _id=ANY($1)"
 	rows, _ := d.db.Conn.Query(d.ctx, query, type_ids)
@@ -292,40 +296,40 @@ func (d *ScriptDaemon) dataTypesById(type_ids uuid.UUIDs) ([]service.DataType, e
 		return nil, err
 	}
 
-	internal_storage_ids := make(uuid.UUIDs, 0, len(type_ids))
-	external_storage_ids := make(uuid.UUIDs, 0, len(type_ids))
+	table_storage_ids := make(uuid.UUIDs, 0, len(type_ids))
+	files_storage_ids := make(uuid.UUIDs, 0, len(type_ids))
 	for _, data := range types_info {
 		switch data.Storage {
-		case service.DataStorageInternal:
-			internal_storage_ids = append(internal_storage_ids, data.Id)
-		case service.DataStorageExternal:
-			external_storage_ids = append(external_storage_ids, data.Id)
+		case service.DataStorageTable:
+			table_storage_ids = append(table_storage_ids, data.Id)
+		case service.DataStorageFiles:
+			files_storage_ids = append(files_storage_ids, data.Id)
 		default:
 			panic(fmt.Sprintf("unexpected service.DataStorage: %#v", data.Storage))
 		}
 	}
 
-	schemas, err := d.dataSchemasByTypeId(internal_storage_ids)
+	schemas, err := d.dataSchemasByTypeId(table_storage_ids)
 	if err != nil {
 		d.logger.With(
 			"error", err,
-			"data types", internal_storage_ids,
+			"data types", table_storage_ids,
 		).Error("could not get data type schemas")
 		return nil, err
 	}
 
-	sources, err := d.dataSourcesByTypeId(external_storage_ids)
+	sources, err := d.dataSourcesByTypeId(files_storage_ids)
 	if err != nil {
 		d.logger.With(
 			"error", err,
-			"data types", external_storage_ids,
+			"data types", files_storage_ids,
 		).Error("could not get data type sources")
 		return nil, err
 	}
 
 	types := make([]service.DataType, len(type_ids))
 	for idx, id := range type_ids {
-		if slices.Contains(internal_storage_ids, id) {
+		if slices.Contains(table_storage_ids, id) {
 			sidx := slices.IndexFunc(schemas, func(schema schemaInfo) bool {
 				return schema.DataType == id
 			})
@@ -337,13 +341,13 @@ func (d *ScriptDaemon) dataTypesById(type_ids uuid.UUIDs) ([]service.DataType, e
 				panic("invalid data type")
 			}
 
-			types[idx] = &dataTypeInfoInternal{
+			types[idx] = &dataTypeInfoTable{
 				Id:          id,
 				Cardinality: schemas[sidx].Cardinality,
 				SchemaId:    schemas[sidx].Id,
 				Schema:      schemas[sidx].Schema,
 			}
-		} else if slices.Contains(external_storage_ids, id) {
+		} else if slices.Contains(files_storage_ids, id) {
 			sidx := slices.IndexFunc(sources, func(source dataSourceInfo) bool {
 				return source.DataType == id
 			})
@@ -357,7 +361,7 @@ func (d *ScriptDaemon) dataTypesById(type_ids uuid.UUIDs) ([]service.DataType, e
 					type_sources = append(type_sources, source)
 				}
 			}
-			types[idx] = &dataTypeInfoExternal{
+			types[idx] = &dataTypeInfoFiles{
 				Id:      id,
 				Sources: type_sources,
 			}
@@ -685,9 +689,9 @@ type transformFn string
 
 const (
 	fnGetData        transformFn = "get_data"
-	fnValuesCsv      transformFn = "values_as_csv"     // only valid for input data with internal storage
-	fnValuesFeather  transformFn = "values_as_feather" // only valid for input data with internal storage
-	fnValuesMap      transformFn = "values_as_map"     // only valid for input data with internal storage
+	fnValuesCsv      transformFn = "values_as_csv"     // only valid for input data with table storage
+	fnValuesFeather  transformFn = "values_as_feather" // only valid for input data with table storage
+	fnValuesMap      transformFn = "values_as_map"     // only valid for input data with table storage
 	fnOutputDataInfo transformFn = "output_data_info"
 	fnSaveData       transformFn = "save_data"
 )
@@ -759,10 +763,10 @@ func (d *ScriptDaemon) transformListener(
 				return err
 			}
 		case fnValuesCsv:
-			if data.InputStorage != service.DataStorageInternal {
+			if data.InputStorage != service.DataStorageTable {
 				d.logger.With(
 					"job", token,
-				).Warn("input data with non-internally data storage requested values")
+				).Warn("input data with non-table data storage requested values")
 				writeMessage(conn, "")
 				continue
 			}
@@ -785,10 +789,10 @@ func (d *ScriptDaemon) transformListener(
 				return err
 			}
 		case fnValuesFeather:
-			if data.InputStorage != service.DataStorageInternal {
+			if data.InputStorage != service.DataStorageTable {
 				d.logger.With(
 					"job", token,
-				).Warn("input data with non-internally data storage requested values")
+				).Warn("input data with non-table data storage requested values")
 				writeMessage(conn, "")
 				continue
 			}
@@ -811,10 +815,10 @@ func (d *ScriptDaemon) transformListener(
 				return err
 			}
 		case fnValuesMap:
-			if data.InputStorage != service.DataStorageInternal {
+			if data.InputStorage != service.DataStorageTable {
 				d.logger.With(
 					"job", token,
-				).Warn("input data with non-internally data storage requested values")
+				).Warn("input data with non-table data storage requested values")
 				writeMessage(conn, "")
 				continue
 			}
@@ -884,15 +888,15 @@ func (d *ScriptDaemon) transformListenerFnGetData(
 	data transformData,
 ) error {
 	switch data.InputStorage {
-	case service.DataStorageInternal:
-		type inputDataInternal struct {
+	case service.DataStorageTable:
+		type inputDataTable struct {
 			Storage    service.DataStorage `json:"storage"`
 			Tags       []string            `json:"tags"`
 			Properties []PropertyValue     `json:"properties"`
 		}
 
-		dataInt := data.Input.(transformScriptInputDataInternal)
-		inputData := inputDataInternal{
+		dataInt := data.Input.(transformScriptInputDataTable)
+		inputData := inputDataTable{
 			Storage:    data.InputStorage,
 			Tags:       dataInt.Tags,
 			Properties: dataInt.Properties,
@@ -906,16 +910,16 @@ func (d *ScriptDaemon) transformListenerFnGetData(
 			).Error("could not write response")
 			return err
 		}
-	case service.DataStorageExternal:
-		type inputDataExternal struct {
+	case service.DataStorageFiles:
+		type inputDataFiles struct {
 			Storage    service.DataStorage   `json:"storage"`
 			Tags       []string              `json:"tags"`
 			Properties []PropertyValue       `json:"properties"`
 			DataPaths  map[string]dataSource `json:"data_paths"`
 		}
 
-		dataExt := data.Input.(transformScriptInputDataExternal)
-		inputData := inputDataExternal{
+		dataExt := data.Input.(transformScriptInputDataFiles)
+		inputData := inputDataFiles{
 			Storage:    data.InputStorage,
 			Tags:       dataExt.Tags,
 			Properties: dataExt.Properties,
@@ -1029,20 +1033,20 @@ type transformScriptInputData interface {
 	TranformScriptInputData()
 }
 
-type transformScriptInputDataInternal struct {
+type transformScriptInputDataTable struct {
 	Tags       []string        `json:"tags"`
 	Properties []PropertyValue `json:"properties"`
 }
 
-func (d transformScriptInputDataInternal) TranformScriptInputData() {}
+func (d transformScriptInputDataTable) TranformScriptInputData() {}
 
-type transformScriptInputDataExternal struct {
+type transformScriptInputDataFiles struct {
 	Tags       []string              `json:"tags"`
 	Properties []PropertyValue       `json:"properties"`
 	DataPaths  map[string]dataSource `json:"sources"`
 }
 
-func (d transformScriptInputDataExternal) TranformScriptInputData() {}
+func (d transformScriptInputDataFiles) TranformScriptInputData() {}
 
 type outputDataSchemaField struct {
 	Label    string            `json:"label"`
@@ -1051,7 +1055,7 @@ type outputDataSchemaField struct {
 	Nullable bool              `db:"_nullable"`
 }
 
-type transformScriptOutputDataInternal struct {
+type transformScriptOutputDataTable struct {
 	Cardinality service.DataSchemaCardinality `json:"cardinality"`
 	Fields      []outputDataSchemaField       `json:"fields"`
 }
@@ -1063,7 +1067,7 @@ type outputDataSource struct {
 	MediaTypes  []string                      `json:"media_types"`
 }
 
-type transformScriptOutputDataExternal struct {
+type transformScriptOutputDataFiles struct {
 	Sources []outputDataSource `json:"sources"`
 }
 
@@ -1100,7 +1104,7 @@ func (d *ScriptDaemon) createTransformData(
 	}
 
 	switch transform.Source.DataStorage() {
-	case service.DataStorageExternal:
+	case service.DataStorageFiles:
 		sources, err := d.createTransformDataSources(payload)
 		if err != nil {
 			d.logger.With(
@@ -1132,13 +1136,13 @@ func (d *ScriptDaemon) createTransformData(
 			}
 		}
 
-		transform_data.Input = transformScriptInputDataExternal{
+		transform_data.Input = transformScriptInputDataFiles{
 			DataPaths:  source_paths,
 			Properties: properties,
 		}
 
-	case service.DataStorageInternal:
-		transform_data.Input = transformScriptInputDataInternal{
+	case service.DataStorageTable:
+		transform_data.Input = transformScriptInputDataTable{
 			Properties: properties,
 		}
 	default:
@@ -1146,8 +1150,8 @@ func (d *ScriptDaemon) createTransformData(
 	}
 
 	switch transform.Destination.DataStorage() {
-	case service.DataStorageExternal:
-		output := transform.Destination.(*dataTypeInfoExternal)
+	case service.DataStorageFiles:
+		output := transform.Destination.(*dataTypeInfoFiles)
 		sources := make([]outputDataSource, len(output.Sources))
 		for idx, src := range output.Sources {
 			sources[idx] = outputDataSource{
@@ -1157,12 +1161,12 @@ func (d *ScriptDaemon) createTransformData(
 				MediaTypes:  src.MediaTypes,
 			}
 		}
-		transform_data.Output = transformScriptOutputDataExternal{
+		transform_data.Output = transformScriptOutputDataFiles{
 			Sources: sources,
 		}
 
-	case service.DataStorageInternal:
-		output := transform.Destination.(*dataTypeInfoInternal)
+	case service.DataStorageTable:
+		output := transform.Destination.(*dataTypeInfoTable)
 		fields := make([]outputDataSchemaField, len(output.Schema))
 		for idx, field := range output.Schema {
 			fields[idx] = outputDataSchemaField{
@@ -1172,7 +1176,7 @@ func (d *ScriptDaemon) createTransformData(
 				Nullable: field.Nullable,
 			}
 		}
-		transform_data.Output = transformScriptOutputDataInternal{
+		transform_data.Output = transformScriptOutputDataTable{
 			Cardinality: output.Cardinality,
 			Fields:      fields,
 		}
@@ -1193,8 +1197,8 @@ func (d *ScriptDaemon) createTransformDataSources(
 		return nil, err
 	}
 
-	if values.Storage != service.DataStorageExternal {
-		panic("should not be called on data that is not externally stored")
+	if values.Storage != service.DataStorageFiles {
+		panic("should not be called on data that is not files stored")
 	}
 
 	sources := values.Values.([]service.DataSource)
@@ -1262,8 +1266,8 @@ func (d *ScriptDaemon) createTransformDataValues(
 	}
 	values := values_arr[0]
 
-	if values.Storage != service.DataStorageInternal {
-		panic("should not be called on data that is not internally stored")
+	if values.Storage != service.DataStorageTable {
+		panic("should not be called on data that is not table stored")
 
 	}
 
@@ -1305,7 +1309,7 @@ func (d *ScriptDaemon) createTransformDataValues(
 }
 
 func (d *ScriptDaemon) createTransformDataFileCsv(fields []service.SchemaFieldValues) (*os.File, error) {
-	out, err := d.data_service.InternalValuesToCsv(fields)
+	out, err := d.data_service.TableValuesToCsv(fields)
 	if err != nil {
 		return nil, err
 	}
@@ -1541,20 +1545,20 @@ func (d *ScriptDaemon) transformListenerFnGetOutputDataInfo(
 	data transformData,
 ) error {
 	switch data.OutputStorage {
-	case service.DataStorageInternal:
+	case service.DataStorageTable:
 		type schemaField struct {
 			Label    string            `json:"label"`
 			DType    service.ValueType `json:"dtype"`
 			Required bool              `json:"required"`
 			Nullable bool              `json:"nullable"`
 		}
-		type outputDataInternal struct {
+		type outputDataTable struct {
 			Storage     service.DataStorage           `json:"storage"`
 			Cardinality service.DataSchemaCardinality `json:"cardinality"`
 			Fields      []schemaField                 `json:"schema"`
 		}
 
-		dataInt := data.Output.(transformScriptOutputDataInternal)
+		dataInt := data.Output.(transformScriptOutputDataTable)
 		fields := make([]schemaField, len(dataInt.Fields))
 		for idx, field := range dataInt.Fields {
 			fields[idx] = schemaField{
@@ -1564,8 +1568,8 @@ func (d *ScriptDaemon) transformListenerFnGetOutputDataInfo(
 				Nullable: field.Nullable,
 			}
 		}
-		outputData := outputDataInternal{
-			Storage:     service.DataStorageInternal,
+		outputData := outputDataTable{
+			Storage:     service.DataStorageTable,
 			Cardinality: dataInt.Cardinality,
 			Fields:      fields,
 		}
@@ -1578,15 +1582,15 @@ func (d *ScriptDaemon) transformListenerFnGetOutputDataInfo(
 			).Error("could not write response")
 			return err
 		}
-	case service.DataStorageExternal:
-		type outputDataExternal struct {
+	case service.DataStorageFiles:
+		type outputDataFiles struct {
 			Storage service.DataStorage `json:"storage"`
 			Sources []outputDataSource  `json:"sources"`
 		}
 
-		dataExt := data.Output.(transformScriptOutputDataExternal)
-		inputData := outputDataExternal{
-			Storage: service.DataStorageExternal,
+		dataExt := data.Output.(transformScriptOutputDataFiles)
+		inputData := outputDataFiles{
+			Storage: service.DataStorageFiles,
 			Sources: dataExt.Sources,
 		}
 
@@ -1729,11 +1733,11 @@ func (d *ScriptDaemon) dataCreate(
 
 	var data_type uuid.UUID
 	switch transform_info.Destination.DataStorage() {
-	case service.DataStorageExternal:
-		output := transform_info.Destination.(*dataTypeInfoExternal)
+	case service.DataStorageFiles:
+		output := transform_info.Destination.(*dataTypeInfoFiles)
 		data_type = output.Id
-	case service.DataStorageInternal:
-		output := transform_info.Destination.(*dataTypeInfoInternal)
+	case service.DataStorageTable:
+		output := transform_info.Destination.(*dataTypeInfoTable)
 		data_type = output.Id
 	default:
 		panic("unexpected service.DataStorage")
@@ -1920,29 +1924,29 @@ func (d *ScriptDaemon) dataCreateValues(
 	values map[string]any,
 ) error {
 	switch dst_info.DataStorage() {
-	case service.DataStorageExternal:
-		dst := dst_info.(*dataTypeInfoExternal)
-		return d.dataCreateValuesExternal(tx, dst, data_id, values)
-	case service.DataStorageInternal:
-		dst := dst_info.(*dataTypeInfoInternal)
-		return d.dataCreateValuesInternal(tx, dst, data_id, values)
+	case service.DataStorageFiles:
+		dst := dst_info.(*dataTypeInfoFiles)
+		return d.dataCreateValuesFiles(tx, dst, data_id, values)
+	case service.DataStorageTable:
+		dst := dst_info.(*dataTypeInfoTable)
+		return d.dataCreateValuesTable(tx, dst, data_id, values)
 	default:
 		panic("unexpected service.DataStorage")
 	}
 }
 
-func (d *ScriptDaemon) dataCreateValuesExternal(
+func (d *ScriptDaemon) dataCreateValuesFiles(
 	tx pgx.Tx,
-	dst *dataTypeInfoExternal,
+	dst *dataTypeInfoFiles,
 	data_id uuid.UUID,
 	values map[string]any,
 ) error {
-	panic("TODO: dataCreateValuesExternal")
+	panic("TODO: dataCreateValuesFiles")
 }
 
-func (d *ScriptDaemon) dataCreateValuesInternal(
+func (d *ScriptDaemon) dataCreateValuesTable(
 	tx pgx.Tx,
-	dst *dataTypeInfoInternal,
+	dst *dataTypeInfoTable,
 	data_id uuid.UUID,
 	values map[string]any,
 ) error {

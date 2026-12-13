@@ -18,8 +18,8 @@ import {
     DataSchemaCardinalitySingle,
     DataSourceCardinalityMultiple,
     DataSourceCardinalitySingle,
-    DataStorageExternal,
-    DataStorageInternal,
+    DataStorageFiles,
+    DataStorageTable,
     ValueTypeBoolean,
     ValueTypeFloat,
     ValueTypeInt,
@@ -36,8 +36,8 @@ import {
     type DataSource,
     type DataStorage,
     type DataType,
-    type DataTypeExternal,
-    type DataTypeExternalSourceRx,
+    type DataTypeFiles,
+    type DataTypeFilesSourceRx,
     type Note,
     type Property,
     type SchemaFieldValues,
@@ -639,12 +639,12 @@ function dataValuesTitleResources(storage: DataStorage): {
     icon: React.ReactNode;
 } {
     switch (storage) {
-        case DataStorageInternal:
+        case DataStorageTable:
             return {
                 title: "Values",
                 icon: <Icon.Chart />,
             };
-        case DataStorageExternal:
+        case DataStorageFiles:
             return {
                 title: "Sources",
                 icon: <Icon.Files />,
@@ -723,23 +723,23 @@ function DataValuesInner({ data, dataType, ...props }: DataValuesInnerProps) {
     let downloadTitle;
     let icon;
     switch (values.Storage) {
-        case DataStorageInternal:
+        case DataStorageTable:
             title = "Values";
             icon = <Icon.Chart />;
             downloadTitle = "Download as CSV";
             component = (
-                <DataValuesInternal
+                <DataValuesTable
                     cardinality={values.Values[0].Cardinality}
                     values={values.Values}
                 />
             );
             break;
-        case DataStorageExternal:
+        case DataStorageFiles:
             title = "Sources";
             downloadTitle = "Download all files";
             icon = <Icon.Files />;
             component = (
-                <DataValuesExternal
+                <DataValuesFiles
                     dataId={data}
                     dataType={dataType}
                     sources={values.Values}
@@ -773,23 +773,23 @@ function DataValuesInner({ data, dataType, ...props }: DataValuesInnerProps) {
     );
 }
 
-interface DataValuesInternalProps {
+interface DataValuesTableProps {
     cardinality: DataSchemaCardinality;
     values: any;
 }
-function DataValuesInternal({ cardinality, values }: DataValuesInternalProps) {
+function DataValuesTable({ cardinality, values }: DataValuesTableProps) {
     switch (cardinality) {
         case DataSchemaCardinalitySingle:
-            return <DataValuesInternalSingle values={values} />;
+            return <DataValuesTableSingle values={values} />;
         case DataSchemaCardinalityMultiple:
-            return <DataValuesInternalMultiple values={values} />;
+            return <DataValuesTableMultiple values={values} />;
     }
 }
 
-interface DataValuesInternalSingleProps {
+interface DataValuesTableSingleProps {
     values: SchemaFieldValues[];
 }
-function DataValuesInternalSingle({ values }: DataValuesInternalSingleProps) {
+function DataValuesTableSingle({ values }: DataValuesTableSingleProps) {
     return (
         <table className="table-std">
             <tbody>
@@ -806,12 +806,10 @@ function DataValuesInternalSingle({ values }: DataValuesInternalSingleProps) {
     );
 }
 
-interface DataValuesInternalMultipleProps {
+interface DataValuesTableMultipleProps {
     values: SchemaFieldValues[];
 }
-function DataValuesInternalMultiple({
-    values,
-}: DataValuesInternalMultipleProps) {
+function DataValuesTableMultiple({ values }: DataValuesTableMultipleProps) {
     const rx_cnt = values[0]!.Values.length;
     const col_cnt = values.length;
     const records = new Array<Array<any>>(rx_cnt);
@@ -891,16 +889,12 @@ function DataValuesInternalMultiple({
     );
 }
 
-interface DataValuesExternalProps {
+interface DataValuesFilesProps {
     dataId: UUIDTypes;
-    dataType: DataTypeExternal;
+    dataType: DataTypeFiles;
     sources: DataSource[];
 }
-function DataValuesExternal({
-    dataId,
-    dataType,
-    sources,
-}: DataValuesExternalProps) {
+function DataValuesFiles({ dataId, dataType, sources }: DataValuesFilesProps) {
     return (
         <ol className="grid grid-cols-[repeat(3,min-content)] items-start gap-2">
             {sources.map((source) => {
@@ -913,7 +907,7 @@ function DataValuesExternal({
 
                 return (
                     <li key={source.Label} className="contents">
-                        <DataValuesExternalSource
+                        <DataValuesFilesSource
                             dataId={dataId}
                             sourceType={sourceType}
                             source={source}
@@ -926,21 +920,21 @@ function DataValuesExternal({
     );
 }
 
-interface DataValuesExternalSourceProps extends ComponentProps<"div"> {
+interface DataValuesFilesSourceProps extends ComponentProps<"div"> {
     dataId: UUIDTypes;
-    sourceType: DataTypeExternalSourceRx;
+    sourceType: DataTypeFilesSourceRx;
     source: DataSource;
 }
-function DataValuesExternalSource({
+function DataValuesFilesSource({
     dataId,
     sourceType,
     source,
     ...props
-}: DataValuesExternalSourceProps) {
+}: DataValuesFilesSourceProps) {
     switch (source.Cardinality) {
         case DataSourceCardinalitySingle:
             return (
-                <DataValuesExternalSourceSingle
+                <DataValuesFilesSourceSingle
                     dataId={dataId}
                     sourceType={sourceType}
                     source={source}
@@ -949,7 +943,7 @@ function DataValuesExternalSource({
             );
         case DataSourceCardinalityMultiple:
             return (
-                <DataValuesExternalSourceMultiple
+                <DataValuesFilesSourceMultiple
                     dataId={dataId}
                     sourceType={sourceType}
                     source={source}
@@ -959,18 +953,18 @@ function DataValuesExternalSource({
     }
 }
 
-interface DataValuesExternalSourceSingleProps extends ComponentProps<"div"> {
+interface DataValuesFilesSourceSingleProps extends ComponentProps<"div"> {
     dataId: UUIDTypes;
-    sourceType: DataTypeExternalSourceRx;
+    sourceType: DataTypeFilesSourceRx;
     source: DataSource;
 }
-function DataValuesExternalSourceSingle({
+function DataValuesFilesSourceSingle({
     dataId,
     sourceType,
     source,
     className,
     ...props
-}: DataValuesExternalSourceSingleProps) {
+}: DataValuesFilesSourceSingleProps) {
     const params = new URLSearchParams();
     params.append("data", uuidToString(dataId));
     params.append("source", source.Label);
@@ -1005,18 +999,18 @@ function DataValuesExternalSourceSingle({
     );
 }
 
-interface DataValuesExternalSourceMultipleProps extends ComponentProps<"div"> {
+interface DataValuesFilesSourceMultipleProps extends ComponentProps<"div"> {
     dataId: UUIDTypes;
-    sourceType: DataTypeExternalSourceRx;
+    sourceType: DataTypeFilesSourceRx;
     source: DataSource;
 }
-function DataValuesExternalSourceMultiple({
+function DataValuesFilesSourceMultiple({
     dataId,
     sourceType,
     source,
     className,
     ...props
-}: DataValuesExternalSourceMultipleProps) {
+}: DataValuesFilesSourceMultipleProps) {
     const params = new URLSearchParams();
     params.append("data", uuidToString(dataId));
     params.append("source", source.Label);

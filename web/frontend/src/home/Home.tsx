@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router";
+import { Routes, Route } from "react-router";
 import Dashboard from "./Dashboard";
 import Users from "../user/Users";
 import UserCreate from "../user/UserCreate";
@@ -31,10 +31,9 @@ import DataCreate from "@/data/DataCreate";
 
 export default function Home() {
     return (
-        <BrowserRouter>
-            <Routes>
-                <Route index element={<Dashboard />} />
-                <Route path="/logout" element={<Logout />} />
+        <Routes>
+            <Route index element={<Dashboard />} />
+            {/* <Route path="/logout" element={<Logout />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/users" element={<Users />} />
                 <Route path="/user/create" element={<UserCreate />} />
@@ -87,8 +86,7 @@ export default function Home() {
                 <Route path="/data/create" element={<DataCreate />} />
                 <Route path="data/:data_id" element={<Data />} />
                 <Route path="data/:data_id/edit" element={<DataEdit />} />
-                <Route path="*" element={<NotFound />} />
-            </Routes>
-        </BrowserRouter>
+                <Route path="*" element={<NotFound />} /> */}
+        </Routes>
     );
 }

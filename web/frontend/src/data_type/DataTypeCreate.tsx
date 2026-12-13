@@ -11,8 +11,8 @@ import * as uuid from "uuid";
 import {
     DataSourceCardinalityMultiple,
     DataSourceCardinalitySingle,
-    DataStorageExternal,
-    DataStorageInternal,
+    DataStorageFiles,
+    DataStorageTable,
     DbPermissionDataTypeCreate,
     type DataSchema,
     type DataSourceCardinality,
@@ -76,7 +76,7 @@ function DataTypeCreate() {
     });
     const navigate = useNavigate();
 
-    const [storage, setStorage] = useState(DataStorageInternal);
+    const [storage, setStorage] = useState(DataStorageTable);
 
     function cancel(e: MouseEvent<HTMLButtonElement>) {
         if (e.button != common.MouseButton.Primary) {
@@ -86,7 +86,7 @@ function DataTypeCreate() {
         navigate(-1);
     }
 
-    async function create_data_type_storage_internal(
+    async function create_data_type_storage_Table(
         data: FormData,
         label: string,
         description: string,
@@ -107,12 +107,12 @@ function DataTypeCreate() {
         const data_schema = uuid.parse(schema_str);
 
         await dataService
-            .dataTypeCreateInternal(label, description, data_schema)
+            .dataTypeCreateTable(label, description, data_schema)
             .then((_id) => navigate(-1))
             .catch((err) => console.error(err));
     }
 
-    async function create_data_type_storage_external(
+    async function create_data_type_storage_Files(
         data: FormData,
         label: string,
         description: string,
@@ -169,11 +169,11 @@ function DataTypeCreate() {
                 Label: label,
                 Description: description,
                 MediaTypes: media_types,
-            } satisfies ExternalSourceCreate);
+            } satisfies FilesSourceCreate);
         }
 
         dataService
-            .dataTypeCreateExternal(label, description, sources)
+            .dataTypeCreateFiles(label, description, sources)
             .then((_id) => navigate(-1))
             .catch((err) => console.error(err));
     }
@@ -200,24 +200,16 @@ function DataTypeCreate() {
         }
 
         switch (storage) {
-            case DataStorageInternal:
-                await create_data_type_storage_internal(
-                    data,
-                    label,
-                    description,
-                );
+            case DataStorageTable:
+                await create_data_type_storage_Table(data, label, description);
                 break;
-            case DataStorageExternal:
-                await create_data_type_storage_external(
-                    data,
-                    label,
-                    description,
-                );
+            case DataStorageFiles:
+                await create_data_type_storage_Files(data, label, description);
                 break;
             default:
                 console.error(`Invalid data storage: ${storage}`);
                 const input = document.getElementById(
-                    "storage[internal]",
+                    "storage[Table]",
                 )! as HTMLInputElement;
                 input.setCustomValidity("Invalid value");
                 return;
@@ -257,37 +249,33 @@ function DataTypeCreate() {
                         <label>
                             <input
                                 type="radio"
-                                id={`storage[internal]`}
+                                id={`storage[Table]`}
                                 name={`storage`}
-                                value={DataStorageInternal}
-                                onChange={(_) =>
-                                    setStorage(DataStorageInternal)
-                                }
-                                defaultChecked={storage === DataStorageInternal}
+                                value={DataStorageTable}
+                                onChange={(_) => setStorage(DataStorageTable)}
+                                defaultChecked={storage === DataStorageTable}
                                 className="input-basic"
                             />
-                            <span className="pl-2">Internal</span>
+                            <span className="pl-2">Table</span>
                         </label>
                         <label>
                             <input
                                 type="radio"
-                                id={`storage[external]`}
+                                id={`storage[Files]`}
                                 name={`storage`}
-                                value={DataStorageExternal}
-                                onChange={(_) =>
-                                    setStorage(DataStorageExternal)
-                                }
-                                defaultChecked={storage === DataStorageExternal}
+                                value={DataStorageFiles}
+                                onChange={(_) => setStorage(DataStorageFiles)}
+                                defaultChecked={storage === DataStorageFiles}
                                 className="input-basic"
                             />
-                            <span className="pl-2">External</span>
+                            <span className="pl-2">Files</span>
                         </label>
                     </fieldset>
                 </div>
-                {storage === DataStorageInternal ? (
-                    <StorageInternal dataSchemas={data_schemas} />
+                {storage === DataStorageTable ? (
+                    <StorageTable dataSchemas={data_schemas} />
                 ) : (
-                    <StorageExternal />
+                    <StorageFiles />
                 )}
             </div>
             <div className="px-4 flex gap-2 justify-end">
@@ -310,10 +298,10 @@ function DataTypeCreate() {
     );
 }
 
-interface StorageInternalProps {
+interface StorageTableProps {
     dataSchemas: DataSchema[];
 }
-function StorageInternal({ dataSchemas }: StorageInternalProps) {
+function StorageTable({ dataSchemas }: StorageTableProps) {
     return (
         <div>
             <label>
@@ -343,12 +331,12 @@ function StorageInternal({ dataSchemas }: StorageInternalProps) {
 }
 
 interface SourcesListProps {}
-function StorageExternal({}: SourcesListProps) {
+function StorageFiles({}: SourcesListProps) {
     const [sources, setSources] = useState<DataTypeSourceInput[]>([
         {
             id: 0,
             label: "",
-            storage: DataStorageInternal,
+            storage: DataStorageTable,
         },
     ]);
 
@@ -364,7 +352,7 @@ function StorageExternal({}: SourcesListProps) {
         const source = {
             id,
             label: "",
-            storage: DataStorageInternal,
+            storage: DataStorageTable,
         } satisfies DataTypeSourceInput;
         setSources([...sources, source]);
     }

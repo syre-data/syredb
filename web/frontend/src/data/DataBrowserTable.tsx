@@ -17,16 +17,16 @@ import {
     DataSchemaCardinalitySingle,
     DataSourceCardinalityMultiple,
     DataSourceCardinalitySingle,
-    DataStorageExternal,
-    DataStorageInternal,
+    DataStorageFiles,
+    DataStorageTable,
     type DataCreator,
     type DataOriginRx,
     type DataScanRecord,
     type DataSource,
     type DataStorage,
     type DataType,
-    type DataValuesPreviewInternal,
-    type DataValuesPreviewInternalMultiple,
+    type DataValuesPreviewTable,
+    type DataValuesPreviewTableMultiple,
     type Project,
     type PropertyType,
     type SchemaFieldValues,
@@ -960,22 +960,22 @@ function DataPreviewInner({ data_id }: DataPreviewInnerProps) {
 
     let previewComponent;
     switch (preview.Storage) {
-        case DataStorageExternal:
+        case DataStorageFiles:
             previewComponent = (
-                <DataPreviewExternal data={data_id} sources={preview.Preview} />
+                <DataPreviewFiles data={data_id} sources={preview.Preview} />
             );
             break;
-        case DataStorageInternal:
-            const values = preview.Preview as DataValuesPreviewInternal;
+        case DataStorageTable:
+            const values = preview.Preview as DataValuesPreviewTable;
             switch (values.Cardinality) {
                 case DataSchemaCardinalitySingle:
                     previewComponent = (
-                        <DataPreviewInternalSingle fields={values.Values} />
+                        <DataPreviewTableSingle fields={values.Values} />
                     );
                     break;
                 case DataSchemaCardinalityMultiple:
                     previewComponent = (
-                        <DataPreviewInternalMultiple preview={values.Values} />
+                        <DataPreviewTableMultiple preview={values.Values} />
                     );
                     break;
             }
@@ -994,11 +994,11 @@ function DataPreviewInner({ data_id }: DataPreviewInnerProps) {
     );
 }
 
-interface DataPreviewExternalProps {
+interface DataPreviewFilesProps {
     data: UUIDTypes;
     sources: DataSource[];
 }
-function DataPreviewExternal({ data, sources }: DataPreviewExternalProps) {
+function DataPreviewFiles({ data, sources }: DataPreviewFilesProps) {
     function downloadUrl(source: string, index?: number): string {
         const params = new URLSearchParams();
         params.append("data", uuidToString(data));
@@ -1091,10 +1091,10 @@ function DataPreviewExternal({ data, sources }: DataPreviewExternalProps) {
     );
 }
 
-interface DataPreviewInternalSingleProps {
+interface DataPreviewTableSingleProps {
     fields: SchemaFieldValues[];
 }
-function DataPreviewInternalSingle({ fields }: DataPreviewInternalSingleProps) {
+function DataPreviewTableSingle({ fields }: DataPreviewTableSingleProps) {
     return (
         <div className="overflow-hidden scroll-auto">
             <table>
@@ -1114,12 +1114,10 @@ function DataPreviewInternalSingle({ fields }: DataPreviewInternalSingleProps) {
     );
 }
 
-interface DataPreviewInternalMultipleProps {
-    preview: DataValuesPreviewInternalMultiple;
+interface DataPreviewTableMultipleProps {
+    preview: DataValuesPreviewTableMultiple;
 }
-function DataPreviewInternalMultiple({
-    preview,
-}: DataPreviewInternalMultipleProps) {
+function DataPreviewTableMultiple({ preview }: DataPreviewTableMultipleProps) {
     const fields = preview.Values;
     fields.sort((field, other) => field.Label.localeCompare(other.Label));
     const values = new Array(preview.RecordCount);

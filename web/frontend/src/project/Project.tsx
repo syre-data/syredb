@@ -440,7 +440,7 @@ function DataQuery({ projectId, setDataFilter, className }: DataQueryProps) {
                                 <input
                                     type="text"
                                     className="input-basic"
-                                    value={field.state.value}
+                                    value={field.value}
                                     onChange={(e) => {
                                         const val = e.target.value;
                                         if (!val) {

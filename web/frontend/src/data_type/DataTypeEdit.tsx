@@ -12,16 +12,15 @@ import dataService from "@/service/data.service";
 import {
     DataSourceCardinalityMultiple,
     DataSourceCardinalitySingle,
-    DataStorageExternal,
-    DataStorageInternal,
+    DataStorageFiles,
+    DataStorageTable,
     DbPermissionDataTypeModify,
     type DataType,
-    type DataTypeExternal,
-    type DataTypeInternal,
+    type DataTypeFiles,
+    type DataTypeTable,
     type DataTypeUpdate,
 } from "@/types";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { StatusCodes } from "http-status-codes";
 import {
     Suspense,
     useContext,
@@ -93,18 +92,18 @@ function DataType({ data_type_id }: DataTypeProps) {
 
     let content;
     switch (data_type.Storage) {
-        case DataStorageInternal:
+        case DataStorageTable:
             content = (
-                <DataTypeInternal
-                    dataType={data_type as DataTypeInternal}
+                <DataTypeTable
+                    dataType={data_type as DataTypeTable}
                     dataTypes={data_types}
                 />
             );
             break;
-        case DataStorageExternal:
+        case DataStorageFiles:
             content = (
-                <DataTypeExternal
-                    dataType={data_type as DataTypeExternal}
+                <DataTypeFiles
+                    dataType={data_type as DataTypeFiles}
                     dataTypes={data_types}
                 />
             );
@@ -136,11 +135,11 @@ function DataType({ data_type_id }: DataTypeProps) {
     );
 }
 
-interface DataTypeInternalProps {
-    dataType: DataTypeInternal;
+interface DataTypeTableProps {
+    dataType: DataTypeTable;
     dataTypes: DataType[];
 }
-function DataTypeInternal({ dataType, dataTypes }: DataTypeInternalProps) {
+function DataTypeTable({ dataType, dataTypes }: DataTypeTableProps) {
     const { data: data_schema } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DATA_SCHEMA, dataType.Schema],
         queryFn: async () =>
@@ -274,11 +273,11 @@ function DataTypeInternal({ dataType, dataTypes }: DataTypeInternalProps) {
     );
 }
 
-interface DataTypeExternalProps {
-    dataType: DataTypeExternal;
+interface DataTypeFilesProps {
+    dataType: DataTypeFiles;
     dataTypes: DataType[];
 }
-function DataTypeExternal({ dataType, dataTypes }: DataTypeExternalProps) {
+function DataTypeFiles({ dataType, dataTypes }: DataTypeFilesProps) {
     return <div>TODO</div>;
 }
 

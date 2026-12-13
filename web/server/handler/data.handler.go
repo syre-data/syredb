@@ -56,9 +56,9 @@ func NewDataHandler(
 func (h *DataHandler) DataTypeCreate(c *echo.Context) error {
 	storage := c.QueryParam("storage")
 	switch storage {
-	case string(service.DataStorageInternal):
+	case string(service.DataStorageTable):
 		return h.DataTypeCreateInternal(c)
-	case string(service.DataStorageExternal):
+	case string(service.DataStorageFiles):
 		return h.DataTypeCreateExternal(c)
 	default:
 		c.Logger().With(
@@ -123,7 +123,7 @@ func (h *DataHandler) DataTypeCreateInternal(c *echo.Context) error {
 	if len(data.Description) > 0 {
 		description = &data.Description
 	}
-	id, err := h.data_service.DataTypeCreateInternal(user_id, data.Label, description, data.Schema)
+	id, err := h.data_service.DataTypeCreateTable(user_id, data.Label, description, data.Schema)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -194,7 +194,7 @@ func (h *DataHandler) DataTypeCreateExternal(c *echo.Context) error {
 		description = &data.Description
 	}
 
-	id, err := h.data_service.DataTypeCreateExternal(user_id, data.Label, description, data.Sources)
+	id, err := h.data_service.DataTypeCreateFiles(user_id, data.Label, description, data.Sources)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -594,11 +594,11 @@ func (h *DataHandler) DownloadDataValuesSingle(c *echo.Context) error {
 		).Error("data type not found")
 	} else {
 		switch data_type.DataStorage() {
-		case service.DataStorageExternal:
-			dt := data_type.(service.DataTypeExternal)
+		case service.DataStorageFiles:
+			dt := data_type.(service.DataTypeFiles)
 			data_type_label = dt.Label
-		case service.DataStorageInternal:
-			dt := data_type.(service.DataTypeInternal)
+		case service.DataStorageTable:
+			dt := data_type.(service.DataTypeTable)
 			data_type_label = dt.Label
 		default:
 			panic("unexpected service.DataStorage")
@@ -620,7 +620,7 @@ func (h *DataHandler) DownloadDataValuesSingle(c *echo.Context) error {
 	}
 
 	switch values.Storage {
-	case service.DataStorageExternal:
+	case service.DataStorageFiles:
 		vals := values.Values.([]service.DataSource)
 		return h.downloadDataValuesSingleExternal(
 			c,
@@ -630,7 +630,7 @@ func (h *DataHandler) DownloadDataValuesSingle(c *echo.Context) error {
 			data_type_label,
 			data_rx.Timestamp,
 		)
-	case service.DataStorageInternal:
+	case service.DataStorageTable:
 		filename := h.downloadDataValuesInternalFilename(
 			c.Logger(),
 			project_id,
@@ -728,7 +728,7 @@ func (h *DataHandler) downloadDataValuesSingleInternal(
 		panic("invalid data schema")
 	}
 
-	data, err := h.data_service.InternalValuesToCsv(fields)
+	data, err := h.data_service.TableValuesToCsv(fields)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -1230,11 +1230,11 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 		if data_types_err == nil {
 			data_type := data_types[0]
 			switch data_type.DataStorage() {
-			case service.DataStorageExternal:
-				dt := data_type.(service.DataTypeExternal)
+			case service.DataStorageFiles:
+				dt := data_type.(service.DataTypeFiles)
 				data_type_label = dt.Label
-			case service.DataStorageInternal:
-				dt := data_type.(service.DataTypeInternal)
+			case service.DataStorageTable:
+				dt := data_type.(service.DataTypeTable)
 				data_type_label = dt.Label
 			default:
 				panic("unexpected service.DataStorage")
@@ -1242,7 +1242,7 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 		}
 
 		switch value.Storage {
-		case service.DataStorageExternal:
+		case service.DataStorageFiles:
 			vals := value.Values.([]service.DataSource)
 			return h.downloadDataValuesSingleExternal(
 				c,
@@ -1252,7 +1252,7 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 				data_type_label,
 				timestamp,
 			)
-		case service.DataStorageInternal:
+		case service.DataStorageTable:
 			filename := h.downloadDataValuesInternalFilename(
 				c.Logger(),
 				project_id,
@@ -1283,11 +1283,11 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 
 		type_idx := slices.IndexFunc(data_types, func(t service.DataType) bool {
 			switch t.DataStorage() {
-			case service.DataStorageExternal:
-				text := t.(service.DataTypeExternal)
+			case service.DataStorageFiles:
+				text := t.(service.DataTypeFiles)
 				return text.Id == vdata.Data.Type
-			case service.DataStorageInternal:
-				tint := t.(service.DataTypeInternal)
+			case service.DataStorageTable:
+				tint := t.(service.DataTypeTable)
 				return tint.Id == vdata.Data.Type
 			default:
 				panic("unexpected service.DataStorage")
@@ -1302,8 +1302,8 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 		}
 
 		switch vals.Storage {
-		case service.DataStorageExternal:
-			data_type := data_types[type_idx].(service.DataTypeExternal)
+		case service.DataStorageFiles:
+			data_type := data_types[type_idx].(service.DataTypeFiles)
 			sources := vals.Values.([]service.DataSource)
 			if len(sources) == 0 {
 				panic("invalid data sources")
@@ -1421,10 +1421,10 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 				}
 			}
 
-		case service.DataStorageInternal:
-			data_type := data_types[type_idx].(service.DataTypeInternal)
+		case service.DataStorageTable:
+			data_type := data_types[type_idx].(service.DataTypeTable)
 			fields := vals.Values.([]service.SchemaFieldValues)
-			csv, err := h.data_service.InternalValuesToCsv(fields)
+			csv, err := h.data_service.TableValuesToCsv(fields)
 			if err != nil {
 				c.Logger().With(
 					"error", err,
@@ -1677,11 +1677,11 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		if data_types_err == nil {
 			data_type := data_types[0]
 			switch data_type.DataStorage() {
-			case service.DataStorageExternal:
-				dt := data_type.(service.DataTypeExternal)
+			case service.DataStorageFiles:
+				dt := data_type.(service.DataTypeFiles)
 				data_type_label = dt.Label
-			case service.DataStorageInternal:
-				dt := data_type.(service.DataTypeInternal)
+			case service.DataStorageTable:
+				dt := data_type.(service.DataTypeTable)
 				data_type_label = dt.Label
 			default:
 				panic("unexpected service.DataStorage")
@@ -1689,7 +1689,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		}
 
 		switch value.Storage {
-		case service.DataStorageExternal:
+		case service.DataStorageFiles:
 			vals := value.Values.([]service.DataSource)
 			return h.downloadDataValuesSingleExternal(
 				c,
@@ -1699,7 +1699,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 				data_type_label,
 				timestamp,
 			)
-		case service.DataStorageInternal:
+		case service.DataStorageTable:
 			filename := h.downloadDataValuesInternalFilename(
 				c.Logger(),
 				payload.Project,
@@ -1771,11 +1771,11 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 
 		type_idx := slices.IndexFunc(data_types, func(t service.DataType) bool {
 			switch t.DataStorage() {
-			case service.DataStorageExternal:
-				text := t.(service.DataTypeExternal)
+			case service.DataStorageFiles:
+				text := t.(service.DataTypeFiles)
 				return text.Id == vdata.Type
-			case service.DataStorageInternal:
-				tint := t.(service.DataTypeInternal)
+			case service.DataStorageTable:
+				tint := t.(service.DataTypeTable)
 				return tint.Id == vdata.Type
 			default:
 				panic("unexpected service.DataStorage")
@@ -1807,8 +1807,8 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		}
 
 		switch vals.Storage {
-		case service.DataStorageExternal:
-			data_type := data_types[type_idx].(service.DataTypeExternal)
+		case service.DataStorageFiles:
+			data_type := data_types[type_idx].(service.DataTypeFiles)
 			sources := vals.Values.([]service.DataSource)
 			if len(sources) == 0 {
 				panic("invalid data sources")
@@ -1926,10 +1926,10 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 				}
 			}
 
-		case service.DataStorageInternal:
-			data_type := data_types[type_idx].(service.DataTypeInternal)
+		case service.DataStorageTable:
+			data_type := data_types[type_idx].(service.DataTypeTable)
 			fields := vals.Values.([]service.SchemaFieldValues)
-			csv, err := h.data_service.InternalValuesToCsv(fields)
+			csv, err := h.data_service.TableValuesToCsv(fields)
 			if err != nil {
 				c.Logger().With(
 					"error", err,
@@ -2189,11 +2189,11 @@ func (h *DataHandler) DownloadDataSource(c *echo.Context) error {
 		).Error("data type not found")
 	} else {
 		switch data_type.DataStorage() {
-		case service.DataStorageExternal:
-			dt := data_type.(service.DataTypeExternal)
+		case service.DataStorageFiles:
+			dt := data_type.(service.DataTypeFiles)
 			data_type_label = dt.Label
-		case service.DataStorageInternal:
-			dt := data_type.(service.DataTypeInternal)
+		case service.DataStorageTable:
+			dt := data_type.(service.DataTypeTable)
 			data_type_label = dt.Label
 		default:
 			panic("unexpected service.DataStorage")
@@ -2880,11 +2880,11 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 	for idx, datum := range info {
 		data_type_idx := slices.IndexFunc(data_types, func(dtype service.DataType) bool {
 			switch dtype.DataStorage() {
-			case service.DataStorageExternal:
-				dt := dtype.(service.DataTypeExternal)
+			case service.DataStorageFiles:
+				dt := dtype.(service.DataTypeFiles)
 				return dt.Id == datum.Type
-			case service.DataStorageInternal:
-				dt := dtype.(service.DataTypeInternal)
+			case service.DataStorageTable:
+				dt := dtype.(service.DataTypeTable)
 				return dt.Id == datum.Type
 			default:
 				panic("unexpected service.DataStorage")
@@ -2937,18 +2937,18 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 
 		data_type := data_types[data_types_by_idx[idx]]
 		switch data_type.DataStorage() {
-		case service.DataStorageInternal:
+		case service.DataStorageTable:
 			// TODO: validate values
 			data[idx].Values = service.DataCreateValues{
-				Storage: service.DataStorageInternal,
+				Storage: service.DataStorageTable,
 				Values:  datum.Values,
 			}
-		case service.DataStorageExternal:
-			dtype := data_type.(service.DataTypeExternal)
+		case service.DataStorageFiles:
+			dtype := data_type.(service.DataTypeFiles)
 			data_source_info := make(map[uuid.UUID]DataIngestSourceInfo)
 			data_sources := make(map[uuid.UUID]service.DataCreateValuesSources, len(datum.Sources))
 			for source_id, field := range datum.Sources {
-				source_idx := slices.IndexFunc(dtype.Sources, func(s service.DataTypeExternalSourceRx) bool {
+				source_idx := slices.IndexFunc(dtype.Sources, func(s service.DataTypeFilesSourceRx) bool {
 					return s.Id == source_id
 				})
 				if source_idx < 0 {
@@ -3065,7 +3065,7 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 
 			source_info[idx] = data_source_info
 			data[idx].Values = service.DataCreateValues{
-				Storage: service.DataStorageExternal,
+				Storage: service.DataStorageFiles,
 				Sources: data_sources,
 			}
 		default:
@@ -3075,8 +3075,8 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 
 	schema_ids := make(uuid.UUIDs, 0, len(data_types))
 	for _, dtype := range data_types {
-		if dtype.DataStorage() == service.DataStorageInternal {
-			dt := dtype.(service.DataTypeInternal)
+		if dtype.DataStorage() == service.DataStorageTable {
+			dt := dtype.(service.DataTypeTable)
 			if !slices.Contains(schema_ids, dt.Schema) {
 				schema_ids = append(schema_ids, dt.Schema)
 			}
@@ -3099,8 +3099,8 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 	for idx, datum := range data {
 		data_type := data_types[data_types_by_idx[idx]]
 		switch data_type.DataStorage() {
-		case service.DataStorageExternal:
-			dt := data_type.(service.DataTypeExternal)
+		case service.DataStorageFiles:
+			dt := data_type.(service.DataTypeFiles)
 			err = h.data_service.ValidateValuesAsSources(dt.Sources, datum.Values.Sources)
 			if err != nil {
 				c.Logger().With(
@@ -3113,8 +3113,8 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 					Payload:   appErrPayload{details: "Invalid data values"},
 				})
 			}
-		case service.DataStorageInternal:
-			dt := data_type.(service.DataTypeInternal)
+		case service.DataStorageTable:
+			dt := data_type.(service.DataTypeTable)
 			schema_idx := slices.IndexFunc(schemas, func(s service.DataSchema) bool {
 				return s.Id == dt.Schema
 			})
@@ -4549,7 +4549,7 @@ func (h *DataHandler) DataValues(c *echo.Context) error {
 		})
 	}
 
-	if values.Storage == service.DataStorageExternal {
+	if values.Storage == service.DataStorageFiles {
 		srcs := values.Values.([]service.DataSource)
 		for idx, src := range srcs {
 			switch src.Cardinality {
@@ -4638,7 +4638,7 @@ func (h *DataHandler) DataValuesPreview(c *echo.Context) error {
 		return c.NoContent(http.StatusNotFound)
 	}
 
-	if preview.Storage == service.DataStorageExternal {
+	if preview.Storage == service.DataStorageFiles {
 		srcs := preview.Preview.([]service.DataSource)
 		for idx, src := range srcs {
 			switch src.Cardinality {

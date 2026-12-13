@@ -232,8 +232,8 @@ func (h *ApiClientHandler) DataType(c *echo.Context) error {
 	}
 
 	switch data_type.DataStorage() {
-	case service.DataStorageExternal:
-		dtype := data_type.(service.DataTypeExternal)
+	case service.DataStorageFiles:
+		dtype := data_type.(service.DataTypeFiles)
 		sources := make([]dataSource, len(dtype.Sources))
 		for idx, source := range dtype.Sources {
 			sources[idx] = dataSource{
@@ -245,13 +245,13 @@ func (h *ApiClientHandler) DataType(c *echo.Context) error {
 		}
 
 		info := make(map[string]any, 3)
-		info["storage"] = service.DataStorageExternal
+		info["storage"] = service.DataStorageFiles
 		info["id"] = dtype.Id
 		info["sources"] = sources
 		return c.JSON(http.StatusOK, info)
 
-	case service.DataStorageInternal:
-		dtype := data_type.(service.DataTypeInternal)
+	case service.DataStorageTable:
+		dtype := data_type.(service.DataTypeTable)
 		dschema, valid, err := h.data_service.DataSchemaById(dtype.Schema)
 		if err != nil {
 			c.Logger().With(
@@ -292,7 +292,7 @@ func (h *ApiClientHandler) DataType(c *echo.Context) error {
 		}
 
 		info := make(map[string]any, 3)
-		info["storage"] = service.DataStorageInternal
+		info["storage"] = service.DataStorageTable
 		info["id"] = dtype.Id
 		info["schema"] = schema
 		return c.JSON(http.StatusOK, info)
@@ -430,9 +430,9 @@ func (h *ApiClientHandler) DataCreate(c *echo.Context) error {
 	}
 
 	switch data.Storage {
-	case service.DataStorageExternal:
+	case service.DataStorageFiles:
 		return h.dataCreateExternal(c, user, origin.Id, data)
-	case service.DataStorageInternal:
+	case service.DataStorageTable:
 		return h.dataCreateInternal(c, user, origin.Id, data)
 	default:
 		c.Logger().With("data", data).Info("invalid data storage")
@@ -496,7 +496,7 @@ func (h *ApiClientHandler) dataCreateInternal(
 		Properties: properties,
 		Notes:      notes,
 		Values: service.DataCreateValues{
-			Storage: service.DataStorageInternal,
+			Storage: service.DataStorageTable,
 			Values:  values,
 		},
 	}

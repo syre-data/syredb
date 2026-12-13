@@ -15,6 +15,7 @@ import * as common from "@/common";
 import user_service from "@/service/user.service";
 import { StandardError } from "./components";
 import { Toaster } from "sonner";
+import { BrowserRouter } from "react-router";
 
 const queryClient = new QueryClient({
     defaultOptions: {
@@ -27,12 +28,14 @@ const queryClient = new QueryClient({
 export default function App() {
     return (
         <QueryClientProvider client={queryClient}>
-            <ErrorBoundary FallbackComponent={AppError}>
-                <ProvideAppState>
-                    <Home />
-                    <Toaster />
-                </ProvideAppState>
-            </ErrorBoundary>
+            <BrowserRouter>
+                <ErrorBoundary FallbackComponent={AppError}>
+                    <ProvideAppState>
+                        <Home />
+                        <Toaster />
+                    </ProvideAppState>
+                </ErrorBoundary>
+            </BrowserRouter>
         </QueryClientProvider>
     );
 }

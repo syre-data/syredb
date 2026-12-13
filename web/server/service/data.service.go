@@ -115,8 +115,8 @@ func NewDataService(
 type DataStorage string
 
 const (
-	DataStorageInternal DataStorage = "internal"
-	DataStorageExternal DataStorage = "external"
+	DataStorageTable DataStorage = "table"
+	DataStorageFiles DataStorage = "files"
 )
 
 type DataSourceCardinality string
@@ -126,12 +126,12 @@ const (
 	DataSourceCardinalityMultiple DataSourceCardinality = "multiple"
 )
 
-type DataTypeInternalStorageRx struct {
+type DataTypeTableStorageRx struct {
 	DataType uuid.UUID `db:"_data_type"`
 	Schema   uuid.UUID `db:"_schema"`
 }
 
-type DataTypeExternalSourceRx struct {
+type DataTypeFilesSourceRx struct {
 	Id          uuid.UUID             `db:"_id"`
 	DataType    uuid.UUID             `db:"_data_type"`
 	Label       string                `db:"_label"`
@@ -154,7 +154,7 @@ type DataType interface {
 	DataStorage() DataStorage
 }
 
-type DataTypeInternal struct {
+type DataTypeTable struct {
 	Id          uuid.UUID
 	Creator     uuid.UUID
 	Storage     DataStorage
@@ -164,22 +164,22 @@ type DataTypeInternal struct {
 	Schema      uuid.UUID
 }
 
-func (t DataTypeInternal) DataStorage() DataStorage {
-	return DataStorageInternal
+func (t DataTypeTable) DataStorage() DataStorage {
+	return DataStorageTable
 }
 
-type DataTypeExternal struct {
+type DataTypeFiles struct {
 	Id          uuid.UUID
 	Creator     uuid.UUID
 	Storage     DataStorage
 	Label       string
 	Description string
 	Active      bool
-	Sources     []DataTypeExternalSourceRx
+	Sources     []DataTypeFilesSourceRx
 }
 
-func (t DataTypeExternal) DataStorage() DataStorage {
-	return DataStorageExternal
+func (t DataTypeFiles) DataStorage() DataStorage {
+	return DataStorageFiles
 }
 
 type DataCreator interface {
@@ -260,12 +260,12 @@ func (s *DataService) DataTypesAll() ([]DataType, error) {
 		return nil, err
 	}
 
-	data_type_internal := make([]DataTypeInternal, 0, len(data_type_rxs))
-	data_type_external := make([]DataTypeExternal, 0, len(data_type_rxs))
+	data_type_table := make([]DataTypeTable, 0, len(data_type_rxs))
+	data_type_files := make([]DataTypeFiles, 0, len(data_type_rxs))
 	for _, rx := range data_type_rxs {
 		switch rx.Storage {
-		case DataStorageInternal:
-			data := DataTypeInternal{
+		case DataStorageTable:
+			data := DataTypeTable{
 				Id:          rx.Id,
 				Creator:     rx.Creator,
 				Storage:     rx.Storage,
@@ -273,9 +273,9 @@ func (s *DataService) DataTypesAll() ([]DataType, error) {
 				Description: rx.Description,
 				Active:      rx.Active,
 			}
-			data_type_internal = append(data_type_internal, data)
-		case DataStorageExternal:
-			data := DataTypeExternal{
+			data_type_table = append(data_type_table, data)
+		case DataStorageFiles:
+			data := DataTypeFiles{
 				Id:          rx.Id,
 				Creator:     rx.Creator,
 				Storage:     rx.Storage,
@@ -283,69 +283,69 @@ func (s *DataService) DataTypesAll() ([]DataType, error) {
 				Description: rx.Description,
 				Active:      rx.Active,
 			}
-			data_type_external = append(data_type_external, data)
+			data_type_files = append(data_type_files, data)
 		}
 	}
 
-	internal_ids := make(uuid.UUIDs, len(data_type_internal))
-	for idx, rx := range data_type_internal {
-		internal_ids[idx] = rx.Id
+	table_ids := make(uuid.UUIDs, len(data_type_table))
+	for idx, rx := range data_type_table {
+		table_ids[idx] = rx.Id
 	}
-	internal_query :=
+	table_query :=
 		`SELECT _data_type, _schema FROM data_type_schema_
 		WHERE _data_type=ANY($1)`
-	rows, _ = s.db.Conn.Query(s.ctx, internal_query, internal_ids)
-	internal_schemas, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeInternalStorageRx])
+	rows, _ = s.db.Conn.Query(s.ctx, table_query, table_ids)
+	table_schemas, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeTableStorageRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,
-			"data types", internal_ids,
-		).Error("could not get data type internal storage")
+			"data types", table_ids,
+		).Error("could not get data type table storage")
 		return nil, err
 	}
-	for _, rx := range internal_schemas {
-		idx := slices.IndexFunc(data_type_internal, func(data DataTypeInternal) bool {
+	for _, rx := range table_schemas {
+		idx := slices.IndexFunc(data_type_table, func(data DataTypeTable) bool {
 			return data.Id == rx.DataType
 		})
 		if idx < 0 {
-			panic("invalid data type internal storage")
+			panic("invalid data type table storage")
 		}
 
-		data_type_internal[idx].Schema = rx.Schema
+		data_type_table[idx].Schema = rx.Schema
 	}
 
-	external_ids := make(uuid.UUIDs, len(data_type_external))
-	for idx, rx := range data_type_external {
-		external_ids[idx] = rx.Id
+	files_ids := make(uuid.UUIDs, len(data_type_files))
+	for idx, rx := range data_type_files {
+		files_ids[idx] = rx.Id
 	}
-	external_query :=
+	files_query :=
 		`SELECT _id, _data_type, _label, _required, _cardinality, description, media_types
 		FROM data_type_source_ WHERE _data_type=ANY($1)`
-	rows, _ = s.db.Conn.Query(s.ctx, external_query, external_ids)
-	external_sources, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeExternalSourceRx])
+	rows, _ = s.db.Conn.Query(s.ctx, files_query, files_ids)
+	files_sources, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeFilesSourceRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,
-			"data types", external_ids,
+			"data types", files_ids,
 		).Error("could not get data type sources")
 		return nil, err
 	}
-	for _, source := range external_sources {
-		idx := slices.IndexFunc(data_type_external, func(data DataTypeExternal) bool {
+	for _, source := range files_sources {
+		idx := slices.IndexFunc(data_type_files, func(data DataTypeFiles) bool {
 			return data.Id == source.DataType
 		})
 		if idx < 0 {
 			panic("invalid data type source")
 		}
 
-		data_type_external[idx].Sources = append(data_type_external[idx].Sources, source)
+		data_type_files[idx].Sources = append(data_type_files[idx].Sources, source)
 	}
 
 	data_types := make([]DataType, 0, len(data_type_rxs))
-	for _, data := range data_type_internal {
+	for _, data := range data_type_table {
 		data_types = append(data_types, data)
 	}
-	for _, data := range data_type_external {
+	for _, data := range data_type_files {
 		data_types = append(data_types, data)
 	}
 
@@ -367,12 +367,12 @@ func (s *DataService) DataTypesById(ids uuid.UUIDs) ([]DataType, error) {
 		return nil, err
 	}
 
-	data_type_internal := make([]DataTypeInternal, 0, len(data_type_rxs))
-	data_type_external := make([]DataTypeExternal, 0, len(data_type_rxs))
+	data_type_table := make([]DataTypeTable, 0, len(data_type_rxs))
+	data_type_files := make([]DataTypeFiles, 0, len(data_type_rxs))
 	for _, rx := range data_type_rxs {
 		switch rx.Storage {
-		case DataStorageInternal:
-			data := DataTypeInternal{
+		case DataStorageTable:
+			data := DataTypeTable{
 				Id:          rx.Id,
 				Creator:     rx.Creator,
 				Storage:     rx.Storage,
@@ -380,9 +380,9 @@ func (s *DataService) DataTypesById(ids uuid.UUIDs) ([]DataType, error) {
 				Description: rx.Description,
 				Active:      rx.Active,
 			}
-			data_type_internal = append(data_type_internal, data)
-		case DataStorageExternal:
-			data := DataTypeExternal{
+			data_type_table = append(data_type_table, data)
+		case DataStorageFiles:
+			data := DataTypeFiles{
 				Id:          rx.Id,
 				Creator:     rx.Creator,
 				Storage:     rx.Storage,
@@ -390,69 +390,69 @@ func (s *DataService) DataTypesById(ids uuid.UUIDs) ([]DataType, error) {
 				Description: rx.Description,
 				Active:      rx.Active,
 			}
-			data_type_external = append(data_type_external, data)
+			data_type_files = append(data_type_files, data)
 		}
 	}
 
-	internal_ids := make(uuid.UUIDs, len(data_type_internal))
-	for idx, rx := range data_type_internal {
-		internal_ids[idx] = rx.Id
+	table_ids := make(uuid.UUIDs, len(data_type_table))
+	for idx, rx := range data_type_table {
+		table_ids[idx] = rx.Id
 	}
-	internal_query :=
+	table_query :=
 		`SELECT _data_type, _schema FROM data_type_schema_
 		WHERE _data_type=ANY($1)`
-	rows, _ = s.db.Conn.Query(s.ctx, internal_query, internal_ids)
-	internal_schemas, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeInternalStorageRx])
+	rows, _ = s.db.Conn.Query(s.ctx, table_query, table_ids)
+	table_schemas, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeTableStorageRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,
-			"data types", internal_ids,
-		).Error("could not get data type internal storage")
+			"data types", table_ids,
+		).Error("could not get data type table storage")
 		return nil, err
 	}
-	for _, rx := range internal_schemas {
-		idx := slices.IndexFunc(data_type_internal, func(data DataTypeInternal) bool {
+	for _, rx := range table_schemas {
+		idx := slices.IndexFunc(data_type_table, func(data DataTypeTable) bool {
 			return data.Id == rx.DataType
 		})
 		if idx < 0 {
-			panic("invalid data type internal storage")
+			panic("invalid data type table storage")
 		}
 
-		data_type_internal[idx].Schema = rx.Schema
+		data_type_table[idx].Schema = rx.Schema
 	}
 
-	external_ids := make(uuid.UUIDs, len(data_type_external))
-	for idx, rx := range data_type_external {
-		external_ids[idx] = rx.Id
+	files_ids := make(uuid.UUIDs, len(data_type_files))
+	for idx, rx := range data_type_files {
+		files_ids[idx] = rx.Id
 	}
-	external_query :=
+	files_query :=
 		`SELECT _id, _data_type, _label, _required, _cardinality, description, media_types
 		FROM data_type_source_ WHERE _data_type=ANY($1)`
-	rows, _ = s.db.Conn.Query(s.ctx, external_query, external_ids)
-	external_sources, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeExternalSourceRx])
+	rows, _ = s.db.Conn.Query(s.ctx, files_query, files_ids)
+	files_sources, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeFilesSourceRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,
-			"data types", external_ids,
+			"data types", files_ids,
 		).Error("could not get data type sources")
 		return nil, err
 	}
-	for _, source := range external_sources {
-		idx := slices.IndexFunc(data_type_external, func(data DataTypeExternal) bool {
+	for _, source := range files_sources {
+		idx := slices.IndexFunc(data_type_files, func(data DataTypeFiles) bool {
 			return data.Id == source.DataType
 		})
 		if idx < 0 {
 			panic("invalid data type source")
 		}
 
-		data_type_external[idx].Sources = append(data_type_external[idx].Sources, source)
+		data_type_files[idx].Sources = append(data_type_files[idx].Sources, source)
 	}
 
 	data_types := make([]DataType, 0, len(data_type_rxs))
-	for _, data := range data_type_internal {
+	for _, data := range data_type_table {
 		data_types = append(data_types, data)
 	}
-	for _, data := range data_type_external {
+	for _, data := range data_type_files {
 		data_types = append(data_types, data)
 	}
 
@@ -503,25 +503,25 @@ func (s *DataService) DataTypeByLabel(label string) (DataType, bool, error) {
 	return s.dataTypeRxInfo(data_type)
 }
 
-// Get info for a data type, both internal and external.
+// Get info for a data type, both table and files.
 // First return value is the data type, if valid.
 // Second return value is if the data type is valid. i.e. If it was found.
 // Third return value is any error.
 func (s *DataService) dataTypeRxInfo(data_type DataTypeRx) (DataType, bool, error) {
 	switch data_type.Storage {
-	case DataStorageInternal:
-		data_type_internal := DataTypeInternal{
+	case DataStorageTable:
+		data_type_table := DataTypeTable{
 			Id:          data_type.Id,
 			Creator:     data_type.Creator,
-			Storage:     DataStorageInternal,
+			Storage:     DataStorageTable,
 			Label:       data_type.Label,
 			Description: data_type.Description,
 			Active:      data_type.Active,
 		}
-		internal_query :=
+		table_query :=
 			`SELECT _schema FROM data_type_schema_
 			WHERE _data_type=$1`
-		err := s.db.Conn.QueryRow(s.ctx, internal_query, data_type.Id).Scan(&data_type_internal.Schema)
+		err := s.db.Conn.QueryRow(s.ctx, table_query, data_type.Id).Scan(&data_type_table.Schema)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, false, nil
@@ -529,27 +529,27 @@ func (s *DataService) dataTypeRxInfo(data_type DataTypeRx) (DataType, bool, erro
 				s.logger.With(
 					"error", err,
 					"data type", data_type.Id,
-				).Error("could not get data type internal storage")
+				).Error("could not get data type table storage")
 				return nil, false, err
 			}
 		}
 
-		return data_type_internal, true, nil
+		return data_type_table, true, nil
 
-	case DataStorageExternal:
-		data_type_external := DataTypeExternal{
+	case DataStorageFiles:
+		data_type_files := DataTypeFiles{
 			Id:          data_type.Id,
 			Creator:     data_type.Creator,
-			Storage:     DataStorageExternal,
+			Storage:     DataStorageFiles,
 			Label:       data_type.Label,
 			Description: data_type.Description,
 			Active:      data_type.Active,
 		}
-		external_query :=
+		files_query :=
 			`SELECT _id, _data_type, _label, _required, _cardinality, description, media_types
 			FROM data_type_source_ WHERE _data_type=$1`
-		rows, _ := s.db.Conn.Query(s.ctx, external_query, data_type.Id)
-		external_sources, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeExternalSourceRx])
+		rows, _ := s.db.Conn.Query(s.ctx, files_query, data_type.Id)
+		files_sources, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeFilesSourceRx])
 		if err != nil {
 			s.logger.With(
 				"error", err,
@@ -558,9 +558,9 @@ func (s *DataService) dataTypeRxInfo(data_type DataTypeRx) (DataType, bool, erro
 			return nil, false, err
 		}
 
-		data_type_external.Sources = external_sources
+		data_type_files.Sources = files_sources
 
-		return data_type_external, true, nil
+		return data_type_files, true, nil
 
 	default:
 		panic("invalid data_type.Storage")
@@ -847,7 +847,7 @@ func (s *DataService) dataTypeCreate(
 	return type_id, nil
 }
 
-func (s *DataService) DataTypeCreateInternal(
+func (s *DataService) DataTypeCreateTable(
 	creator uuid.UUID,
 	label string,
 	description *string,
@@ -863,7 +863,7 @@ func (s *DataService) DataTypeCreateInternal(
 	type_id, err := s.dataTypeCreate(
 		tx,
 		creator,
-		DataStorageInternal,
+		DataStorageTable,
 		label,
 		description,
 	)
@@ -890,7 +890,7 @@ func (s *DataService) DataTypeCreateInternal(
 	return type_id, nil
 }
 
-func (s *DataService) DataTypeCreateExternal(
+func (s *DataService) DataTypeCreateFiles(
 	creator uuid.UUID,
 	label string,
 	description *string,
@@ -907,7 +907,7 @@ func (s *DataService) DataTypeCreateExternal(
 	query := fmt.Sprintf(
 		`INSERT INTO data_type_ (_creator, _storage, label, description) 
 		VALUES ($1, '%s', $2, $3) RETURNING _id`,
-		DataStorageExternal,
+		DataStorageFiles,
 	)
 	err = tx.QueryRow(s.ctx, query, creator, label, description).Scan(&id)
 	if err != nil {
@@ -1976,8 +1976,8 @@ func (s *DataService) DataOriginUpdate(update DataOriginRx) error {
 }
 
 // DataValues represents the actual data stored.
-// Values is `[]SchemaFieldValues` if `Storage“ is `internal`,
-// `[]DataSource“ if `external`.
+// Values is `[]SchemaFieldValues` if `Storage“ is `table`,
+// `[]DataSource“ if `files`.
 type DataValues struct {
 	Data    uuid.UUID
 	Storage DataStorage
@@ -2009,23 +2009,23 @@ func (s *DataService) DataValuesById(data uuid.UUID) (DataValues, error) {
 
 	var vals any
 	switch info.Storage {
-	case DataStorageExternal:
-		vals, err = s.dataValuesByIdExternalSource(info.Data)
+	case DataStorageFiles:
+		vals, err = s.dataValuesByIdFilesSource(info.Data)
 		if err != nil {
 			s.logger.With(
 				"error", err,
 				"data", info.Data,
-				"storage", DataStorageExternal,
+				"storage", DataStorageFiles,
 			).Error("could not get data values")
 			return DataValues{}, err
 		}
-	case DataStorageInternal:
-		vals, err = s.dataValuesByIdInternal(info.Data)
+	case DataStorageTable:
+		vals, err = s.dataValuesByIdTable(info.Data)
 		if err != nil {
 			s.logger.With(
 				"error", err,
 				"data", info.Data,
-				"storage", DataStorageInternal,
+				"storage", DataStorageTable,
 			).Error("could not get data values")
 			return DataValues{}, err
 		}
@@ -2070,23 +2070,23 @@ func (s *DataService) DataValuesByIds(data_ids uuid.UUIDs) ([]DataValues, error)
 	for idx, info := range data_info {
 		var values any
 		switch info.Storage {
-		case DataStorageExternal:
-			values, err = s.dataValuesByIdExternalSource(info.Data)
+		case DataStorageFiles:
+			values, err = s.dataValuesByIdFilesSource(info.Data)
 			if err != nil {
 				s.logger.With(
 					"error", err,
 					"data", info.Data,
-					"storage", DataStorageExternal,
+					"storage", DataStorageFiles,
 				).Error("could not get data values")
 				return nil, err
 			}
-		case DataStorageInternal:
-			values, err = s.dataValuesByIdInternal(info.Data)
+		case DataStorageTable:
+			values, err = s.dataValuesByIdTable(info.Data)
 			if err != nil {
 				s.logger.With(
 					"error", err,
 					"data", info.Data,
-					"storage", DataStorageInternal,
+					"storage", DataStorageTable,
 				).Error("could not get data values")
 				return nil, err
 			}
@@ -2109,7 +2109,7 @@ type SourceFileInfo struct {
 	Index    uint
 }
 
-// DataSource is an externally stored data source.
+// DataSource is a files stored data source.
 // `Sources` is `SourceFileInfo` if `Cardinality` is `single` or
 // `[]SourceFileInfo` if `Cardinality` is `multiple`.
 type DataSource struct {
@@ -2118,8 +2118,8 @@ type DataSource struct {
 	Source      any
 }
 
-// Get data sources of an externally stored data.
-func (s *DataService) dataValuesByIdExternalSource(
+// Get data sources of a files stored data.
+func (s *DataService) dataValuesByIdFilesSource(
 	data uuid.UUID,
 ) ([]DataSource, error) {
 	type sourceInfo struct {
@@ -2187,7 +2187,7 @@ func (s *DataService) dataValuesByIdExternalSource(
 	return sources, nil
 }
 
-func (s *DataService) dataValuesByIdInternal(
+func (s *DataService) dataValuesByIdTable(
 	data uuid.UUID,
 ) ([]SchemaFieldValues, error) {
 	type schemaFieldInfo struct {
@@ -2288,20 +2288,20 @@ func (s *DataService) dataValuesByIdInternal(
 	return values, nil
 }
 
-// `Values` is `[]SchemaFieldValues` with all the data if `Cardinality` is single,
-// `DataValuesPreviewInternalMultiple` if multiple.
-type DataValuesPreviewInternal struct {
+// Values is []SchemaFieldValues with all the data if cardinality is single,
+// DataValuesPreviewTableMultiple if multiple.
+type DataValuesPreviewTable struct {
 	Cardinality DataSchemaCardinality
 	Values      any
 }
 
-type DataValuesPreviewInternalMultiple struct {
+type DataValuesPreviewTableMultiple struct {
 	RecordCount int
 	Values      []SchemaFieldValues
 }
 
-// `Preview` is a `DataValuesPreviewInternal` if `Storage“ is internal,
-// `[]DataSource` if external.
+// Preview is a DataValuesPreviewTable if Storage is table,
+// []DataSource if files.
 type DataValuesPreview struct {
 	Storage DataStorage
 	Preview any
@@ -2341,17 +2341,17 @@ func (s *DataService) DataValuesPreviewById(
 
 	var preview any
 	switch info.Storage {
-	case DataStorageExternal:
-		preview, err = s.dataValuesByIdExternalSource(info.Data)
+	case DataStorageFiles:
+		preview, err = s.dataValuesByIdFilesSource(info.Data)
 		if err != nil {
 			s.logger.With(
 				"error", err,
 				"data", info.Data,
-				"storage", DataStorageExternal,
+				"storage", DataStorageFiles,
 			).Error("could not get data values")
 			return DataValuesPreview{}, false, err
 		}
-	case DataStorageInternal:
+	case DataStorageTable:
 		data_type_rx, valid, err := s.DataTypeById(info.DataType)
 		if err != nil {
 			s.logger.With(
@@ -2366,7 +2366,7 @@ func (s *DataService) DataValuesPreviewById(
 			).Error("could not get data type")
 			return DataValuesPreview{}, false, fmt.Errorf("data type not found")
 		}
-		data_type := data_type_rx.(DataTypeInternal)
+		data_type := data_type_rx.(DataTypeTable)
 		schema, valid, err := s.DataSchemaById(data_type.Schema)
 		if err != nil {
 			s.logger.With(
@@ -2384,7 +2384,7 @@ func (s *DataService) DataValuesPreviewById(
 
 		switch schema.Cardinality {
 		case DataSchemaCardinalityMultiple:
-			values, err := s.dataValuesPreviewByIdInternalMultiple(info.Data, schema, limit)
+			values, err := s.dataValuesPreviewByIdTableMultiple(info.Data, schema, limit)
 			if err != nil {
 				s.logger.With(
 					"error", err,
@@ -2392,7 +2392,7 @@ func (s *DataService) DataValuesPreviewById(
 				).Error("could not get data values")
 				return DataValuesPreview{}, false, err
 			}
-			preview = DataValuesPreviewInternal{
+			preview = DataValuesPreviewTable{
 				Cardinality: DataSchemaCardinalityMultiple,
 				Values:      values,
 			}
@@ -2406,7 +2406,7 @@ func (s *DataService) DataValuesPreviewById(
 				return DataValuesPreview{}, false, err
 			}
 			values := values_rx.Values.([]SchemaFieldValues)
-			preview = DataValuesPreviewInternal{
+			preview = DataValuesPreviewTable{
 				Cardinality: DataSchemaCardinalitySingle,
 				Values:      values,
 			}
@@ -2423,12 +2423,12 @@ func (s *DataService) DataValuesPreviewById(
 	return values, true, nil
 }
 
-// Get preview of an internally stored data values.
-func (s *DataService) dataValuesPreviewByIdInternalMultiple(
+// Get preview of an table stored data values.
+func (s *DataService) dataValuesPreviewByIdTableMultiple(
 	data uuid.UUID,
 	schema DataSchema,
 	limit int,
-) (DataValuesPreviewInternalMultiple, error) {
+) (DataValuesPreviewTableMultiple, error) {
 	field_labels := make([]string, len(schema.Fields))
 	for idx, field := range schema.Fields {
 		field_labels[idx] = field.Label
@@ -2444,7 +2444,7 @@ func (s *DataService) dataValuesPreviewByIdInternalMultiple(
 			"error", err,
 			"data", data,
 		).Error("could not get data values")
-		return DataValuesPreviewInternalMultiple{}, err
+		return DataValuesPreviewTableMultiple{}, err
 	}
 	defer rows.Close()
 
@@ -2453,7 +2453,7 @@ func (s *DataService) dataValuesPreviewByIdInternalMultiple(
 			"query", data_query,
 			"data", data,
 		).Error("data values not found")
-		return DataValuesPreviewInternalMultiple{}, pgx.ErrNoRows
+		return DataValuesPreviewTableMultiple{}, pgx.ErrNoRows
 	}
 	rx_fields := rows.FieldDescriptions()
 	rx_values, err := rows.Values()
@@ -2462,7 +2462,7 @@ func (s *DataService) dataValuesPreviewByIdInternalMultiple(
 			"error", err,
 			"schema", schema.Id,
 		).Error("could not get data schema values")
-		return DataValuesPreviewInternalMultiple{}, err
+		return DataValuesPreviewTableMultiple{}, err
 	}
 
 	record_count := -1
@@ -2486,7 +2486,7 @@ func (s *DataService) dataValuesPreviewByIdInternalMultiple(
 			s.logger.With(
 				"data", data,
 			).Error("invalid value length")
-			return DataValuesPreviewInternalMultiple{}, fmt.Errorf("invalid data length")
+			return DataValuesPreviewTableMultiple{}, fmt.Errorf("invalid data length")
 		}
 
 		end := min(limit, len(vals))
@@ -2497,7 +2497,7 @@ func (s *DataService) dataValuesPreviewByIdInternalMultiple(
 		values[fidx].Values = vals[:end]
 	}
 
-	preview := DataValuesPreviewInternalMultiple{
+	preview := DataValuesPreviewTableMultiple{
 		RecordCount: record_count,
 		Values:      values,
 	}
@@ -2691,7 +2691,7 @@ func (s *DataService) DataRecentOfUser(user uuid.UUID, limit int) ([]RecentDataR
 }
 
 // Conver vlaues into a CSV string.
-func (s *DataService) InternalValuesToCsv(fields []SchemaFieldValues) (string, error) {
+func (s *DataService) TableValuesToCsv(fields []SchemaFieldValues) (string, error) {
 	var records strings.Builder
 	writer := csv.NewWriter(&records)
 
@@ -2880,7 +2880,7 @@ func (s *DataService) DataSourceByLabel(data uuid.UUID, source string) (DataSour
 	}
 }
 
-func (s *DataService) data_storage_external_get_data(file_path string) ([]byte, error) {
+func (s *DataService) dataStorageFilesGetData(file_path string) ([]byte, error) {
 	data, err := os.ReadFile(file_path)
 	if err != nil {
 		s.logger.With(
@@ -3592,8 +3592,8 @@ type DataCreate struct {
 	Values     DataCreateValues
 }
 
-// `Values` is only valid if `Storage` is internal.
-// `Sources` is only valid if `Storage` is external.
+// Values is only valid if storage is table.
+// Sources is only valid if storage` is files.
 type DataCreateValues struct {
 	Storage DataStorage
 	Values  map[string]any
@@ -3666,11 +3666,11 @@ func (s *DataService) DataCreate(
 	for idx, datum := range data {
 		data_type_idx := slices.IndexFunc(data_types, func(dtype DataType) bool {
 			switch dtype.DataStorage() {
-			case DataStorageExternal:
-				dt := dtype.(DataTypeExternal)
+			case DataStorageFiles:
+				dt := dtype.(DataTypeFiles)
 				return dt.Id == datum.Type
-			case DataStorageInternal:
-				dt := dtype.(DataTypeInternal)
+			case DataStorageTable:
+				dt := dtype.(DataTypeTable)
 				return dt.Id == datum.Type
 			default:
 				panic("unexpected service.DataStorage")
@@ -3697,25 +3697,25 @@ func (s *DataService) DataCreate(
 
 func (s *DataService) dataCreateValues(tx pgx.Tx, data DataCreate, id uuid.UUID, data_type DataType) error {
 	switch data_type.DataStorage() {
-	case DataStorageExternal:
-		_, err := s.dataCreateValuesExternal(tx, data, id)
+	case DataStorageFiles:
+		_, err := s.dataCreateValuesFiles(tx, data, id)
 		return err
-	case DataStorageInternal:
-		dt := data_type.(DataTypeInternal)
-		return s.dataCreateValuesInternal(tx, data, id, dt)
+	case DataStorageTable:
+		dt := data_type.(DataTypeTable)
+		return s.dataCreateValuesTable(tx, data, id, dt)
 	default:
 		panic("unexpected service.DataStorage")
 	}
 }
 
-func (s *DataService) dataCreateValuesInternal(
+func (s *DataService) dataCreateValuesTable(
 	tx pgx.Tx,
 	data DataCreate,
 	id uuid.UUID,
-	data_type DataTypeInternal,
+	data_type DataTypeTable,
 ) error {
-	if data.Values.Storage != DataStorageInternal {
-		panic("values must be internal")
+	if data.Values.Storage != DataStorageTable {
+		panic("values must be table stored")
 	}
 
 	schema, valid, err := s.DataSchemaById(data_type.Schema)
@@ -3764,12 +3764,12 @@ func (s *DataService) dataCreateValuesInternal(
 	return nil
 }
 
-func (s *DataService) dataCreateValuesExternal(
+func (s *DataService) dataCreateValuesFiles(
 	tx pgx.Tx,
 	data DataCreate,
 	data_id uuid.UUID,
 ) (uuid.UUIDs, error) {
-	if data.Values.Storage != DataStorageExternal {
+	if data.Values.Storage != DataStorageFiles {
 		panic("invalid data storage")
 	}
 
@@ -3911,7 +3911,7 @@ func (s *DataService) ValidateValuesAsSchema(schema DataSchema, values map[strin
 }
 
 func (s *DataService) ValidateValuesAsSources(
-	sources []DataTypeExternalSourceRx,
+	sources []DataTypeFilesSourceRx,
 	values map[uuid.UUID]DataCreateValuesSources,
 ) error {
 	for _, src := range sources {

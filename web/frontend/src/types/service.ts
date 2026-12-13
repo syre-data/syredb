@@ -76,17 +76,17 @@ export interface PropertyQuantityValue {
 }
 export interface DataService {
 }
-export const DataStorageInternal = "internal";
-export const DataStorageExternal = "external";
-export type DataStorage = typeof DataStorageInternal | typeof DataStorageExternal;
+export const DataStorageTable = "table";
+export const DataStorageFiles = "files";
+export type DataStorage = typeof DataStorageTable | typeof DataStorageFiles;
 export const DataSourceCardinalitySingle = "single";
 export const DataSourceCardinalityMultiple = "multiple";
 export type DataSourceCardinality = typeof DataSourceCardinalitySingle | typeof DataSourceCardinalityMultiple;
-export interface DataTypeInternalStorageRx {
+export interface DataTypeTableStorageRx {
   DataType: uuid.UUIDTypes;
   Schema: uuid.UUIDTypes;
 }
-export interface DataTypeExternalSourceRx {
+export interface DataTypeFilesSourceRx {
   Id: uuid.UUIDTypes;
   DataType: uuid.UUIDTypes;
   Label: string;
@@ -104,7 +104,7 @@ export interface DataTypeRx {
   Active: boolean;
 }
 export type DataType = any;
-export interface DataTypeInternal {
+export interface DataTypeTable {
   Id: uuid.UUIDTypes;
   Creator: uuid.UUIDTypes;
   Storage: DataStorage;
@@ -113,14 +113,14 @@ export interface DataTypeInternal {
   Active: boolean;
   Schema: uuid.UUIDTypes;
 }
-export interface DataTypeExternal {
+export interface DataTypeFiles {
   Id: uuid.UUIDTypes;
   Creator: uuid.UUIDTypes;
   Storage: DataStorage;
   Label: string;
   Description: string;
   Active: boolean;
-  Sources: DataTypeExternalSourceRx[];
+  Sources: DataTypeFilesSourceRx[];
 }
 export type DataCreator = any;
 export interface DataCreatorUser {
@@ -254,8 +254,8 @@ export interface DataOriginCreate {
 }
 /**
  * DataValues represents the actual data stored.
- * Values is `[]SchemaFieldValues` if `Storage“ is `internal`,
- * `[]DataSource“ if `external`.
+ * Values is `[]SchemaFieldValues` if `Storage“ is `table`,
+ * `[]DataSource“ if `files`.
  */
 export interface DataValues {
   Data: uuid.UUIDTypes;
@@ -269,7 +269,7 @@ export interface SourceFileInfo {
   Index: number /* uint */;
 }
 /**
- * DataSource is an externally stored data source.
+ * DataSource is a files stored data source.
  * `Sources` is `SourceFileInfo` if `Cardinality` is `single` or
  * `[]SourceFileInfo` if `Cardinality` is `multiple`.
  */
@@ -279,20 +279,20 @@ export interface DataSource {
   Source: any;
 }
 /**
- * `Values` is `[]SchemaFieldValues` with all the data if `Cardinality` is single,
- * `DataValuesPreviewInternalMultiple` if multiple.
+ * Values is []SchemaFieldValues with all the data if cardinality is single,
+ * DataValuesPreviewTableMultiple if multiple.
  */
-export interface DataValuesPreviewInternal {
+export interface DataValuesPreviewTable {
   Cardinality: DataSchemaCardinality;
   Values: any;
 }
-export interface DataValuesPreviewInternalMultiple {
+export interface DataValuesPreviewTableMultiple {
   RecordCount: number /* int */;
   Values: SchemaFieldValues[];
 }
 /**
- * `Preview` is a `DataValuesPreviewInternal` if `Storage“ is internal,
- * `[]DataSource` if external.
+ * Preview is a DataValuesPreviewTable if Storage is table,
+ * []DataSource if files.
  */
 export interface DataValuesPreview {
   Storage: DataStorage;
@@ -371,8 +371,8 @@ export interface DataCreate {
   Values: DataCreateValues;
 }
 /**
- * `Values` is only valid if `Storage` is internal.
- * `Sources` is only valid if `Storage` is external.
+ * Values is only valid if storage is table.
+ * Sources is only valid if storage` is files.
  */
 export interface DataCreateValues {
   Storage: DataStorage;

@@ -28,8 +28,8 @@ import {
     DataSchemaCardinalitySingle,
     DataSourceCardinalityMultiple,
     DataSourceCardinalitySingle,
-    DataStorageExternal,
-    DataStorageInternal,
+    DataStorageFiles,
+    DataStorageTable,
     PropertyTypeBool,
     PropertyTypeString,
     ValueTypeBoolean,
@@ -43,9 +43,9 @@ import {
     type DataSchemaResources,
     type DataSourceCardinality,
     type DataType,
-    type DataTypeExternal,
-    type DataTypeExternalSourceRx,
-    type DataTypeInternal,
+    type DataTypeFiles,
+    type DataTypeFilesSourceRx,
+    type DataTypeTable,
     type Property,
     type PropertyType,
     type Visibility,
@@ -201,17 +201,17 @@ function prepareData(
         })!;
         const schema = data_schemas.get(dtype.Id)!;
         switch (dtype.Storage) {
-            case DataStorageInternal:
+            case DataStorageTable:
                 switch (schema.Cardinality) {
                     case DataSchemaCardinalitySingle:
-                        dvalues = prepareDataInternalSingle(
+                        dvalues = prepareDataTableSingle(
                             data.valuesSingle,
                             schema.Fields,
                         );
                         dvalues = Object.fromEntries(dvalues);
                         break;
                     case DataSchemaCardinalityMultiple:
-                        dvalues = prepareDataInternalMultiple(
+                        dvalues = prepareDataTableMultiple(
                             data.valuesMultiple,
                             schema.Fields,
                         );
@@ -223,8 +223,8 @@ function prepareData(
                         );
                 }
                 break;
-            case DataStorageExternal:
-                const { sources: dsources, files } = prepareDataExternal(
+            case DataStorageFiles:
+                const { sources: dsources, files } = prepareDataFiles(
                     idx,
                     data.sources,
                 );
@@ -249,7 +249,7 @@ function prepareData(
     return out;
 }
 
-function prepareDataExternal(
+function prepareDataFiles(
     idx: string,
     sources: DataSourceCreate[],
 ): {
@@ -318,7 +318,7 @@ function prepareDataProperties(properties: PropertyCreate[]): Property[] {
 }
 
 // @throws `data` and `schema` do not have same length.
-function prepareDataInternalSingle(
+function prepareDataTableSingle(
     data: any[],
     schema: DataSchemaField[],
 ): Map<string, any> {
@@ -341,7 +341,7 @@ function prepareDataInternalSingle(
 // `data` should be in row major form.
 //
 // @throws If a record and `schema` do not have same length.
-function prepareDataInternalMultiple(
+function prepareDataTableMultiple(
     data: any[],
     schema: DataSchemaField[],
 ): Map<string, any[]> {
@@ -781,11 +781,11 @@ function DatumStorage({
     cacheDataTypeSchema,
 }: DatumStorageProps) {
     switch (dataType.Storage) {
-        case DataStorageInternal:
+        case DataStorageTable:
             return (
                 <ErrorBoundary FallbackComponent={DatumStorageError}>
                     <Suspense>
-                        <DatumStorageInternal
+                        <DatumStorageTable
                             form={form}
                             idx={idx}
                             dataType={dataType}
@@ -794,13 +794,9 @@ function DatumStorage({
                     </Suspense>
                 </ErrorBoundary>
             );
-        case DataStorageExternal:
+        case DataStorageFiles:
             return (
-                <DatumStorageExternal
-                    idx={idx}
-                    dataType={dataType}
-                    form={form}
-                />
+                <DatumStorageFiles idx={idx} dataType={dataType} form={form} />
             );
         default:
             console.error(dataType);
@@ -813,21 +809,21 @@ function DatumStorageError({ error }: FallbackProps) {
     return <div>Could not load data type resources</div>;
 }
 
-interface DatumStorageInternalProps {
+interface DatumStorageTableProps {
     form: ProjectDataFormApi;
     idx: number;
-    dataType: DataTypeInternal;
+    dataType: DataTypeTable;
     cacheDataTypeSchema: (
         data_type: UUIDTypes,
         schema: DataSchemaResources,
     ) => void;
 }
-function DatumStorageInternal({
+function DatumStorageTable({
     form,
     idx,
     dataType,
     cacheDataTypeSchema,
-}: DatumStorageInternalProps) {
+}: DatumStorageTableProps) {
     const { data: schema } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DATA_SCHEMA_RESOURCES, dataType.Schema],
         queryFn: async () =>
@@ -840,7 +836,7 @@ function DatumStorageInternal({
     switch (schema.DataSchema.Cardinality) {
         case DataSchemaCardinalitySingle:
             return (
-                <DatumStorageInternalSingle
+                <DatumStorageTableSingle
                     idx={idx}
                     form={form}
                     schema={schema.DataSchema.Fields}
@@ -848,7 +844,7 @@ function DatumStorageInternal({
             );
         case DataSchemaCardinalityMultiple:
             return (
-                <DatumStorageInternalMultipleManual
+                <DatumStorageTableMultipleManual
                     form={form}
                     idx={idx}
                     schema={schema.DataSchema.Fields}
@@ -859,16 +855,16 @@ function DatumStorageInternal({
     }
 }
 
-interface DatumStorageInternalSingleProps {
+interface DatumStorageTableSingleProps {
     idx: number;
     form: ProjectDataFormApi;
     schema: DataSchemaField[];
 }
-function DatumStorageInternalSingle({
+function DatumStorageTableSingle({
     idx,
     form,
     schema,
-}: DatumStorageInternalSingleProps) {
+}: DatumStorageTableSingleProps) {
     useEffect(() => {
         form.setFieldValue(
             `data[${idx}].valuesSingle`,
@@ -952,23 +948,23 @@ function DatumStorageInternalSingle({
     );
 }
 
-enum InternalMultipleViewMode {
+enum TableMultipleViewMode {
     Table = "table",
     Text = "text",
 }
 
-interface DatumStorageInternalMultipleProps {
+interface DatumStorageTableMultipleProps {
     form: ProjectDataFormApi;
     idx: number;
     schema: DataSchemaField[];
 }
-function DatumStorageInternalMultipleManual({
+function DatumStorageTableMultipleManual({
     form,
     idx,
     schema,
-}: DatumStorageInternalMultipleProps) {
-    const [mode, setMode] = useState<InternalMultipleViewMode>(
-        InternalMultipleViewMode.Table,
+}: DatumStorageTableMultipleProps) {
+    const [mode, setMode] = useState<TableMultipleViewMode>(
+        TableMultipleViewMode.Table,
     );
 
     useEffect(() => {
@@ -980,18 +976,18 @@ function DatumStorageInternalMultipleManual({
 
     let view;
     switch (mode) {
-        case InternalMultipleViewMode.Table:
+        case TableMultipleViewMode.Table:
             view = (
-                <DatumStorageInternalMultipleManualTable
+                <DatumStorageTableMultipleManualTable
                     form={form}
                     idx={idx}
                     schema={schema}
                 />
             );
             break;
-        case InternalMultipleViewMode.Text:
+        case TableMultipleViewMode.Text:
             view = (
-                <DatumStorageInternalMultipleManualTextarea
+                <DatumStorageTableMultipleManualTextarea
                     form={form}
                     idx={idx}
                 />
@@ -1004,24 +1000,21 @@ function DatumStorageInternalMultipleManual({
     return (
         <div>
             <div className="py-1">
-                <InternalMultipleViewModeToggle
-                    value={mode}
-                    onChange={setMode}
-                />
+                <TableMultipleViewModeToggle value={mode} onChange={setMode} />
             </div>
             {view}
         </div>
     );
 }
 
-interface InternalMultipleViewModeToggleProps {
-    value: InternalMultipleViewMode;
-    onChange: (mode: InternalMultipleViewMode) => void;
+interface TableMultipleViewModeToggleProps {
+    value: TableMultipleViewMode;
+    onChange: (mode: TableMultipleViewMode) => void;
 }
-function InternalMultipleViewModeToggle({
+function TableMultipleViewModeToggle({
     value,
     onChange,
-}: InternalMultipleViewModeToggleProps) {
+}: TableMultipleViewModeToggleProps) {
     const iconClass =
         "text-secondary \
         peer-checked:bg-primary-700 dark:peer-checked:bg-primary-500 \
@@ -1038,9 +1031,9 @@ function InternalMultipleViewModeToggle({
             >
                 <input
                     type="radio"
-                    checked={value === InternalMultipleViewMode.Table}
+                    checked={value === TableMultipleViewMode.Table}
                     className="hidden peer"
-                    onChange={(_) => onChange(InternalMultipleViewMode.Table)}
+                    onChange={(_) => onChange(TableMultipleViewMode.Table)}
                 />
                 <span className="sr-only">"Table"</span>
                 <span className={iconClass}>
@@ -1054,9 +1047,9 @@ function InternalMultipleViewModeToggle({
                 <input
                     type="radio"
                     name="visibility"
-                    checked={value === InternalMultipleViewMode.Text}
+                    checked={value === TableMultipleViewMode.Text}
                     className="hidden peer"
-                    onChange={(_) => onChange(InternalMultipleViewMode.Text)}
+                    onChange={(_) => onChange(TableMultipleViewMode.Text)}
                 />
                 <span className="sr-only">Text</span>
                 <span className={iconClass}>
@@ -1070,16 +1063,16 @@ function InternalMultipleViewModeToggle({
 const classTableBorderColors = "border-gray-700 dark:border-gray-300";
 const classTablePadding = "px-1 py-0.5";
 
-interface DatumStorageInternalMultipleTableProps {
+interface DatumStorageTableMultipleTableProps {
     form: ProjectDataFormApi;
     idx: number;
     schema: DataSchemaField[];
 }
-function DatumStorageInternalMultipleManualTable({
+function DatumStorageTableMultipleManualTable({
     form,
     idx,
     schema,
-}: DatumStorageInternalMultipleTableProps) {
+}: DatumStorageTableMultipleTableProps) {
     return (
         <div>
             <table>
@@ -1140,7 +1133,7 @@ function DatumStorageInternalMultipleManualTable({
                     >
                         {(values) =>
                             values.value.map((_row, rdx) => (
-                                <DatumStorageInternalMultipleManualTableRow
+                                <DatumStorageTableMultipleManualTableRow
                                     key={rdx}
                                     form={form}
                                     idx={idx}
@@ -1167,18 +1160,18 @@ function DatumStorageInternalMultipleManualTable({
     );
 }
 
-interface DatumStorageInternalMultipleTableRowProps {
+interface DatumStorageTableMultipleTableRowProps {
     form: ProjectDataFormApi;
     idx: number;
     rdx: number;
     schema: DataSchemaField[];
 }
-function DatumStorageInternalMultipleManualTableRow({
+function DatumStorageTableMultipleManualTableRow({
     form,
     idx,
     rdx,
     schema,
-}: DatumStorageInternalMultipleTableRowProps) {
+}: DatumStorageTableMultipleTableRowProps) {
     function remove_row(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
             return;
@@ -1357,14 +1350,14 @@ function InputFieldManual({ field, ...props }: InputFieldManualProps) {
     return <input type={input_type} {...props} />;
 }
 
-interface DatumStorageInternalMultipleTextareaProps {
+interface DatumStorageTableMultipleTextareaProps {
     form: ProjectDataFormApi;
     idx: number;
 }
-function DatumStorageInternalMultipleManualTextarea({
+function DatumStorageTableMultipleManualTextarea({
     idx,
     form,
-}: DatumStorageInternalMultipleTextareaProps) {
+}: DatumStorageTableMultipleTextareaProps) {
     const [text, setText] = useState("");
     useEffect(() => {
         const values = form.state.values.data[idx]!.valuesMultiple;
@@ -1400,16 +1393,12 @@ function DatumStorageInternalMultipleManualTextarea({
     );
 }
 
-interface DataStorageExternalProps {
+interface DataStorageFilesProps {
     idx: number;
     form: ProjectDataFormApi;
-    dataType: DataTypeExternal;
+    dataType: DataTypeFiles;
 }
-function DatumStorageExternal({
-    idx,
-    form,
-    dataType,
-}: DataStorageExternalProps) {
+function DatumStorageFiles({ idx, form, dataType }: DataStorageFilesProps) {
     useEffect(() => {
         const sources = dataType.Sources.map((source) => {
             return {
@@ -1450,7 +1439,7 @@ interface DataSourceProps {
     form: ProjectDataFormApi;
     idx: number;
     sdx: number;
-    source: DataTypeExternalSourceRx;
+    source: DataTypeFilesSourceRx;
 }
 function DataSource({ form, idx, sdx, source }: DataSourceProps) {
     let cardinality_icon;

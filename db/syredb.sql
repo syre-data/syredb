@@ -354,7 +354,8 @@ CREATE TABLE IF NOT EXISTS data_creator_user_ (
 
 CREATE TABLE IF NOT EXISTS data_creator_transform_ (
     _data UUID REFERENCES data_(_id) PRIMARY KEY,
-    _creator UUID REFERENCES data_type_transform_(_id) NOT NULL
+    _creator UUID REFERENCES data_type_transform_(_id) NOT NULL,
+    _cmd_revision INT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS data_relation_ (
