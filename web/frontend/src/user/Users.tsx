@@ -9,9 +9,14 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import * as common from "../common";
 import classNames from "classnames";
 import { StandardError } from "@/components";
-import { DbPermissionUserCreate, type User } from "@/types";
+import {
+    AccountStatusActive,
+    DbPermissionUserCreate,
+    type User,
+} from "@/types";
 import { MainNav, PageUsers } from "@/components/Nav";
 import { Context } from "@/AppStateContext";
+import Icon from "../icon";
 
 export default function Users() {
     const ctx = useContext(Context);
@@ -82,6 +87,14 @@ function UserList() {
 
     return (
         <table className="table-std">
+            <thead>
+                <tr>
+                    <th></th>
+                    <th></th>
+                    <th></th>
+                    <th></th>
+                </tr>
+            </thead>
             <tbody>
                 {usersOptimistic.map((user) => (
                     <UserItem
@@ -111,10 +124,23 @@ function UserItem({ user }: UserItemProps) {
                 "text-secondary": user.AccountStatus != "active",
             })}
         >
-            <td className="whitespace-nowrap font-semibold w-0">
+            <th className="whitespace-nowrap font-semibold w-0">
                 {user.Email}
-            </td>
+            </th>
             <td className="whitespace-nowrap w-0">{user.Name}</td>
+            <td>
+                {user.AccountStatus === AccountStatusActive ? (
+                    <Icon.CircleCheck
+                        className="inline-block align-middle text-green-700"
+                        title="Active"
+                    />
+                ) : (
+                    <Icon.CircleX
+                        className="inline-block align-middle"
+                        title="Deactivated"
+                    />
+                )}
+            </td>
             <td>
                 <div className="invisible group-hover:visible flex gap-1">
                     <Link
