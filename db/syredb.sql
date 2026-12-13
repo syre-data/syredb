@@ -123,8 +123,8 @@ CREATE TABLE IF NOT EXISTS data_schema_field_ (
 );
 
 CREATE TYPE data_source_storage AS ENUM (
-    'internal', 
-    'external'
+    'table', 
+    'files'
 );
 
 CREATE TABLE IF NOT EXISTS data_type_ (
@@ -160,11 +160,14 @@ CREATE TABLE IF NOT EXISTS data_type_source_ (
 );
 
 CREATE TABLE IF NOT EXISTS data_type_transform_cmd_ (
-    _id UUID DEFAULT uuidv7() PRIMARY KEY,
+    _id UUID DEFAULT uuidv7(),
+    _revision INT DEFAULT 1 NOT NULL,
     _creator UUID REFERENCES user_(_id) NOT NULL,
     _path VARCHAR(2048) NOT NULL UNIQUE,
     _cmd VARCHAR(1024) NOT NULL,
-    _args VARCHAR(64)[] DEFAULT array[]::varchar[]
+    _args VARCHAR(64)[] DEFAULT array[]::varchar[],
+    description TEXT,
+    PRIMARY KEY (_id, _revision)
 );
 
 CREATE TABLE IF NOT EXISTS data_type_transform_ (
@@ -172,20 +175,14 @@ CREATE TABLE IF NOT EXISTS data_type_transform_ (
     _creator UUID REFERENCES user_(_id) NOT NULL,
     _source UUID REFERENCES data_type_(_id) NOT NULL,
     _destination UUID REFERENCES data_type_(_id) NOT NULL,
-    cmd UUID REFERENCES data_type_transform_cmd_(_id) NOT NULL,
+    _cmd UUID NOT NULL,
+    _cmd_revision INT DEFAULT 1 NOT NULL,
     active boolean DEFAULT true NOT NULL,
     label VARCHAR(128) NOT NULL,
-    description TEXT
+    description TEXT,
+    FOREIGN KEY (_cmd, _cmd_revision)
+        REFERENCES data_type_transform_cmd_(_id, _revision)
 );
-
--- CREATE TABLE IF NOT EXISTS _transform_script_history_ (
---     _id UUID PRIMARY KEY,
---     _data_type_transform UUID REFERENCES data_type_transform_(_id),
---     _path VARCHAR(1024) NOT NULL UNIQUE,
---     _cmd VARCHAR(1024) NOT NULL,
---     _args VARCHAR(64)[] DEFAULT array[]::varchar[],
---     _expiration TIMESTAMP(3) WITH TIME ZONE NOT NULL
--- );
 
 CREATE TYPE data_creator_type AS ENUM (
     'user',
@@ -196,6 +193,7 @@ CREATE TABLE IF NOT EXISTS data_ (
     _id UUID DEFAULT uuidv7() PRIMARY KEY,
     _type UUID REFERENCES data_type_(_id) NOT NULL,
     _creator_type data_creator_type NOT NULL,
+    _revision INT DEFAULT 1 NOT NULL,
     timestamp TIMESTAMP(3) WITH TIME ZONE NOT NULL,
     visibility visibility DEFAULT 'private' NOT NULL
 );
@@ -204,17 +202,27 @@ CREATE TABLE IF NOT EXISTS data_property_ (
     _data UUID REFERENCES data_(_id) NOT NULL,
     _key VARCHAR(512) NOT NULL,
     _type property_type NOT NULL,
+    _data_revision_from INT NOT NULL,
+    _data_revision_to INT,
     value JSONB NOT NULL,
-    PRIMARY KEY (_data, _key)
+    PRIMARY KEY (_data, _key, _data_revision_from)
 );
 
 CREATE TABLE IF NOT EXISTS data_note_ (
     _id UUID DEFAULT uuidv7() PRIMARY KEY,
     _data UUID REFERENCES data_(_id) NOT NULL,
     _creator UUID REFERENCES user_(_id) NOT NULL,
+    visibility visibility DEFAULT 'private' NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS data_note_content_ (
+    _id UUID REFERENCES data_note_(_id) NOT NULL,
+    _creator UUID REFERENCES user_(_id) NOT NULL,
+    _data_revision_from INT NOT NULL,
+    _data_revision_to INT,
     timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL, 
-    visibility visibility DEFAULT 'private' NOT NULL,
-    content TEXT NOT NULL
+    content TEXT NOT NULL,
+    PRIMARY KEY (_id, _data_revision_from)
 );
 
 CREATE TABLE IF NOT EXISTS _data_permission_ (
@@ -355,104 +363,6 @@ CREATE TABLE IF NOT EXISTS data_relation_ (
     PRIMARY KEY (_parent, _child)
 );
 
-CREATE TABLE IF NOT EXISTS data_group_ (
-    _id UUID DEFAULT uuidv7() PRIMARY KEY,
-    _creator UUID REFERENCES user_(_id) NOT NULL,
-    visibility visibility DEFAULT 'private' NOT NULL,
-    frozen boolean DEFAULT false NOT NULL -- indicates no more changes are allowed to the group
-);
-
-CREATE TABLE IF NOT EXISTS data_group_property_ (
-    _group UUID REFERENCES data_group_(_id) NOT NULL,
-    _key VARCHAR(512) NOT NULL,
-    _type property_type NOT NULL,
-    value JSONB NOT NULL,
-    PRIMARY KEY (_group, _key)
-);
-
--- CREATE TABLE IF NOT EXISTS _data_group_property_history_ (
---     _group UUID REFERENCES data_group_(_id) NOT NULL,
---     _key VARCHAR(512) NOT NULL,
---     _version INT NOT NULL,
---     value JSONB NOT NULL,
---     PRIMARY KEY (_group, _key, _version)
--- );
-
-CREATE TABLE IF NOT EXISTS data_group_note_ (
-    _id UUID DEFAULT uuidv7() PRIMARY KEY,
-    _group UUID REFERENCES data_group_(_id) NOT NULL,
-    _creator UUID REFERENCES user_(_id) NOT NULL,
-    timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL,
-    visibility visibility DEFAULT 'private' NOT NULL,
-    content TEXT NOT NULL
-);
-
--- CREATE TABLE IF NOT EXISTS _data_group_note_history_ (
---     _note UUID REFERENCES data_group_note_(_id) NOT NULL,
---     _version INT NOT NULL,
---     _content TEXT NOT NULL,
---     _editor UUID REFERENCES user_(_id) NOT NULL,
---     _timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL,
---     PRIMARY KEY (_note, _version)
--- );
-
-CREATE TABLE IF NOT EXISTS _data_group_permission_ (
-    _id VARCHAR(128) PRIMARY KEY,
-    label VARCHAR(128) UNIQUE NOT NULL,
-    description TEXT
-);
-INSERT INTO _data_group_permission_ (_id, label, description) VALUES
-    ('owner', 'Owner', 'Full permissions'),
-    ('read', 'Read', 'Data group is visible'), 
-    ('membership_modify', 'Modify membership', 'Add or remove data to the group'), 
-    ('note_create', 'Create note', 'Create notes for the group'), 
-    ('properties_modify', 'Modify properties', 'Add, remove, and modify group properties');
-
-CREATE TABLE IF NOT EXISTS data_group_user_permission_ (
-    _group UUID REFERENCES data_group_(_id) NOT NULL,
-    _user UUID REFERENCES user_(_id) NOT NULL,
-    _permission VARCHAR(128) REFERENCES _data_group_permission_(_id) NOT NULL,
-    PRIMARY KEY (_group, _user, _permission)
-);
-
-CREATE OR REPLACE FUNCTION enforce_data_group_has_owner()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-DECLARE group_id UUID;
-BEGIN group_id := COALESCE(NEW._group, OLD._group);
-    IF NOT EXISTS (
-        SELECT 1 FROM data_group_user_permission_
-        WHERE _group = group_id AND _permission = 'owner'
-    ) THEN
-        RAISE EXCEPTION 'DATA_GROUP_WITH_NO_OWNER (%s)', group_id;
-    END IF;
-    RETURN NULL;
-END;
-$$;
-
-CREATE CONSTRAINT TRIGGER data_group_must_have_owner
-AFTER INSERT OR UPDATE OR DELETE
-ON data_group_user_permission_
-DEFERRABLE INITIALLY DEFERRED
-FOR EACH ROW
-EXECUTE FUNCTION enforce_data_group_has_owner();
-
--- TODO: Check data does not exist in child of group.
--- If adding data to a child group, move it instead.
-CREATE TABLE IF NOT EXISTS data_group_membership_ (
-    _group UUID REFERENCES data_group_(_id),
-    _data UUID REFERENCES data_(_id),
-    PRIMARY KEY(_group, _data)
-);
-
--- TODO: Ensure DAG
-CREATE TABLE IF NOT EXISTS data_group_relation_ (
-    _parent UUID REFERENCES data_group_(_id) NOT NULL,
-    _child UUID REFERENCES data_group_(_id) NOT NULL,
-    PRIMARY KEY (_parent, _child)
-);
-
 CREATE TABLE IF NOT EXISTS project_ (
     _id UUID DEFAULT uuidv7() PRIMARY KEY,
     _creator UUID REFERENCES user_(_id) NOT NULL,
@@ -508,75 +418,155 @@ CREATE TABLE IF NOT EXISTS project_data_tag_ (
     PRIMARY KEY (_project, _data, _tag)
 );
 
-CREATE TABLE IF NOT EXISTS project_data_property_ (
-    _project UUID REFERENCES project_(_id) NOT NULL,
-    _data UUID REFERENCES data_(_id) NOT NULL,
-    _key VARCHAR(512) NOT NULL,
-    _type property_type NOT NULL,
-    value JSONB NOT NULL,
-    PRIMARY KEY (_project, _data, _key)
-);
-
-CREATE TABLE IF NOT EXISTS project_data_note_ (
-    _id UUID DEFAULT uuidv7() PRIMARY KEY,
-    _project UUID REFERENCES project_(_id) NOT NULL,
-    _data UUID REFERENCES data_(_id) NOT NULL,
-    _creator UUID REFERENCES user_(_id) NOT NULL,
-    timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL, 
-    visibility visibility DEFAULT 'private' NOT NULL,
-    content TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS project_data_group_tag_ (
-    _project UUID REFERENCES project_(_id) NOT NULL,
-    _group UUID REFERENCES data_group_(_id) NOT NULL,
-    _tag VARCHAR(64) NOT NULL,
-    PRIMARY KEY (_project, _group, _tag)
-);
-
-CREATE TABLE IF NOT EXISTS project_data_group_note_ (
-    _id UUID DEFAULT uuidv7() PRIMARY KEY,
-    _project UUID REFERENCES project_(_id) NOT NULL,
-    _group UUID REFERENCES data_group_(_id) NOT NULL,
-    _creator UUID REFERENCES user_(_id) NOT NULL,
-    timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL,
-    visibility visibility DEFAULT 'private' NOT NULL,
-    content TEXT NOT NULL
-);
-
--- CREATE TABLE IF NOT EXISTS _project_data_group_note_history_ (
---     _note UUID REFERENCES project_data_group_note_(_id) NOT NULL,
---     _version INT NOT NULL,
---     _content TEXT NOT NULL,
---     _editor UUID REFERENCES user_(_id) NOT NULL,
---     _timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL,
---     PRIMARY KEY (_note, _version)
+-- CREATE TABLE IF NOT EXISTS data_group_ (
+--     _id UUID DEFAULT uuidv7() PRIMARY KEY,
+--     _creator UUID REFERENCES user_(_id) NOT NULL,
+--     visibility visibility DEFAULT 'private' NOT NULL,
+--     frozen boolean DEFAULT false NOT NULL -- indicates no more changes are allowed to the group
 -- );
 
-CREATE TABLE IF NOT EXISTS project_data_group_membership_ (
-    _project UUID REFERENCES project_(_id) NOT NULL,
-    _group UUID REFERENCES data_group_(_id) NOT NULL,
-    _creator UUID REFERENCES user_(_id) NOT NULL,
-    _timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL,  
-    label VARCHAR(512) NOT NULL,
-    PRIMARY KEY (_project, _group),
-    UNIQUE (_project, label)
-);
+-- CREATE TABLE IF NOT EXISTS data_group_property_ (
+--     _group UUID REFERENCES data_group_(_id) NOT NULL,
+--     _key VARCHAR(512) NOT NULL,
+--     _type property_type NOT NULL,
+--     value JSONB NOT NULL,
+--     PRIMARY KEY (_group, _key)
+-- );
 
-CREATE TABLE IF NOT EXISTS _project_data_group_permission_ (
-    _id VARCHAR(128) PRIMARY KEY,
-    label VARCHAR(128) UNIQUE NOT NULL,
-    description TEXT
-);
-INSERT INTO _project_data_group_permission_ (_id, label, description) VALUES
-    ('label_modify', 'Modify label', 'Change the data group label'),
-    ('tags_modify', 'Modify tags', 'Add or remove tags'),
-    ('properties_modify', 'Modify properties', 'Add, remove, or change group properties');
+-- CREATE TABLE IF NOT EXISTS _data_group_property_history_ (
+--     _group UUID REFERENCES data_group_(_id) NOT NULL,
+--     _key VARCHAR(512) NOT NULL,
+--     _version INT NOT NULL,
+--     value JSONB NOT NULL,
+--     PRIMARY KEY (_group, _key, _version)
+-- );
 
-CREATE TABLE IF NOT EXISTS project_data_group_user_permission_ (
-    _project UUID REFERENCES project_(_id) NOT NULL,
-    _group UUID REFERENCES data_group_(_id) NOT NULL,
-    _user UUID REFERENCES user_(_id) NOT NULL,
-    _permission VARCHAR(128) REFERENCES _project_data_group_permission_(_id) NOT NULL,
-    PRIMARY KEY (_project, _group, _user, _permission)
-);
+-- CREATE TABLE IF NOT EXISTS data_group_note_ (
+--     _id UUID DEFAULT uuidv7() PRIMARY KEY,
+--     _group UUID REFERENCES data_group_(_id) NOT NULL,
+--     _creator UUID REFERENCES user_(_id) NOT NULL,
+--     timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL,
+--     visibility visibility DEFAULT 'private' NOT NULL,
+--     content TEXT NOT NULL
+-- );
+
+-- CREATE TABLE IF NOT EXISTS _data_group_permission_ (
+--     _id VARCHAR(128) PRIMARY KEY,
+--     label VARCHAR(128) UNIQUE NOT NULL,
+--     description TEXT
+-- );
+-- INSERT INTO _data_group_permission_ (_id, label, description) VALUES
+--     ('owner', 'Owner', 'Full permissions'),
+--     ('read', 'Read', 'Data group is visible'), 
+--     ('membership_modify', 'Modify membership', 'Add or remove data to the group'), 
+--     ('note_create', 'Create note', 'Create notes for the group'), 
+--     ('properties_modify', 'Modify properties', 'Add, remove, and modify group properties');
+
+-- CREATE TABLE IF NOT EXISTS data_group_user_permission_ (
+--     _group UUID REFERENCES data_group_(_id) NOT NULL,
+--     _user UUID REFERENCES user_(_id) NOT NULL,
+--     _permission VARCHAR(128) REFERENCES _data_group_permission_(_id) NOT NULL,
+--     PRIMARY KEY (_group, _user, _permission)
+-- );
+
+-- CREATE OR REPLACE FUNCTION enforce_data_group_has_owner()
+-- RETURNS TRIGGER
+-- LANGUAGE plpgsql
+-- AS $$
+-- DECLARE group_id UUID;
+-- BEGIN group_id := COALESCE(NEW._group, OLD._group);
+--     IF NOT EXISTS (
+--         SELECT 1 FROM data_group_user_permission_
+--         WHERE _group = group_id AND _permission = 'owner'
+--     ) THEN
+--         RAISE EXCEPTION 'DATA_GROUP_WITH_NO_OWNER (%s)', group_id;
+--     END IF;
+--     RETURN NULL;
+-- END;
+-- $$;
+
+-- CREATE CONSTRAINT TRIGGER data_group_must_have_owner
+-- AFTER INSERT OR UPDATE OR DELETE
+-- ON data_group_user_permission_
+-- DEFERRABLE INITIALLY DEFERRED
+-- FOR EACH ROW
+-- EXECUTE FUNCTION enforce_data_group_has_owner();
+
+-- -- TODO: Check data does not exist in child of group.
+-- -- If adding data to a child group, move it instead.
+-- CREATE TABLE IF NOT EXISTS data_group_membership_ (
+--     _group UUID REFERENCES data_group_(_id),
+--     _data UUID REFERENCES data_(_id),
+--     PRIMARY KEY(_group, _data)
+-- );
+
+-- -- TODO: Ensure DAG
+-- CREATE TABLE IF NOT EXISTS data_group_relation_ (
+--     _parent UUID REFERENCES data_group_(_id) NOT NULL,
+--     _child UUID REFERENCES data_group_(_id) NOT NULL,
+--     PRIMARY KEY (_parent, _child)
+-- );
+
+-- CREATE TABLE IF NOT EXISTS project_data_property_ (
+--     _project UUID REFERENCES project_(_id) NOT NULL,
+--     _data UUID REFERENCES data_(_id) NOT NULL,
+--     _key VARCHAR(512) NOT NULL,
+--     _type property_type NOT NULL,
+--     value JSONB NOT NULL,
+--     PRIMARY KEY (_project, _data, _key)
+-- );
+
+-- CREATE TABLE IF NOT EXISTS project_data_note_ (
+--     _id UUID DEFAULT uuidv7() PRIMARY KEY,
+--     _project UUID REFERENCES project_(_id) NOT NULL,
+--     _data UUID REFERENCES data_(_id) NOT NULL,
+--     _creator UUID REFERENCES user_(_id) NOT NULL,
+--     timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL, 
+--     visibility visibility DEFAULT 'private' NOT NULL,
+--     content TEXT NOT NULL
+-- );
+
+-- CREATE TABLE IF NOT EXISTS project_data_group_tag_ (
+--     _project UUID REFERENCES project_(_id) NOT NULL,
+--     _group UUID REFERENCES data_group_(_id) NOT NULL,
+--     _tag VARCHAR(64) NOT NULL,
+--     PRIMARY KEY (_project, _group, _tag)
+-- );
+
+-- CREATE TABLE IF NOT EXISTS project_data_group_note_ (
+--     _id UUID DEFAULT uuidv7() PRIMARY KEY,
+--     _project UUID REFERENCES project_(_id) NOT NULL,
+--     _group UUID REFERENCES data_group_(_id) NOT NULL,
+--     _creator UUID REFERENCES user_(_id) NOT NULL,
+--     timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL,
+--     visibility visibility DEFAULT 'private' NOT NULL,
+--     content TEXT NOT NULL
+-- );
+
+-- CREATE TABLE IF NOT EXISTS project_data_group_membership_ (
+--     _project UUID REFERENCES project_(_id) NOT NULL,
+--     _group UUID REFERENCES data_group_(_id) NOT NULL,
+--     _creator UUID REFERENCES user_(_id) NOT NULL,
+--     _timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL,  
+--     label VARCHAR(512) NOT NULL,
+--     PRIMARY KEY (_project, _group),
+--     UNIQUE (_project, label)
+-- );
+
+-- CREATE TABLE IF NOT EXISTS _project_data_group_permission_ (
+--     _id VARCHAR(128) PRIMARY KEY,
+--     label VARCHAR(128) UNIQUE NOT NULL,
+--     description TEXT
+-- );
+-- INSERT INTO _project_data_group_permission_ (_id, label, description) VALUES
+--     ('label_modify', 'Modify label', 'Change the data group label'),
+--     ('tags_modify', 'Modify tags', 'Add or remove tags'),
+--     ('properties_modify', 'Modify properties', 'Add, remove, or change group properties');
+
+-- CREATE TABLE IF NOT EXISTS project_data_group_user_permission_ (
+--     _project UUID REFERENCES project_(_id) NOT NULL,
+--     _group UUID REFERENCES data_group_(_id) NOT NULL,
+--     _user UUID REFERENCES user_(_id) NOT NULL,
+--     _permission VARCHAR(128) REFERENCES _project_data_group_permission_(_id) NOT NULL,
+--     PRIMARY KEY (_project, _group, _user, _permission)
+-- );
