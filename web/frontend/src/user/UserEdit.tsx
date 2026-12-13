@@ -3,9 +3,7 @@ import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
     Suspense,
     useContext,
-    useEffect,
     useState,
-    type ChangeEvent,
     type MouseEvent,
     type SubmitEvent,
 } from "react";
@@ -18,16 +16,21 @@ import app_service from "@/service/app.service";
 import user_service from "@/service/user.service";
 import isEmail from "validator/lib/isEmail";
 import { StatusCodes } from "http-status-codes";
-import Icon from "@/icon";
 import { Context } from "@/AppStateContext";
 import {
     APP_ERR_EMAIL_NOT_SENT,
     DbPermissionOwner,
     DbPermissionUserModify,
+    type AccountStatus,
+    type DbPermission,
     type User,
 } from "@/types";
 import { toast } from "sonner";
-import type { AppError } from "@/errors";
+import { AppError } from "@/errors";
+import { useForm } from "@tanstack/react-form";
+import { FormInputError } from "@/components/Error";
+import DbPermissionsFieldset from "./DbPermissionsFieldset";
+import { AccountStatusFormToggle } from "./AccountStatus";
 
 export default function () {
     const { user_id: user_id_value } = useParams();
@@ -48,11 +51,14 @@ export default function () {
     }
 
     return (
-        <ErrorBoundary FallbackComponent={UserEditError}>
-            <Suspense fallback={<Loading />}>
-                <UserEdit user_id={user_id} />
-            </Suspense>
-        </ErrorBoundary>
+        <main>
+            <h1 className="title text-xl font-bold px-4 py-2">Edit user</h1>
+            <ErrorBoundary FallbackComponent={UserEditError}>
+                <Suspense fallback={<Loading />}>
+                    <UserEdit user_id={user_id} />
+                </Suspense>
+            </ErrorBoundary>
+        </main>
     );
 }
 
@@ -65,28 +71,95 @@ function UserEditError({ error, resetErrorBoundary }: FallbackProps) {
         />
     );
 }
+interface UserEditFormValues {
+    email: string;
+    name: string;
+    accountStatus: AccountStatus;
+    dbPermissions: DbPermission[];
+}
+
+function useFormUserEdit(user: User, defaultValues: UserEditFormValues) {
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
+
+    return useForm({
+        defaultValues,
+        onSubmit: async ({ value, createErrorMap }) => {
+            if (!isEmail(value.email)) {
+                return createErrorMap({
+                    fields: {
+                        email: "Invalid email",
+                    },
+                });
+            }
+
+            let dbPermissions = value.dbPermissions;
+            if (value.dbPermissions.includes(DbPermissionOwner)) {
+                dbPermissions = [DbPermissionOwner];
+            }
+
+            const update = {
+                Id: user.Id,
+                AccountStatus: value.accountStatus,
+                Email: value.email,
+                Name: value.name,
+                DbPermissions: dbPermissions,
+            };
+
+            return user_service
+                .userUpdate(update)
+                .then((_) => {
+                    queryClient.invalidateQueries({
+                        queryKey: [
+                            common.QUERY_KEY_USER,
+                            common.uuidToString(user.Id),
+                        ],
+                    });
+                    toast.success("User updated");
+                    navigate(-1);
+                })
+                .catch((err) => {
+                    if (
+                        err instanceof AppError &&
+                        err.status === StatusCodes.CONFLICT
+                    ) {
+                        return createErrorMap({
+                            fields: {
+                                email: "Email already exists",
+                            },
+                            form: "User already exists.",
+                        });
+                    }
+
+                    return createErrorMap({
+                        form: err instanceof Error ? err.message : String(err),
+                    });
+                });
+        },
+    });
+}
 
 interface UserEditProps {
     user_id: uuid.UUIDTypes;
 }
 function UserEdit({ user_id }: UserEditProps) {
     const { data: user } = useSuspenseQuery({
-        queryKey: [common.QUERY_KEY_USER, user_id],
+        queryKey: [common.QUERY_KEY_USER, common.uuidToString(user_id)],
         queryFn: async () => user_service.user(user_id),
     });
-    const { data: db_permissions } = useSuspenseQuery({
+    const { data: dbPermissions } = useSuspenseQuery({
         queryKey: [common.QUERY_KEY_DB_PERMISSIONS],
         queryFn: app_service.dbPermissions,
     });
-    const queryClient = useQueryClient();
-
     const navigate = useNavigate();
-    const [error, setError] = useState("");
-    const [pending, setPending] = useState(false);
 
-    const owner_permission = db_permissions.find(
-        (permission) => permission.Id === DbPermissionOwner,
-    )!;
+    const defaultValues: UserEditFormValues = {
+        email: user.Email,
+        name: user.Name,
+        accountStatus: user.AccountStatus,
+        dbPermissions: user.DbPermissions,
+    };
+    const form = useFormUserEdit(user, defaultValues);
 
     function cancel(e: MouseEvent<HTMLButtonElement>) {
         if (e.button != common.MouseButton.Primary) {
@@ -96,244 +169,156 @@ function UserEdit({ user_id }: UserEditProps) {
         navigate(-1);
     }
 
-    function disable_standard_db_permissions(disable: boolean) {
-        const others = document.querySelectorAll(
-            "input[name='permission'][data-standard-permission]",
-        ) as NodeListOf<HTMLInputElement>;
-        for (const other of others) {
-            other.disabled = disable;
-        }
-    }
-
-    function owner_permission_toggled(e: ChangeEvent<HTMLInputElement>) {
-        const disable_standard = e.target.checked;
-        disable_standard_db_permissions(disable_standard);
-    }
-
-    useEffect(
-        () =>
-            disable_standard_db_permissions(
-                user.DbPermissions.includes(
-                    common.db_permission_id_string_to_variant(
-                        owner_permission.Id,
-                    )!,
-                ),
-            ),
-        [],
-    );
-
     async function update_user(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
-        setError("");
-        const btn_submit = document.getElementById(
-            "submit",
-        )! as HTMLButtonElement;
-        const emailInput = document.getElementById(
-            "email",
-        )! as HTMLInputElement;
-        btn_submit.disabled = true;
-        emailInput.setCustomValidity("");
-
-        const data = new FormData(e.target as HTMLFormElement);
-        const email = data.get("email")!.toString();
-        const name = data.get("name")!.toString();
-        const permission_values = data
-            .getAll("permission")
-            .map((permission) =>
-                common.db_permission_id_string_to_variant(
-                    permission.toString(),
-                ),
-            );
-
-        if (!isEmail(email)) {
-            emailInput.setCustomValidity("Invalid email");
-            emailInput.reportValidity();
-            return;
-        }
-
-        for (const permission of permission_values) {
-            if (permission === undefined) {
-                const input = document.getElementById(
-                    `permission-${permission}`,
-                ) as HTMLInputElement | null;
-                if (input === null) {
-                    console.error(`invalid db permission: ${permission}`);
-                    return;
-                }
-
-                input.setCustomValidity("Invalid value");
-                return;
-            }
-        }
-        const permissions = permission_values.filter(
-            // user for typing
-            (permission) => permission !== undefined,
-        );
-
-        const update = {
-            Id: user.Id,
-            AccountStatus: user.AccountStatus,
-            Email: email,
-            Name: name,
-            DbPermissions: permissions,
-        };
-
-        setPending(true);
-        await user_service
-            .userUpdate(update)
-            .then(async (_) => {
-                queryClient.invalidateQueries({
-                    queryKey: [common.QUERY_KEY_USER, user.Id.toString()],
-                });
-                toast.success("User updated");
-                return navigate(-1);
-            })
-            .catch((err) => {
-                if (err.status == StatusCodes.CONFLICT) {
-                    setError("User already exists.");
-                    emailInput.setCustomValidity("Email already exists");
-                    emailInput.reportValidity();
-                    btn_submit.disabled = false;
-                    emailInput.setCustomValidity("");
-                    return;
-                }
-
-                setError(err.message);
-            })
-            .finally(() => {
-                btn_submit.disabled = false;
-                setPending(false);
-            });
+        await form.handleSubmit();
     }
 
+    const canAssignDbOwner =
+        dbPermissions.find(
+            (permission) => permission.Id === DbPermissionOwner,
+        ) !== undefined;
     return (
         <div>
-            <div className="px-4 py-2 flex justify-between">
-                <h1 className="title text-xl font-bold">Edit user</h1>
-                <div className="bg-red-700 rounded-lg px-4-py-2">{error}</div>
-            </div>
+            <form.Subscribe selector={(state) => state.errors}>
+                {(errors) => (
+                    <FormInputError
+                        errors={errors}
+                        className="bg-red-700 rounded-lg px-4 py-2 text-white"
+                    />
+                )}
+            </form.Subscribe>
             <form onSubmit={update_user} className="py-2">
-                <div className="flex gap-4 divide-x">
-                    <div className="px-4">
-                        <div className="flex gap-2 items-baseline px-4 pb-4">
-                            <Icon.User />
-                            <h3 className="font-bold">User details</h3>
-                        </div>
+                <div className="flex flex-col gap-2">
+                    <section>
                         <div className="px-4">
-                            <label>
-                                <span>Email</span>
-                                <input
-                                    type="text"
-                                    id="email"
+                            <h2 className="text-lg font-semibold">
+                                User details
+                            </h2>
+                            <div className="flex gap-4">
+                                <form.Field
                                     name="email"
-                                    placeholder="Email"
-                                    className="input-basic"
-                                    defaultValue={user.Email}
-                                    onChange={(e) =>
-                                        e.target.setCustomValidity("")
-                                    }
-                                    required
-                                />
-                            </label>
-                        </div>
-                        <div className="px-4">
-                            <label>
-                                <span>Name</span>
-                                <input
-                                    type="text"
-                                    id="name"
-                                    name="name"
-                                    placeholder="Name"
-                                    className="input-basic"
-                                    defaultValue={user.Name}
-                                    required
-                                />
-                            </label>
-                        </div>
-                    </div>
-                    <div className="w-full">
-                        <div className="px-4 flex gap-2 items-baseline pb-4">
-                            <Icon.Shield />
-                            <h3 className="font-bold">Database permissions</h3>
-                        </div>
-                        <fieldset>
-                            <label
-                                className="flex gap-2 px-4"
-                                title={owner_permission.Description}
-                            >
-                                <input
-                                    type="checkbox"
-                                    id={`permission-${owner_permission.Id}`}
-                                    name="permission"
-                                    value={owner_permission.Id}
-                                    onChange={owner_permission_toggled}
-                                    defaultChecked={user.DbPermissions.includes(
-                                        common.db_permission_id_string_to_variant(
-                                            owner_permission.Id,
-                                        )!,
+                                    validators={[
+                                        {
+                                            triggers: ["change"],
+                                            run: ({ value }) =>
+                                                value !== "" && !isEmail(value)
+                                                    ? "Invalid email"
+                                                    : undefined,
+                                        },
+                                    ]}
+                                >
+                                    {(field) => (
+                                        <div>
+                                            <label>
+                                                <span className="block font-semibold pb-1">
+                                                    Email
+                                                </span>
+                                                <input
+                                                    type="text"
+                                                    id="email"
+                                                    name={field.name}
+                                                    placeholder="Email"
+                                                    className="input-basic"
+                                                    value={field.value}
+                                                    onChange={(e) =>
+                                                        field.handleChange(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    onBlur={field.handleBlur}
+                                                    aria-invalid={
+                                                        !field.meta.isValid
+                                                    }
+                                                    required
+                                                />
+                                            </label>
+                                            <FormInputError
+                                                errors={field.meta.errors}
+                                            />
+                                        </div>
                                     )}
+                                </form.Field>
+                                <form.Field name="name">
+                                    {(field) => (
+                                        <label>
+                                            <span className="block font-semibold pb-1">
+                                                Name
+                                            </span>
+                                            <input
+                                                type="text"
+                                                id="name"
+                                                name={field.name}
+                                                placeholder="Name"
+                                                className="input-basic"
+                                                value={field.value}
+                                                onChange={(e) =>
+                                                    field.handleChange(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                onBlur={field.handleBlur}
+                                                required
+                                            />
+                                        </label>
+                                    )}
+                                </form.Field>
+                            </div>
+                            <div className="pt-4">
+                                <form.Field name="accountStatus">
+                                    {(field) => {
+                                        return (
+                                            <AccountStatusFormToggle
+                                                field={field}
+                                            />
+                                        );
+                                    }}
+                                </form.Field>
+                            </div>
+                        </div>
+                    </section>
+                    <section className="p-4">
+                        <form.Field name="dbPermissions">
+                            {(field) => (
+                                <DbPermissionsFieldset
+                                    field={field}
+                                    dbPermissions={dbPermissions}
+                                    canAssignDbOwner={canAssignDbOwner}
+                                    className="border border-gray-400 dark:border-gray-700 rounded overflow-hidden"
                                 />
-
-                                <span className="whitespace-nowrap">
-                                    {owner_permission.Label}
-                                </span>
-                            </label>
-                            {db_permissions
-                                .filter(
-                                    (permission) =>
-                                        permission.Id !== DbPermissionOwner,
-                                )
-                                .map((permission) => (
-                                    <label
-                                        key={permission.Id}
-                                        className="flex gap-2 px-4"
-                                        title={permission.Description}
-                                    >
-                                        <input
-                                            type="checkbox"
-                                            id={`permission-${permission.Id}`}
-                                            name="permission"
-                                            value={permission.Id}
-                                            data-standard-permission
-                                            defaultChecked={user.DbPermissions.includes(
-                                                common.db_permission_id_string_to_variant(
-                                                    permission.Id,
-                                                )!,
-                                            )}
-                                        />
-
-                                        <span className="whitespace-nowrap">
-                                            {permission.Label}
-                                        </span>
-                                    </label>
-                                ))}
-                        </fieldset>
-                    </div>
+                            )}
+                        </form.Field>
+                    </section>
                 </div>
                 <div className="flex gap-2 pt-4 px-4">
                     <div className="grow flex gap-2">
                         <div>
-                            <button
-                                type="submit"
-                                className="btn-submit"
-                                disabled={pending}
+                            <form.Subscribe
+                                selector={(state) => state.isSubmitting}
                             >
-                                {pending ? (
-                                    <>
-                                        <span className="pr-2 inline-block">
-                                            <icon.Spinner className="animate-spin" />
-                                        </span>
-                                        Updating user
-                                    </>
-                                ) : (
-                                    <>Update user</>
+                                {(isSubmitting) => (
+                                    <button
+                                        type="submit"
+                                        className="btn-submit"
+                                        disabled={isSubmitting}
+                                    >
+                                        {isSubmitting ? (
+                                            <>
+                                                <span className="pr-2 inline-block">
+                                                    <icon.Spinner className="animate-spin" />
+                                                </span>
+                                                Updating user
+                                            </>
+                                        ) : (
+                                            <>Update user</>
+                                        )}
+                                    </button>
                                 )}
-                            </button>
+                            </form.Subscribe>
                         </div>
                         <div>
                             <button
                                 type="button"
-                                id="submit"
                                 onMouseDown={cancel}
                                 className="btn-cancel"
                             >

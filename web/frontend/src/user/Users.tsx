@@ -116,11 +116,18 @@ function UserItem({ user }: UserItemProps) {
             </td>
             <td className="whitespace-nowrap w-0">{user.Name}</td>
             <td>
-                <div className="invisible group-hover:visible">
-                    <Link to={`/user/${user.Id}`}>
-                        <button type="button" className="btn-cmd">
-                            <icon.Eye />
-                        </button>
+                <div className="invisible group-hover:visible flex gap-1">
+                    <Link
+                        to={`/user/${user.Id}`}
+                        className="inline-block btn-cmd"
+                    >
+                        <icon.Eye />
+                    </Link>
+                    <Link
+                        to={`/user/${user.Id}/edit`}
+                        className="inline-block btn-cmd"
+                    >
+                        <icon.Pen />
                     </Link>
                 </div>
             </td>

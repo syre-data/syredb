@@ -1,8 +1,8 @@
-import type { DbPermissionRecord } from "@/types";
+import type { DbPermissionRx } from "@/types";
 import type { ComponentProps } from "react";
 
 interface DbPermissionBadgesProps extends ComponentProps<"ul"> {
-    permissions: DbPermissionRecord[];
+    permissions: DbPermissionRx[];
 }
 
 export function DbPermissionBadges({

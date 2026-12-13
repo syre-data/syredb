@@ -32,10 +32,10 @@ interface MainNavProps extends ComponentProps<"div"> {
 export function MainNav({ current, className, ...props }: MainNavProps) {
     return (
         <div
-            className={`px-2 flex flex-col gap-2 bg-gray-800 text-white ${className}`}
+            className={`px-2 flex flex-col gap-2 bg-gray-100 dark:bg-gray-800 dark:text-white ${className}`}
             {...props}
         >
-            <ol className="grow flex flex-col gap-4 divide-y divide-gray-600">
+            <ol className="grow flex flex-col gap-4 divide-y divide-gray-400 dark:divide-gray-400">
                 <li className="pb-4">
                     <ol>
                         <MainNavItem
@@ -120,8 +120,9 @@ function MainNavItem({
         <li
             className={classNames({
                 "rounded-lg": true,
-                "bg-primary-800 font-bold": highlighted,
-                "hover:bg-gray-700": !highlighted,
+                "text-primary-800 bg-primary-300 dark:text-white dark:bg-primary-800 font-bold":
+                    highlighted,
+                "hover:bg-gray-300 dark:hover:bg-gray-700": !highlighted,
             })}
         >
             <Link
