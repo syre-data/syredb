@@ -1,15 +1,85 @@
-import classNames from "classnames";
-import { useState } from "react";
-import type { SubmitEvent, MouseEvent } from "react";
+import { type SubmitEvent, type MouseEvent, Suspense } from "react";
+import { useForm } from "@tanstack/react-form";
 import * as common from "@/common";
 import { useNavigate } from "react-router";
-import project_service from "@/service/project.service";
+import projectService from "@/service/project.service";
+import { VisibilityFormToggle } from "@/components/Visibility";
+import { FormInputError } from "@/components/Error";
+import {
+    ProjectPermissionOwner,
+    VisibilityPrivate,
+    type Visibility,
+} from "@/types";
+import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
+import { Loading, StandardError } from "@/components";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { AppError } from "@/errors";
 
 export default function () {
-    const [visibility, setVisibility] = useState("private");
-    const [pending, setPending] = useState(false);
-    const [error, setError] = useState("");
+    return (
+        <div className="flex flex-col gap-2">
+            <h1 className="title text-xl px-4 pt-4">Create project</h1>
+            <ErrorBoundary FallbackComponent={Error}>
+                <Suspense fallback={<Loading />}>
+                    <ProjectCreate />
+                </Suspense>
+            </ErrorBoundary>
+        </div>
+    );
+}
+
+function Error({ error, resetErrorBoundary }: FallbackProps) {
+    return (
+        <StandardError
+            title="Could not load projects"
+            error={error as Error}
+            resetErrorBoundary={resetErrorBoundary}
+        />
+    );
+}
+
+function useFormProjectCreate() {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
+
+    return useForm({
+        defaultValues: {
+            label: "",
+            description: "",
+            visibility: VisibilityPrivate as Visibility,
+        },
+        onSubmit: async ({ value, createErrorMap }) => {
+            const project = {
+                Label: value.label.trim(),
+                Description: value.description.trim(),
+                Visibility: value.visibility,
+            };
+
+            return await projectService
+                .projectCreate(project)
+                .then((projectId) => {
+                    queryClient.invalidateQueries({
+                        queryKey: [common.QUERY_KEY_USER_PROJECTS],
+                    });
+
+                    navigate(`/project/${projectId}`);
+                })
+                .catch((err: AppError) => {
+                    return createErrorMap({
+                        form: err instanceof Error ? err.message : String(err),
+                    });
+                });
+        },
+    });
+}
+
+function ProjectCreate() {
+    const navigate = useNavigate();
+    const { data: projects } = useSuspenseQuery({
+        queryKey: [common.QUERY_KEY_USER_PROJECTS],
+        queryFn: projectService.userProjects,
+    });
+    const form = useFormProjectCreate();
 
     function cancel(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== common.MouseButton.Primary) {
@@ -19,161 +89,135 @@ export default function () {
         navigate(-1);
     }
 
-    async function create_project(e: SubmitEvent<HTMLFormElement>) {
+    async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
-        setError("");
-
-        const form = e.target as HTMLFormElement;
-        const data = new FormData(form);
-        const label = data.get("label")!.toString().trim();
-        const description = data.get("description")!.toString().trim();
-        const visibility_str = data.get("visibility")!.toString();
-        const visibility = common.visibility_string_to_variant(visibility_str);
-        if (!visibility) {
-            console.error(`invalid project visibility: ${visibility_str}`);
-            const input = document.getElementById(
-                "visibility",
-            )! as HTMLSelectElement;
-            input.setCustomValidity("invalid project visibility");
-            form.reportValidity();
-            return;
-        }
-
-        if (label.length === 0) {
-            const input = document.getElementById("label")! as HTMLInputElement;
-            input.setCustomValidity("label can not be empty");
-            form.reportValidity();
-            return;
-        }
-
-        const project = {
-            Label: label,
-            Description: description,
-            Visibility: visibility,
-        };
-        await project_service
-            .projectCreate(project)
-            .then((id) => navigate(`/project/${id}`))
-            .catch((err) => setError(err));
-        setPending(false);
+        await form.handleSubmit();
     }
 
-    function set_project_visiblity(e: MouseEvent<HTMLButtonElement>) {
-        if (e.button != common.MouseButton.Primary) {
-            return;
-        }
-
-        const target = e.target as HTMLButtonElement;
-        setVisibility(target.name);
-    }
-
+    const userProjectLabels = projects
+        .filter((project) => {
+            return project.Permissions.includes(ProjectPermissionOwner);
+        })
+        .map((project) => project.Project.Label);
     return (
-        <div className="flex flex-col gap-2 items-center pt-4">
-            <h2>Create project</h2>
-            <div className="text-red-600">{error}</div>
-            <form
-                id="create-project-form"
-                onSubmit={create_project}
-                className="flex flex-col gap-2 items-center"
-            >
-                <div className="flex flex-col gap-2 items-center">
-                    <div>
-                        <label>
-                            <span className="sr-only">Name</span>
-                            <input
-                                type="text"
-                                id="label"
-                                name="label"
-                                placeholder="Name"
-                                className="input-basic"
-                                required
+        <form
+            id="create-project-form"
+            onSubmit={onSubmit}
+            className="flex flex-col gap-4 px-4"
+        >
+            <form.Subscribe selector={(state) => state.errors}>
+                {(errors) => <FormInputError errors={errors} />}
+            </form.Subscribe>
+            <div className="flex flex-col gap-4">
+                <form.Field
+                    name="label"
+                    validators={[
+                        {
+                            triggers: ["change"],
+                            run: ({ value }) => {
+                                const label = value.trim();
+                                if (label.length === 0) {
+                                    return "Label can not be empty";
+                                }
+                                if (userProjectLabels.includes(label)) {
+                                    return "You alredy have a project with this label";
+                                }
+                                return undefined;
+                            },
+                        },
+                    ]}
+                >
+                    {(field) => (
+                        <div>
+                            <label>
+                                <span className="block font-semibold pb-1">
+                                    Name
+                                </span>
+                                <input
+                                    type="text"
+                                    id="label"
+                                    name="label"
+                                    placeholder="Name"
+                                    className="input-basic"
+                                    value={field.value}
+                                    onChange={(e) =>
+                                        field.handleChange(
+                                            e.target.value.trimStart(),
+                                        )
+                                    }
+                                    aria-invalid={field.errors.length > 0}
+                                    required
+                                />
+                            </label>
+                            <FormInputError
+                                errors={field.errors}
+                                className="pt-1"
                             />
-                        </label>
-                    </div>
-                    <div className="flex gap-2 items-start w-full">
-                        <button
-                            type="button"
-                            name="private"
-                            className={classNames({
-                                "border-2 px-2 py-0.5 rounded-full cursor-pointer": true,
-                                "border-blue-400 bg-blue-100 dark:border-blue-800 dark:bg-blue-950":
-                                    visibility === "private",
-                            })}
-                            onMouseDown={set_project_visiblity}
-                        >
-                            Private
-                        </button>
-
-                        <button
-                            type="button"
-                            name="public"
-                            className={classNames({
-                                "border-2 px-2 py-0.5 rounded-full cursor-pointer": true,
-                                "border-blue-400 bg-blue-100 dark:border-blue-800 dark:bg-blue-950":
-                                    visibility === "public",
-                            })}
-                            onMouseDown={set_project_visiblity}
-                        >
-                            Public
-                        </button>
-
-                        <fieldset className="hidden">
-                            <legend>Visibility</legend>
-                            <label>
-                                <input
-                                    type="radio"
-                                    id="project_visibility_private"
-                                    name="visibility"
-                                    value="private"
-                                    checked={visibility === "private"}
-                                    readOnly
-                                />
-                                Private
-                            </label>
-                            <label>
-                                <input
-                                    type="radio"
-                                    id="project_visibily_public"
-                                    name="visibility"
-                                    value="public"
-                                    checked={visibility === "public"}
-                                    readOnly
-                                />
-                                Public
-                            </label>
-                        </fieldset>
-                    </div>
-                    <div className="w-full">
-                        <label>
-                            <span className="sr-only">Description</span>
-                            <textarea
-                                name="description"
-                                placeholder="Description"
-                                className="min-w-full border px-1 py-0.5"
-                            ></textarea>
-                        </label>
-                    </div>
+                        </div>
+                    )}
+                </form.Field>
+                <div>
+                    <form.Field name="visibility">
+                        {(field) => (
+                            <VisibilityFormToggle
+                                defaultValue={field.value}
+                                onChange={field.handleChange}
+                            />
+                        )}
+                    </form.Field>
                 </div>
-                <div className="flex gap-2">
-                    <button
-                        type="submit"
-                        id="submit"
-                        className="btn-submit"
-                        disabled={pending}
-                    >
-                        Create
-                    </button>
-                    <button
-                        type="button"
-                        id="cancel"
-                        className="btn-submit"
-                        disabled={pending}
-                        onMouseDown={cancel}
-                    >
-                        Cancel
-                    </button>
+                <div>
+                    <form.Field name="description">
+                        {(field) => (
+                            <label>
+                                <span className="block font-semibold pb-1">
+                                    Description
+                                </span>
+                                <textarea
+                                    name="description"
+                                    placeholder="Description"
+                                    className="input-basic w-full max-w-100"
+                                    value={field.value}
+                                    onChange={(e) =>
+                                        field.handleChange(
+                                            e.target.value.trimStart(),
+                                        )
+                                    }
+                                />
+                            </label>
+                        )}
+                    </form.Field>
                 </div>
-            </form>
-        </div>
+            </div>
+            <div className="flex gap-4">
+                <form.Subscribe
+                    selector={(state) =>
+                        [state.canSubmit, state.isSubmitting] as const
+                    }
+                >
+                    {([canSubmit, isSubmitting]) => (
+                        <>
+                            <button
+                                type="button"
+                                id="cancel"
+                                className="btn-cancel"
+                                disabled={isSubmitting}
+                                onMouseDown={cancel}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                id="submit"
+                                className="btn-submit"
+                                disabled={!canSubmit || isSubmitting}
+                            >
+                                {isSubmitting ? "Creating" : "Create"}
+                            </button>
+                        </>
+                    )}
+                </form.Subscribe>
+            </div>
+        </form>
     );
 }

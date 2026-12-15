@@ -27,7 +27,8 @@ function projectCreate(project: types.ProjectCreate): Promise<UUIDTypes> {
             throw new AppError(res.status, data);
         }
 
-        return (await res.json()) as UUIDTypes;
+        const body = (await res.json()) as types.ResourceCreated;
+        return body.id;
     });
 }
 

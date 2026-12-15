@@ -9,7 +9,7 @@ import { Link } from "react-router";
 import icon from "../icon";
 import * as common from "../common";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import project_service from "@/service/project.service";
+import projectService from "@/service/project.service";
 import data_service from "@/service/data.service";
 import { Loading, StandardError } from "@/components";
 import { toast } from "sonner";
@@ -78,7 +78,7 @@ function UserProjectsLoading() {
 function UserProjectsInner() {
     const { data: projects } = useSuspenseQuery({
         queryKey: [common.QUERY_KEY_USER_PROJECTS],
-        queryFn: project_service.userProjects,
+        queryFn: projectService.userProjects,
     });
 
     return (

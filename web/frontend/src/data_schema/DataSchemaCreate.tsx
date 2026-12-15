@@ -47,8 +47,7 @@ export default function () {
                     <h1>Create data schema</h1>
                 </div>
                 <div className="text-secondary text-sm px-4">
-                    Defines the columns of a table. Used to describe data types
-                    using table storage.
+                    Defines the columns of a table for data types.
                 </div>
             </div>
             <ErrorBoundary FallbackComponent={DataSchemaCreateError}>
