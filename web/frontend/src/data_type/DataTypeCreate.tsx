@@ -1,5 +1,5 @@
-import type { ChangeEvent, MouseEvent, SubmitEvent } from "react";
-import { Suspense, useContext, useState } from "react";
+import type { MouseEvent, SubmitEvent } from "react";
+import { Suspense, useContext, useRef } from "react";
 import { redirect, useNavigate } from "react-router";
 import * as common from "@/common";
 import icon from "@/icon";
@@ -9,7 +9,6 @@ import { Loading, StandardError } from "@/components";
 import dataService from "@/service/data.service";
 import * as uuid from "uuid";
 import {
-    DataSourceCardinalityMultiple,
     DataSourceCardinalitySingle,
     DataStorageFiles,
     DataStorageTable,
@@ -17,10 +16,17 @@ import {
     type DataSchema,
     type DataSourceCardinality,
     type DataStorage,
+    type DataTypeSourceCreate,
 } from "@/types";
 import Icon from "@/icon";
 import { Context } from "@/AppStateContext";
 import { toast } from "sonner";
+import { useForm } from "@tanstack/react-form";
+import { FormInputError } from "@/components/Error";
+import {
+    DataSourceCardinalityFormToggle,
+    DataStorageFormToggle,
+} from "./DataStorage";
 
 export default function () {
     const ctx = useContext(Context);
@@ -62,333 +68,352 @@ function DataTypeCreateError({ error, resetErrorBoundary }: FallbackProps) {
 interface DataTypeSourceInput {
     id: number;
     label: string;
-    storage: DataStorage;
+    cardinality: DataSourceCardinality;
+    required: boolean;
+    description: string;
+    mediaTypes: string;
 }
 
+interface DataTypeFormValues {
+    label: string;
+    description: string;
+    storage: DataStorage;
+    schema: string;
+    sources: DataTypeSourceInput[];
+}
+
+function useFormDataTypeCreate(dataSchemas: DataSchema[]) {
+    const navigate = useNavigate();
+    const defaultValues: DataTypeFormValues = {
+        label: "",
+        description: "",
+        storage: DataStorageTable,
+        schema: "",
+        sources: [
+            {
+                id: 0,
+                label: "",
+                cardinality: DataSourceCardinalitySingle,
+                required: true,
+                description: "",
+                mediaTypes: "",
+            },
+        ],
+    };
+
+    return useForm({
+        defaultValues,
+        validators: [
+            {
+                triggers: [],
+                run: ({ value }) => {
+                    if (
+                        value.storage === DataStorageTable &&
+                        !dataSchemas.some(
+                            (schema) => schema.Id.toString() === value.schema,
+                        )
+                    ) {
+                        return "Select a valid data schema";
+                    }
+
+                    if (
+                        value.storage === DataStorageFiles &&
+                        value.sources.length === 0
+                    ) {
+                        return "Add at least one source";
+                    }
+
+                    return undefined;
+                },
+            },
+        ],
+        onSubmit: async ({ value, createErrorMap }) => {
+            const label = value.label.trim();
+            const description = value.description.trim();
+            let createFn;
+            if (value.storage === DataStorageTable) {
+                createFn = dataService.dataTypeCreateTable(
+                    label,
+                    description,
+                    uuid.parse(value.schema),
+                );
+            } else {
+                const sources: DataTypeSourceCreate[] = value.sources.map(
+                    (source) => ({
+                        Cardinality: source.cardinality,
+                        Required: source.required,
+                        Label: source.label.trim(),
+                        Description: source.description.trim(),
+                        MediaTypes: source.mediaTypes
+                            .split(",")
+                            .map((mediaType) => mediaType.trim())
+                            .filter((mediaType) => mediaType.length > 0),
+                    }),
+                );
+                createFn = dataService.dataTypeCreateFiles(
+                    label,
+                    description,
+                    sources,
+                );
+            }
+
+            return createFn
+                .then(() => {
+                    toast.success("Data type created");
+                    navigate(-1);
+                })
+                .catch((error) => {
+                    console.error(error);
+                    return createErrorMap({
+                        form:
+                            error instanceof Error
+                                ? error.message
+                                : String(error),
+                    });
+                });
+        },
+    });
+}
+
+type DataTypeForm = ReturnType<typeof useFormDataTypeCreate>;
+
 function DataTypeCreate() {
-    const { data: data_types } = useSuspenseQuery({
+    const { data: dataTypes } = useSuspenseQuery({
         queryKey: [common.QUERY_KEY_DATA_TYPES],
         queryFn: dataService.dataTypesGetAll,
     });
-    const { data: data_schemas } = useSuspenseQuery({
+    const { data: dataSchemas } = useSuspenseQuery({
         queryKey: [common.QUERY_KEY_DATA_SCHEMAS],
         queryFn: dataService.dataSchemasGetAll,
     });
     const navigate = useNavigate();
-
-    const [storage, setStorage] = useState(DataStorageTable);
+    const nextSourceId = useRef(1);
+    const form = useFormDataTypeCreate(dataSchemas);
 
     function cancel(e: MouseEvent<HTMLButtonElement>) {
-        if (e.button != common.MouseButton.Primary) {
+        if (e.button !== common.MouseButton.Primary) {
             return;
         }
 
         navigate(-1);
     }
 
-    async function create_data_type_storage_Table(
-        data: FormData,
-        label: string,
-        description: string,
-    ) {
-        const schemaInput = document.getElementById(
-            "storage[schema]",
-        )! as HTMLSelectElement;
-
-        const schema_str = data.get("storage[schema]")!.toString();
-        if (!schema_str) {
-            schemaInput.setCustomValidity("Data schema is required");
+    function addSource(e: MouseEvent<HTMLButtonElement>) {
+        if (e.button !== common.MouseButton.Primary) {
             return;
         }
-        if (data_schemas.findIndex((s) => s.Id === schema_str) < 0) {
-            schemaInput.setCustomValidity("Data schema does not exist");
+
+        form.pushFieldValue("sources", {
+            id: nextSourceId.current++,
+            label: "",
+            cardinality: DataSourceCardinalitySingle,
+            required: true,
+            description: "",
+            mediaTypes: "",
+        });
+    }
+
+    function removeSource(index: number, e: MouseEvent<HTMLButtonElement>) {
+        if (e.button !== common.MouseButton.Primary) {
             return;
         }
-        const data_schema = uuid.parse(schema_str);
 
-        await dataService
-            .dataTypeCreateTable(label, description, data_schema)
-            .then((_id) => navigate(-1))
-            .catch((err) => console.error(err));
+        form.removeFieldValue("sources", index);
     }
 
-    async function create_data_type_storage_Files(
-        data: FormData,
-        label: string,
-        description: string,
-    ) {
-        const sourcePattern = RegExp("^source\\[(\\d+)\\]");
-        const sources_idx: string[] = [];
-        for (const [name, _] of data.entries()) {
-            const matches = sourcePattern.exec(name);
-            if (!matches) {
-                continue;
-            }
-            const idx = matches[1]!;
-            if (!sources_idx.includes(idx)) {
-                sources_idx.push(idx);
-            }
-        }
-
-        const sources = [];
-        for (const idx of sources_idx) {
-            const key = `source[${idx}]`;
-            const label = data.get(`${key}[label]`)!.toString().trim();
-            const cardinality_str = data.get(`${key}[cardinality]`)!.toString();
-            const required = !!data.get(`${key}[required]`);
-            const description = data
-                .get(`${key}[description]`)!
-                .toString()
-                .trim();
-            const media_types = data
-                .get(`${key}[media_types]`)!
-                .toString()
-                .split(",")
-                .map((ext) => ext.trim())
-                .filter((ext) => ext.length > 0);
-
-            let cardinality: DataSourceCardinality;
-            switch (cardinality_str) {
-                case DataSourceCardinalitySingle:
-                    cardinality = DataSourceCardinalitySingle;
-                    break;
-                case DataSourceCardinalityMultiple:
-                    cardinality = DataSourceCardinalityMultiple;
-                    break;
-                default:
-                    const input = document.getElementById(
-                        `${key}[cardinality]`,
-                    )! as HTMLFieldSetElement;
-                    input.setCustomValidity("Invalid value");
-                    return;
-            }
-
-            sources.push({
-                Cardinality: cardinality,
-                Required: required,
-                Label: label,
-                Description: description,
-                MediaTypes: media_types,
-            } satisfies FilesSourceCreate);
-        }
-
-        dataService
-            .dataTypeCreateFiles(label, description, sources)
-            .then((_id) => navigate(-1))
-            .catch((err) => console.error(err));
-    }
-
-    async function create_data_type(e: SubmitEvent<HTMLFormElement>) {
+    async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
-
-        const labelInput = document.getElementById(
-            "label",
-        )! as HTMLInputElement;
-        labelInput.setCustomValidity("");
-
-        let data = new FormData(e.target);
-        let label = data.get("label")!.toString().trim();
-        let description = data.get("description")!.toString().trim();
-
-        if (label.length === 0) {
-            labelInput.setCustomValidity("Label must be set");
-            return;
-        }
-        if (data_types.findIndex((type) => type.Label === label) > -1) {
-            labelInput.setCustomValidity("Label already exists");
-            return;
-        }
-
-        switch (storage) {
-            case DataStorageTable:
-                await create_data_type_storage_Table(data, label, description);
-                break;
-            case DataStorageFiles:
-                await create_data_type_storage_Files(data, label, description);
-                break;
-            default:
-                console.error(`Invalid data storage: ${storage}`);
-                const input = document.getElementById(
-                    "storage[Table]",
-                )! as HTMLInputElement;
-                input.setCustomValidity("Invalid value");
-                return;
-        }
+        await form.handleSubmit();
     }
 
     return (
-        <form className="flex flex-col gap-4" onSubmit={create_data_type}>
-            <div className="px-4 pt-2 flex flex-col gap-2">
-                <div>
-                    <label>
-                        <span className="block font-semibold">Label</span>
-                        <input
-                            type="text"
-                            id="label"
-                            name="label"
-                            className="input-basic"
-                            placeholder="Label"
-                            required
-                        />
-                    </label>
-                </div>
-                <div>
-                    <label>
-                        <span className="block font-semibold">Description</span>
-                        <textarea
-                            id="description"
-                            name="description"
-                            className="input-basic"
-                            placeholder="Description"
-                        ></textarea>
-                    </label>
-                </div>
-                <div>
-                    <fieldset className="flex gap-2">
-                        <legend className="font-semibold">Storage</legend>
-                        <label>
-                            <input
-                                type="radio"
-                                id={`storage[Table]`}
-                                name={`storage`}
-                                value={DataStorageTable}
-                                onChange={(_) => setStorage(DataStorageTable)}
-                                defaultChecked={storage === DataStorageTable}
-                                className="input-basic"
-                            />
-                            <span className="pl-2">Table</span>
-                        </label>
-                        <label>
-                            <input
-                                type="radio"
-                                id={`storage[Files]`}
-                                name={`storage`}
-                                value={DataStorageFiles}
-                                onChange={(_) => setStorage(DataStorageFiles)}
-                                defaultChecked={storage === DataStorageFiles}
-                                className="input-basic"
-                            />
-                            <span className="pl-2">Files</span>
-                        </label>
-                    </fieldset>
-                </div>
-                {storage === DataStorageTable ? (
-                    <StorageTable dataSchemas={data_schemas} />
-                ) : (
-                    <StorageFiles />
+        <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+            <form.Subscribe selector={(state) => state.errors}>
+                {(errors) => (
+                    <div className="px-4">
+                        <FormInputError errors={errors} />
+                    </div>
                 )}
+            </form.Subscribe>
+            <div className="px-4 pt-2 flex flex-col gap-2">
+                <form.Field
+                    name="label"
+                    validators={[
+                        {
+                            triggers: ["change"],
+                            run: ({ value }) => {
+                                const others = dataTypes.map(
+                                    (dtype) => dtype.Label,
+                                );
+                                return common.validateLabel(value, others);
+                            },
+                        },
+                    ]}
+                >
+                    {(field) => (
+                        <div>
+                            <label>
+                                <span className="block font-semibold">
+                                    Label
+                                </span>
+                                <input
+                                    type="text"
+                                    id="label"
+                                    name={field.name}
+                                    className="input-basic"
+                                    placeholder="Label"
+                                    value={field.value}
+                                    onChange={(e) =>
+                                        field.handleChange(
+                                            e.target.value.trimStart(),
+                                        )
+                                    }
+                                    onBlur={field.handleBlur}
+                                    aria-invalid={field.errors.length > 0}
+                                    required
+                                />
+                            </label>
+                            <FormInputError
+                                errors={field.errors}
+                                className="pt-1"
+                            />
+                        </div>
+                    )}
+                </form.Field>
+                <form.Field name="description">
+                    {(field) => (
+                        <label>
+                            <span className="block font-semibold">
+                                Description
+                            </span>
+                            <textarea
+                                id="description"
+                                name={field.name}
+                                className="input-basic"
+                                placeholder="Description"
+                                value={field.value}
+                                onChange={(e) =>
+                                    field.handleChange(e.target.value)
+                                }
+                            />
+                        </label>
+                    )}
+                </form.Field>
+                <legend className="font-semibold">Storage</legend>
+                <form.Field name="storage">
+                    {(field) => (
+                        <DataStorageFormToggle
+                            value={field.value}
+                            onChange={field.handleChange}
+                        />
+                    )}
+                </form.Field>
+                <form.Subscribe selector={(state) => state.values.storage}>
+                    {(storage) =>
+                        storage === DataStorageTable ? (
+                            <StorageTable
+                                form={form}
+                                dataSchemas={dataSchemas}
+                            />
+                        ) : (
+                            <StorageFiles
+                                form={form}
+                                onAdd={addSource}
+                                onRemove={removeSource}
+                            />
+                        )
+                    }
+                </form.Subscribe>
             </div>
             <div className="px-4 flex gap-2 justify-end">
-                <button
-                    type="button"
-                    className="btn-cancel"
-                    onMouseDown={cancel}
-                >
-                    Cancel
-                </button>
-                <button
-                    type="submit"
-                    className="btn-submit flex gap-2 items-center"
-                >
-                    <Icon.Save />
-                    Save
-                </button>
+                <form.Subscribe selector={(state) => state.isSubmitting}>
+                    {(isSubmitting) => (
+                        <>
+                            <button
+                                type="button"
+                                className="btn-cancel"
+                                onMouseDown={cancel}
+                                disabled={isSubmitting}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                className="btn-submit flex gap-2 items-center"
+                                disabled={isSubmitting}
+                            >
+                                <Icon.Save />
+                                Save
+                            </button>
+                        </>
+                    )}
+                </form.Subscribe>
             </div>
         </form>
     );
 }
 
 interface StorageTableProps {
+    form: DataTypeForm;
     dataSchemas: DataSchema[];
 }
-function StorageTable({ dataSchemas }: StorageTableProps) {
+function StorageTable({ form, dataSchemas }: StorageTableProps) {
     return (
-        <div>
-            <label>
-                <span className="block font-semibold">Data schema</span>
-                <select
-                    id={`storage[schema]`}
-                    name={`storage[schema]`}
-                    className="input-basic"
-                    defaultValue=""
-                    required
-                >
-                    <option disabled hidden>
-                        Data schema
-                    </option>
-                    {dataSchemas.map((schema) => (
-                        <option
-                            key={schema.Id.toString()}
-                            value={schema.Id.toString()}
+        <form.Field
+            name="schema"
+            validators={[
+                {
+                    triggers: ["change"],
+                    run: ({ value }) =>
+                        dataSchemas.some(
+                            (schema) => schema.Id.toString() === value,
+                        )
+                            ? undefined
+                            : "Select a valid data schema",
+                },
+            ]}
+        >
+            {(field) => (
+                <div>
+                    <label>
+                        <span className="block font-semibold">Data schema</span>
+                        <select
+                            id="storage[schema]"
+                            name={field.name}
+                            className="input-basic"
+                            value={field.value}
+                            onChange={(e) => field.handleChange(e.target.value)}
+                            aria-invalid={field.errors.length > 0}
+                            required
                         >
-                            {schema.Label}
-                        </option>
-                    ))}
-                </select>
-            </label>
-        </div>
+                            <option value="" disabled hidden>
+                                Data schema
+                            </option>
+                            {dataSchemas.map((schema) => (
+                                <option
+                                    key={schema.Id.toString()}
+                                    value={schema.Id.toString()}
+                                >
+                                    {schema.Label}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <FormInputError errors={field.errors} />
+                </div>
+            )}
+        </form.Field>
     );
 }
 
-interface SourcesListProps {}
-function StorageFiles({}: SourcesListProps) {
-    const [sources, setSources] = useState<DataTypeSourceInput[]>([
-        {
-            id: 0,
-            label: "",
-            storage: DataStorageTable,
-        },
-    ]);
-
-    function add_source(e: MouseEvent<HTMLButtonElement>) {
-        if (e.button !== common.MouseButton.Primary) {
-            return;
-        }
-
-        const id =
-            sources
-                .map((source) => source.id)
-                .reduce((a, b) => Math.max(a, b), -1) + 1;
-        const source = {
-            id,
-            label: "",
-            storage: DataStorageTable,
-        } satisfies DataTypeSourceInput;
-        setSources([...sources, source]);
-    }
-
-    function remove_source(id: number, e: MouseEvent<HTMLButtonElement>) {
-        if (e.button !== common.MouseButton.Primary) {
-            return;
-        }
-
-        setSources(sources.filter((source) => source.id !== id));
-    }
-
-    function update_label(idx: number, e: ChangeEvent<HTMLInputElement>) {
-        const source = sources[idx]!;
-        source.label = e.target.value;
-        if (source.label.length === 0) {
-            setSources([...sources]);
-            return;
-        }
-
-        e.target.setCustomValidity("");
-        const matching = sources.findIndex(
-            (s) => s.id !== source.id && s.label === e.target.value,
-        );
-        if (matching > -1) {
-            e.target.setCustomValidity(
-                `Label must be unique. Duplicates ${matching + 1}.`,
-            );
-            e.target.reportValidity();
-        }
-
-        setSources([...sources]);
-    }
-
+interface StorageFilesProps {
+    form: DataTypeForm;
+    onAdd: (e: MouseEvent<HTMLButtonElement>) => void;
+    onRemove: (index: number, e: MouseEvent<HTMLButtonElement>) => void;
+}
+function StorageFiles({ form, onAdd, onRemove }: StorageFilesProps) {
     return (
-        <fieldset className="">
+        <fieldset>
             <div className="flex gap-2">
                 <legend className="font-semibold font-lg">Sources</legend>
                 <div>
@@ -396,14 +421,19 @@ function StorageFiles({}: SourcesListProps) {
                         type="button"
                         className="btn-action"
                         title="Add source"
-                        onMouseDown={add_source}
+                        onMouseDown={onAdd}
                     >
                         <icon.Plus />
                         Add source
                     </button>
                 </div>
             </div>
-            <div className="relative grid grid-cols-[repeat(7,max-content)] gap-x-4 gap-y-2 pt-2">
+            <div
+                className={
+                    "relative grid gap-x-4 gap-y-2 pt-2\
+            grid-cols-[max-content_minmax(0,2fr)_max-content_minmax(0,3fr)_repeat(3,max-content)]"
+                }
+            >
                 <div
                     className={
                         "grid col-span-full grid-cols-subgrid \
@@ -412,7 +442,7 @@ function StorageFiles({}: SourcesListProps) {
                     }
                 >
                     <div className="col-1 text-center px-2">#</div>
-                    <div className="col-2">Name</div>
+                    <div className="col-2">Label</div>
                     <div className="col-3">Required</div>
                     <div className="col-4">Description</div>
                     <div className="col-5 px-2">Cardinality</div>
@@ -420,123 +450,195 @@ function StorageFiles({}: SourcesListProps) {
                     <div className="col-7"></div>
                 </div>
                 <ol className="contents">
-                    {sources.map((source, idx) => {
-                        return (
-                            <li
-                                key={source.id}
-                                className="grid col-span-full grid-cols-subgrid group last:pb-2"
-                            >
-                                <div className="col-1 text-center">
-                                    <span className="align-middle">
-                                        {idx + 1}
-                                    </span>
-                                </div>
-                                <label className="col-2">
-                                    <span className="sr-only">Name</span>
-                                    <input
-                                        type="text"
-                                        id={`source[${idx}][label]`}
-                                        name={`source[${idx}][label]`}
-                                        placeholder="Source label"
-                                        className="input-basic"
-                                        onChange={(e) => update_label(idx, e)}
-                                        required
-                                    />
-                                </label>
-                                <label className="col-3 text-center">
-                                    <span className="sr-only">Required</span>
-                                    <input
-                                        type="checkbox"
-                                        id={`source[${idx}][required]`}
-                                        name={`source[${idx}][required]`}
-                                        className="input-basic"
-                                        defaultChecked={true}
-                                    />
-                                </label>
-                                <label className="col-4">
-                                    <span className="sr-only">Description</span>
-                                    <textarea
-                                        id={`source[${idx}][description]`}
-                                        name={`source[${idx}][description]`}
-                                        className="input-basic h-8"
-                                        placeholder="Source description"
-                                    ></textarea>
-                                </label>
-                                <div className="col-5 px-2">
-                                    <fieldset className="flex border rounded">
-                                        <legend className="sr-only">
-                                            Cardinality
-                                        </legend>
-                                        <label
-                                            className="px-2 py-1 has-checked:bg-blue-100 dark:has-checked:bg-primary-900 rounded"
-                                            title="Accept a single file"
-                                        >
-                                            <input
-                                                type="radio"
-                                                id={`source[${idx}][cardinality][single]`}
-                                                name={`source[${idx}][cardinality]`}
-                                                value={
-                                                    DataSourceCardinalitySingle
-                                                }
-                                                defaultChecked={true}
-                                            />
-                                            <span className="pl-2 inline-flex gap-2 items-center">
-                                                Single
-                                                <Icon.File />
-                                            </span>
-                                        </label>
-                                        <label
-                                            className="px-2 py-1 has-checked:bg-blue-100 dark:has-checked:bg-primary-900 rounded"
-                                            title="Accept multiple files"
-                                        >
-                                            <input
-                                                type="radio"
-                                                id={`source[${idx}][cardinality][multiple]`}
-                                                name={`source[${idx}][cardinality]`}
-                                                value={
-                                                    DataSourceCardinalityMultiple
-                                                }
-                                            />
-                                            <span className="pl-2 inline-flex gap-2 items-center">
-                                                Multiple
-                                                <Icon.Files />
-                                            </span>
-                                        </label>
-                                    </fieldset>
-                                </div>
-                                <label
-                                    className="col-6"
-                                    title="Comma separated list of accepted media types (e.g. .jpg, .pdf, text/csv)"
+                    <form.ArrayField name="sources">
+                        {(sources) =>
+                            sources.value.map((source, index) => (
+                                <li
+                                    key={source.id}
+                                    className="grid col-span-full grid-cols-subgrid group last:pb-2"
                                 >
-                                    <span className="sr-only">Media types</span>
-                                    <input
-                                        type="text"
-                                        id={`source[${idx}][media_types]`}
-                                        name={`source[${idx}][media_types]`}
-                                        className="input-basic"
-                                        placeholder="Media types"
-                                    />
-                                </label>
-                                <div className="col-7">
-                                    <button
-                                        type="button"
-                                        className="btn-cmd invisible group-hover:visible"
-                                        onMouseDown={(e) =>
-                                            remove_source(source.id, e)
-                                        }
+                                    <div className="col-1 text-center">
+                                        <span className="align-middle">
+                                            {index + 1}
+                                        </span>
+                                    </div>
+                                    <form.Field
+                                        name={`sources[${index}].label`}
+                                        validators={[
+                                            {
+                                                triggers: ["change"],
+                                                watchFields: ["sources"],
+                                                run: ({ value }) => {
+                                                    const others = form
+                                                        .getFieldValue(
+                                                            "sources",
+                                                        )
+                                                        .filter(
+                                                            (_, idx) =>
+                                                                idx !== index,
+                                                        )
+                                                        .map((src) =>
+                                                            src.label.trim(),
+                                                        );
+                                                    return common.validateLabel(
+                                                        value,
+                                                        others,
+                                                    );
+                                                },
+                                            },
+                                        ]}
                                     >
-                                        <icon.Trash />
-                                    </button>
-                                </div>
-                            </li>
-                        );
-                    })}
+                                        {(field) => (
+                                            <div className="col-2">
+                                                <label>
+                                                    <span className="sr-only">
+                                                        Name
+                                                    </span>
+                                                    <input
+                                                        type="text"
+                                                        id={`source[${source.id}][label]`}
+                                                        name={field.name}
+                                                        placeholder="Source label"
+                                                        className="input-basic w-full"
+                                                        value={field.value}
+                                                        onChange={(e) =>
+                                                            field.handleChange(
+                                                                e.target.value.trimStart(),
+                                                            )
+                                                        }
+                                                        onBlur={
+                                                            field.handleBlur
+                                                        }
+                                                        aria-invalid={
+                                                            field.errors
+                                                                .length > 0
+                                                        }
+                                                        required
+                                                    />
+                                                </label>
+                                                <FormInputError
+                                                    errors={field.errors}
+                                                />
+                                            </div>
+                                        )}
+                                    </form.Field>
+                                    <form.Field
+                                        name={`sources[${index}].required`}
+                                    >
+                                        {(field) => (
+                                            <label className="col-3 text-center">
+                                                <span className="sr-only">
+                                                    Required
+                                                </span>
+                                                <input
+                                                    type="checkbox"
+                                                    id={`source[${source.id}][required]`}
+                                                    name={field.name}
+                                                    className="input-basic"
+                                                    checked={field.value}
+                                                    onChange={(e) =>
+                                                        field.handleChange(
+                                                            e.target.checked,
+                                                        )
+                                                    }
+                                                />
+                                            </label>
+                                        )}
+                                    </form.Field>
+                                    <form.Field
+                                        name={`sources[${index}].description`}
+                                    >
+                                        {(field) => (
+                                            <label className="col-4">
+                                                <span className="sr-only">
+                                                    Description
+                                                </span>
+                                                <textarea
+                                                    id={`source[${source.id}][description]`}
+                                                    name={field.name}
+                                                    className="input-basic h-8 w-full"
+                                                    placeholder="Source description"
+                                                    value={field.value}
+                                                    onChange={(e) =>
+                                                        field.handleChange(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                />
+                                            </label>
+                                        )}
+                                    </form.Field>
+                                    <form.Field
+                                        name={`sources[${index}].cardinality`}
+                                    >
+                                        {(field) => (
+                                            <div
+                                            /*wraps inner to maintain height when error text is shown*/
+                                            >
+                                                <DataSourceCardinalityFormToggle
+                                                    value={field.value}
+                                                    onChange={
+                                                        field.handleChange
+                                                    }
+                                                    className="col-5 px-2"
+                                                />
+                                            </div>
+                                        )}
+                                    </form.Field>
+                                    <form.Field
+                                        name={`sources[${index}].mediaTypes`}
+                                    >
+                                        {(field) => (
+                                            <label
+                                                className="col-6"
+                                                title="Comma separated list of accepted media types (e.g. .jpg, .pdf, text/csv)"
+                                            >
+                                                <span className="sr-only">
+                                                    Media types
+                                                </span>
+                                                <input
+                                                    type="text"
+                                                    id={`source[${source.id}][media_types]`}
+                                                    name={field.name}
+                                                    className="input-basic"
+                                                    placeholder="Media types"
+                                                    value={field.value}
+                                                    onChange={(e) =>
+                                                        field.handleChange(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                />
+                                            </label>
+                                        )}
+                                    </form.Field>
+                                    <div className="col-7">
+                                        <button
+                                            type="button"
+                                            className="btn-cmd invisible group-hover:visible"
+                                            onMouseDown={(e) =>
+                                                onRemove(index, e)
+                                            }
+                                        >
+                                            <icon.Trash />
+                                        </button>
+                                    </div>
+                                </li>
+                            ))
+                        }
+                    </form.ArrayField>
                 </ol>
-                <div
-                    aria-hidden="true"
-                    className="absolute inset-0 col-start-5 col-end-6 border border-gray-500 rounded pointer-events-none"
-                    style={{ gridRow: `1 / span ${sources.length + 1}` }}
-                ></div>
+                <form.Subscribe
+                    selector={(state) => state.values.sources.length}
+                >
+                    {(sourceCount) => (
+                        <div
+                            aria-hidden="true"
+                            className="absolute inset-0 col-start-5 col-end-6 border border-gray-500 rounded pointer-events-none"
+                            style={{ gridRow: `1 / span ${sourceCount + 1}` }}
+                        />
+                    )}
+                </form.Subscribe>
             </div>
         </fieldset>
     );

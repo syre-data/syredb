@@ -147,12 +147,7 @@ function useDataSchemaForm() {
 
 type DataSchemaForm = ReturnType<typeof useDataSchemaForm>;
 
-const INVALID_LABEL_ERROR =
-    "Label can only contain letters, numbers, hyphens (-), and underscores (_)";
-
 function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
-    const LABEL_PATTERN = /^[ \w_\-]+$/;
-
     const { data: dataSchemas } = useSuspenseQuery({
         queryKey: [common.QUERY_KEY_DATA_SCHEMAS],
         queryFn: data_service.dataSchemasGetAll,
@@ -193,7 +188,7 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
         if (
             index === columns.length - 1 &&
             normalizedLabel !== "" &&
-            LABEL_PATTERN.test(normalizedLabel) &&
+            common.LABEL_PATTERN.test(normalizedLabel) &&
             !columns
                 .slice(0, -1)
                 .some((column) => column.label.trim() === normalizedLabel)
@@ -227,21 +222,12 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
                             {
                                 triggers: ["change"],
                                 run: ({ value }) => {
-                                    const label = value.trim();
-                                    if (label.length === 0) {
-                                        return "Label must be set";
-                                    }
-                                    if (
-                                        dataSchemas.some(
-                                            (schema) => schema.Label === label,
-                                        )
-                                    ) {
-                                        return "Label already exists";
-                                    }
-                                    if (!LABEL_PATTERN.test(label)) {
-                                        return INVALID_LABEL_ERROR;
-                                    }
-                                    return undefined;
+                                    return common.validateLabel(
+                                        value,
+                                        dataSchemas.map(
+                                            (schema) => schema.Label,
+                                        ),
+                                    );
                                 },
                             },
                         ]}
@@ -259,7 +245,7 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
                                         placeholder="Data schema name"
                                         className="input-basic w-full"
                                         value={field.value}
-                                        aria-invalid={!field.meta.isValid}
+                                        aria-invalid={field.errors.length > 0}
                                         onChange={(e) =>
                                             field.handleChange(
                                                 e.target.value.trimStart(),
@@ -267,9 +253,7 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
                                         }
                                         onBlur={field.handleBlur}
                                     />
-                                    <FormInputError
-                                        errors={field.meta.errors}
-                                    />
+                                    <FormInputError errors={field.errors} />
                                 </div>
                             </label>
                         )}
@@ -291,7 +275,7 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
                                     value={field.value}
                                     onChange={(e) => {
                                         const value =
-                                            common.data_schema_cardinality_string_to_variant(
+                                            common.dataSchemaCardinalityStringToVariant(
                                                 e.target.value,
                                             );
                                         if (value === undefined) {
@@ -473,23 +457,11 @@ function ColumnSchema({
                             triggers: ["change"],
                             watchFields: ["columns"],
                             run: ({ value }) => {
-                                const label = value.trim();
-                                if (label === "") {
-                                    return undefined;
-                                }
-                                if (!/^[\w_]+$/.test(label)) {
-                                    return INVALID_LABEL_ERROR;
-                                }
-                                const duplicate = form
+                                const others = form
                                     .getFieldValue("columns")
-                                    .some(
-                                        (column, columnIndex) =>
-                                            columnIndex !== index &&
-                                            column.label.trim() === label,
-                                    );
-                                return duplicate
-                                    ? "Column labels must be unique"
-                                    : undefined;
+                                    .filter((_, idx) => idx !== index)
+                                    .map((col) => col.label.trim());
+                                return common.validateLabel(value, others);
                             },
                         },
                     ]}
@@ -518,7 +490,7 @@ function ColumnSchema({
                                 }}
                                 onBlur={field.handleBlur}
                             />
-                            <FormInputError errors={field.meta.errors} />
+                            <FormInputError errors={field.errors} />
                         </>
                     )}
                 </form.Field>
@@ -541,7 +513,7 @@ function ColumnSchema({
                                 value={field.value}
                                 onChange={(e) => {
                                     const value =
-                                        common.data_type_string_to_variant(
+                                        common.dataTypeStringToVariant(
                                             e.target.value,
                                         );
                                     if (value === undefined) {

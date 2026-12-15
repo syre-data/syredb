@@ -61,12 +61,12 @@ export function VisibilityBadge({
 }
 
 interface VisibilityFormToggleProps {
-    defaultValue: Visibility;
+    value: Visibility;
     className?: string;
     onChange?: (visibility: Visibility) => void;
 }
 export function VisibilityFormToggle({
-    defaultValue,
+    value,
     className,
     onChange,
 }: VisibilityFormToggleProps) {
@@ -98,7 +98,7 @@ export function VisibilityFormToggle({
                     type="radio"
                     name="visibility"
                     value={VisibilityPublic}
-                    defaultChecked={defaultValue === VisibilityPublic}
+                    checked={value === VisibilityPublic}
                     className="hidden peer"
                     onChange={(_) => onChange(VisibilityPublic)}
                 />
@@ -115,7 +115,7 @@ export function VisibilityFormToggle({
                     type="radio"
                     name="visibility"
                     value={VisibilityPrivate}
-                    defaultChecked={defaultValue === VisibilityPrivate}
+                    checked={value === VisibilityPrivate}
                     className="hidden peer"
                     onChange={(_) => onChange(VisibilityPrivate)}
                 />

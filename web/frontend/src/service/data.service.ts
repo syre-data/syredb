@@ -48,7 +48,7 @@ function dataTypeCreateTable(
 function dataTypeCreateFiles(
     label: string,
     description: string,
-    sources: types.FilesSourceCreate[],
+    sources: types.DataTypeSourceCreate[],
 ): Promise<uuid.UUIDTypes> {
     const params = new URLSearchParams();
     params.set("storage", types.DataStorageFiles);

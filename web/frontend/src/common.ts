@@ -34,6 +34,26 @@ export enum MouseButton {
     Secondary = 2,
 }
 
+export const LABEL_PATTERN = /^[ \w_\-]+$/;
+export const LABEL_ERROR_INVALID_CHARACTER =
+    "Label can only contain letters, numbers, hyphens (-), and underscores (_)";
+export const LABEL_ERROR_EMPTY = "Label can not be empty";
+export const LABEL_ERROR_ALREADY_EXISTS = "Label already exists";
+
+export function validateLabel(label: string, others?: string[]) {
+    const labelNormalized = label.trim();
+    if (labelNormalized.length === 0) {
+        return LABEL_ERROR_EMPTY;
+    }
+    if (others && others.some((other) => other === labelNormalized)) {
+        return LABEL_ERROR_ALREADY_EXISTS;
+    }
+    if (!LABEL_PATTERN.test(labelNormalized)) {
+        return LABEL_ERROR_INVALID_CHARACTER;
+    }
+    return undefined;
+}
+
 export function hasDbPermission(
     needle: types.DbPermission,
     haystack: types.DbPermission[],
@@ -53,7 +73,7 @@ export function hasProjectPermission(
     );
 }
 
-export function db_permission_id_string_to_variant(
+export function dbPermissionIdStringToVariant(
     value: string,
 ): types.DbPermission | undefined {
     switch (value) {
@@ -71,10 +91,10 @@ export function db_permission_id_string_to_variant(
             return types.DbPermissionDataTypeCreate;
         case "data_type_modify":
             return types.DbPermissionDataTypeModify;
-        case "transform_create":
-            return types.DbPermissionTransformCreate;
-        case "transform_modify":
-            return types.DbPermissionTransformModify;
+        case "data_type_transform_create":
+            return types.DbPermissionDataTypeTransformCreate;
+        case "data_type_transform_modify":
+            return types.DbPermissionDataTypeTransformModify;
         case "project_create":
             return types.DbPermissionProjectCreate;
         case "data_create":
@@ -86,7 +106,7 @@ export function db_permission_id_string_to_variant(
     }
 }
 
-export function data_schema_cardinality_string_to_variant(
+export function dataSchemaCardinalityStringToVariant(
     value: string,
 ): types.DataSchemaCardinality | undefined {
     switch (value) {
@@ -99,7 +119,7 @@ export function data_schema_cardinality_string_to_variant(
     }
 }
 
-export function data_type_string_to_variant(
+export function dataTypeStringToVariant(
     value: string,
 ): types.ValueType | undefined {
     switch (value) {
@@ -133,14 +153,14 @@ export function visibility_string_to_variant(
     }
 }
 
-export function data_storage_string_to_variant(
+export function dataStorageStringToVariant(
     value: string,
 ): types.DataStorage | undefined {
     switch (value) {
-        case "internal":
-            return types.DataStorageInternal;
-        case "file":
-            return types.DataStorageExternal;
+        case "table":
+            return types.DataStorageTable;
+        case "files":
+            return types.DataStorageFiles;
         default:
             return undefined;
     }

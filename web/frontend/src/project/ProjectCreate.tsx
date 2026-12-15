@@ -160,7 +160,7 @@ function ProjectCreate() {
                     <form.Field name="visibility">
                         {(field) => (
                             <VisibilityFormToggle
-                                defaultValue={field.value}
+                                value={field.value}
                                 onChange={field.handleChange}
                             />
                         )}
