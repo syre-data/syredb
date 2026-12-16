@@ -483,14 +483,6 @@ type ProjectData struct {
 	NoteCount         uint
 }
 
-type DataRx struct {
-	Id          uuid.UUID       `db:"_id"`
-	Type        uuid.UUID       `db:"_type"`
-	CreatorType DataCreatorType `db:"_creator_type"`
-	Timestamp   time.Time       `db:"timestamp"`
-	Visibility  Visibility      `db:"visibility"`
-}
-
 type DerivedData struct {
 	Parent     uuid.UUID
 	Transform  uuid.UUID
@@ -758,7 +750,7 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 	for idx, data_id := range data_ids {
 		info[idx].Id = data_id
 	}
-	query_info := "SELECT _id, _type, _creator_type, timestamp FROM data_ WHERE _id=ANY($1)"
+	query_info := "SELECT _id, _revision, _type, _creator_type timestamp FROM data_ WHERE _id=ANY($1)"
 	rows, err := s.db.Conn.Query(s.ctx, query_info, data_ids)
 	if err != nil {
 		s.logger.With("error", err).Error("could not query data")

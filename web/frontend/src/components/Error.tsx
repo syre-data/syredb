@@ -3,7 +3,7 @@ import type { ComponentProps, MouseEvent } from "react";
 import { Link } from "react-router";
 import icon from "@/icon";
 import { AppError } from "@/errors";
-import type { FieldWithValue, ValidationIssue } from "@tanstack/react-form";
+import type { ValidationIssue } from "@tanstack/react-form";
 
 interface SuspenseErrorProps {
     resetErrorBoundary: (...args: unknown[]) => void;

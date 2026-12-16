@@ -61,6 +61,14 @@ export const SaveDataHierarchySample = "sample";
 export const SaveDataHierarchySampleDataSchema = "sample-data_scmeha";
 export const SaveDataHierarchyDataSchemaSample = "data_schema-sample";
 export type SaveDataHierarchy = typeof SaveDataHierarchyFlat | typeof SaveDataHierarchyDataSchema | typeof SaveDataHierarchySample | typeof SaveDataHierarchySampleDataSchema | typeof SaveDataHierarchyDataSchemaSample;
+export interface DataRx {
+  Id: uuid.UUIDTypes;
+  Revision: number /* int */;
+  Type: uuid.UUIDTypes;
+  CreatorType: DataCreatorType;
+  Timestamp: Date;
+  Visibility: Visibility;
+}
 export interface DataWithOrigin {
   Data: DataRx;
   Origin: uuid.UUIDTypes;
@@ -523,13 +531,6 @@ export interface ProjectData {
   Tags: string[];
   Properties: Property[];
   NoteCount: number /* uint */;
-}
-export interface DataRx {
-  Id: uuid.UUIDTypes;
-  Type: uuid.UUIDTypes;
-  CreatorType: DataCreatorType;
-  Timestamp: Date;
-  Visibility: Visibility;
 }
 export interface DerivedData {
   Parent: uuid.UUIDTypes;

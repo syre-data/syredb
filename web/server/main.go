@@ -56,7 +56,7 @@ func main() {
 	defer db.Close()
 
 	e := echo.New()
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug, AddSource: true}))
 	e.Logger = logger
 
 	api_middleware := NewApiMiddleware(ctx, db)
@@ -77,7 +77,7 @@ func main() {
 	query_handler := handler.NewQueryHandler(db, query_service)
 	api_client_handler := handler.NewApiClientHandler(db, auth_service, data_service)
 
-	transform_daemon_logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	transform_daemon_logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug, AddSource: true}))
 	transform_daemon := NewScriptDaemon(ctx, transform_daemon_logger, db, app_service, data_service)
 	go transform_daemon.Start(ctx)
 

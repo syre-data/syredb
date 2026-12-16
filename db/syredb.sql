@@ -161,7 +161,7 @@ CREATE TABLE IF NOT EXISTS data_type_source_ (
 
 CREATE TABLE IF NOT EXISTS data_type_transform_cmd_ (
     _id UUID DEFAULT uuidv7(),
-    _revision INT DEFAULT 1 NOT NULL,
+    _revision BIGINT DEFAULT 0 NOT NULL,
     _creator UUID REFERENCES user_(_id) NOT NULL,
     _path VARCHAR(2048) NOT NULL UNIQUE,
     _cmd VARCHAR(1024) NOT NULL,
@@ -176,7 +176,7 @@ CREATE TABLE IF NOT EXISTS data_type_transform_ (
     _source UUID REFERENCES data_type_(_id) NOT NULL,
     _destination UUID REFERENCES data_type_(_id) NOT NULL,
     _cmd UUID NOT NULL,
-    _cmd_revision INT DEFAULT 1 NOT NULL,
+    _cmd_revision NOT NULL,
     active boolean DEFAULT true NOT NULL,
     label VARCHAR(128) NOT NULL,
     description TEXT,
@@ -191,21 +191,20 @@ CREATE TYPE data_creator_type AS ENUM (
 
 CREATE TABLE IF NOT EXISTS data_ (
     _id UUID DEFAULT uuidv7() PRIMARY KEY,
+    _revision BIGINT DEFAULT 0 NOT NULL,
     _type UUID REFERENCES data_type_(_id) NOT NULL,
     _creator_type data_creator_type NOT NULL,
-    _revision INT DEFAULT 1 NOT NULL,
     timestamp TIMESTAMP(3) WITH TIME ZONE NOT NULL,
     visibility visibility DEFAULT 'private' NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS data_property_ (
     _data UUID REFERENCES data_(_id) NOT NULL,
+    _data_revision BIGINT NOT NULL,
     _key VARCHAR(512) NOT NULL,
     _type property_type NOT NULL,
-    _data_revision_from INT NOT NULL,
-    _data_revision_to INT,
     value JSONB NOT NULL,
-    PRIMARY KEY (_data, _key, _data_revision_from)
+    PRIMARY KEY (_data, _data_revision, _key)
 );
 
 CREATE TABLE IF NOT EXISTS data_note_ (
@@ -215,14 +214,20 @@ CREATE TABLE IF NOT EXISTS data_note_ (
     visibility visibility DEFAULT 'private' NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS data_note_timestamp_ (
+    _id UUID REFERENCES data_note_(_id) NOT NULL,
+    _data_revision BIGINT NOT NULL,
+    _creator UUID REFERENCES user_(_id) NOT NULL,
+    timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL, 
+    PRIMARY KEY (_id, _data_revision)
+);
+
 CREATE TABLE IF NOT EXISTS data_note_content_ (
     _id UUID REFERENCES data_note_(_id) NOT NULL,
+    _data_revision BIGINT NOT NULL,
     _creator UUID REFERENCES user_(_id) NOT NULL,
-    _data_revision_from INT NOT NULL,
-    _data_revision_to INT,
-    timestamp TIMESTAMP(3) WITH TIME ZONE DEFAULT NOW() NOT NULL, 
     content TEXT NOT NULL,
-    PRIMARY KEY (_id, _data_revision_from)
+    PRIMARY KEY (_id, _data_revision)
 );
 
 CREATE TABLE IF NOT EXISTS _data_permission_ (
@@ -355,7 +360,7 @@ CREATE TABLE IF NOT EXISTS data_creator_user_ (
 CREATE TABLE IF NOT EXISTS data_creator_transform_ (
     _data UUID REFERENCES data_(_id) PRIMARY KEY,
     _creator UUID REFERENCES data_type_transform_(_id) NOT NULL,
-    _cmd_revision INT NOT NULL
+    _cmd_revision BIGINT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS data_relation_ (

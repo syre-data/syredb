@@ -55,6 +55,15 @@ const (
 	SaveDataHierarchyDataSchemaSample SaveDataHierarchy = "data_schema-sample"
 )
 
+type DataRx struct {
+	Id          uuid.UUID       `db:"_id"`
+	Revision    int             `db:"_revision"`
+	Type        uuid.UUID       `db:"_type"`
+	CreatorType DataCreatorType `db:"_creator_type"`
+	Timestamp   time.Time       `db:"timestamp"`
+	Visibility  Visibility      `db:"visibility"`
+}
+
 type DataWithOrigin struct {
 	Data   DataRx
 	Origin uuid.UUID
@@ -714,7 +723,7 @@ func (s *DataService) DataTypeResources(id uuid.UUID, user_id uuid.UUID, data_li
 // If data_limit < 0, get all data.
 func (s *DataService) dataTypeRecentData(id uuid.UUID, user_id uuid.UUID, data_limit int) ([]DataRx, error) {
 	query :=
-		`SELECT d._id, d._type, d._creator_type, d.timestamp, d.visibility
+		`SELECT d._id, d._revision, d._type, d._creator_type, d.timestamp, d.visibility
 		FROM data_ AS d 
 		JOIN data_user_permission_ AS p ON p._data=d._id 
 		WHERE d._type=$1 AND (d.visibility=$2 OR p._user=$3)
@@ -2581,6 +2590,7 @@ func (s *DataService) DataChildrenRxMap(data uuid.UUIDs) (map[uuid.UUID][]DataRx
 	type record struct {
 		Parent      uuid.UUID       `db:"parent"`
 		Id          uuid.UUID       `db:"id"`
+		Revision    int             `db:"revision"`
 		Type        uuid.UUID       `db:"type"`
 		CreatorType DataCreatorType `db:"creator_type"`
 		Timestamp   time.Time       `db:"timestamp"`
@@ -2591,6 +2601,7 @@ func (s *DataService) DataChildrenRxMap(data uuid.UUIDs) (map[uuid.UUID][]DataRx
 		`SELECT 
 			r._parent AS parent,
 			d._id AS id, 
+			d._revision as revision,
 			d._type AS type, 
 			d._creator_type AS creator_type, 
 			d.timestamp AS timestamp, 
@@ -2611,6 +2622,7 @@ func (s *DataService) DataChildrenRxMap(data uuid.UUIDs) (map[uuid.UUID][]DataRx
 	for _, rx := range rxs {
 		child := DataRx{
 			Id:          rx.Id,
+			Revision:    rx.Revision,
 			Type:        rx.Type,
 			CreatorType: rx.CreatorType,
 			Timestamp:   rx.Timestamp,
@@ -3112,7 +3124,7 @@ func (s *DataService) save_data_file_path(
 // Third return value is any error.
 func (s *DataService) DataById(id uuid.UUID) (DataRx, bool, error) {
 	query :=
-		`SELECT _id, _type, _creator_type, timestamp, visibility
+		`SELECT _id, _revision, _type, _creator_type, timestamp, visibility
 		FROM data_ WHERE _id=$1`
 	rows, err := s.db.Conn.Query(s.ctx, query, id)
 	if err != nil {
@@ -3139,7 +3151,7 @@ func (s *DataService) DataById(id uuid.UUID) (DataRx, bool, error) {
 
 func (s *DataService) DataByIds(ids uuid.UUIDs) ([]DataRx, error) {
 	query :=
-		`SELECT _id, _type, _creator_type, timestamp, visibility
+		`SELECT _id, _revision, _type, _creator_type, timestamp, visibility
 		FROM data_ WHERE _id=ANY($1)`
 	rows, err := s.db.Conn.Query(s.ctx, query, ids)
 	if err != nil {
