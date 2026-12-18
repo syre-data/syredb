@@ -733,6 +733,8 @@ func (s *ProjectService) GetProjectResources(
 
 type ProjectDataInfo struct {
 	Id         uuid.UUID
+	Revision   int
+	Visibility Visibility
 	Type       uuid.UUID
 	Creator    DataCreator
 	Timestamp  time.Time
@@ -750,7 +752,12 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 	for idx, data_id := range data_ids {
 		info[idx].Id = data_id
 	}
-	query_info := "SELECT _id, _revision, _type, _creator_type timestamp FROM data_ WHERE _id=ANY($1)"
+	query_info :=
+		`SELECT DISTINCT ON (_id) 
+		_id, _revision, _type, _creator_type, timestamp, visibility 
+		FROM data_ 
+		WHERE _id=ANY($1) 
+		ORDER BY _id, _revision DESC`
 	rows, err := s.db.Conn.Query(s.ctx, query_info, data_ids)
 	if err != nil {
 		s.logger.With("error", err).Error("could not query data")
@@ -760,10 +767,12 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 	creator_transform_ids := make(uuid.UUIDs, 0, len(data_ids))
 	for rows.Next() {
 		var data_id uuid.UUID
+		var data_revision int
 		var data_type uuid.UUID
 		var creator_type DataCreatorType
 		var timestamp time.Time
-		err := rows.Scan(&data_id, &data_type, &creator_type, &timestamp)
+		var visibility Visibility
+		err := rows.Scan(&data_id, &data_revision, &data_type, &creator_type, &timestamp, &visibility)
 		if err != nil {
 			s.logger.With("error", err).Error("could not get data info")
 			return nil, err

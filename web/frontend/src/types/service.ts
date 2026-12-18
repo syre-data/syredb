@@ -587,6 +587,8 @@ export interface ProjectResources {
 }
 export interface ProjectDataInfo {
   Id: uuid.UUIDTypes;
+  Revision: number /* int */;
+  Visibility: Visibility;
   Type: uuid.UUIDTypes;
   Creator: DataCreator;
   Timestamp: Date;
