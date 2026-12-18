@@ -3350,7 +3350,7 @@ type DataResources struct {
 	Data             service.DataRx
 	DataType         service.DataType
 	Properties       []service.Property
-	Notes            []service.Note
+	Notes            []service.DataNote
 	Creator          service.DataCreator
 	ProjectResources []service.DataProjectResources
 	Users            []service.User

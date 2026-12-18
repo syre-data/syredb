@@ -3248,18 +3248,109 @@ func (s *DataService) DataPropertiesById(data uuid.UUIDs) (map[uuid.UUID][]Prope
 	return data_properties, nil
 }
 
-func (s *DataService) DataNotes(id uuid.UUID) ([]Note, error) {
-	query :=
-		`SELECT _id, _creator, timestamp, visibility, content 
+func (s *DataService) DataNotes(id uuid.UUID) ([]DataNote, error) {
+	type rxTimestamp struct {
+		Id        uuid.UUID `db:"_id"`
+		Timestamp time.Time `db:"timestamp"`
+	}
+	type rxContent struct {
+		Id      uuid.UUID `db:"_id"`
+		Content string    `db:"content"`
+	}
+
+	query_base :=
+		`SELECT _id, _data, _creator, visibility  
 		FROM data_note_ WHERE _data=$1`
-	rows, _ := s.db.Conn.Query(s.ctx, query, id)
-	notes, err := pgx.CollectRows(rows, pgx.RowToStructByName[Note])
+	rows, _ := s.db.Conn.Query(s.ctx, query_base, id)
+	notes_rx, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataNoteRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,
 			"data", id,
-		).Error("could not get data notes")
+		).Error("could not get data note base records")
 		return nil, err
+	}
+	notes := make([]DataNote, len(notes_rx))
+	note_ids := make(uuid.UUIDs, len(notes_rx))
+	for idx, rx := range notes_rx {
+		note_ids[idx] = rx.Id
+		notes[idx].Id = rx.Id
+		notes[idx].Data = rx.Data
+		notes[idx].Creator = rx.Creator
+		notes[idx].Visibility = rx.Visibility
+	}
+
+	query_ts :=
+		`SELECT DISTINCT ON (_id) 
+		_id, timestamp 
+		FROM data_note_timestamp_
+		WHERE _id=ANY($1)
+		ORDER BY _id, _data_revision DESC`
+	rows, _ = s.db.Conn.Query(s.ctx, query_ts, note_ids)
+	ts_rx, err := pgx.CollectRows(rows, pgx.RowToStructByName[rxTimestamp])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"data", id,
+		).Error("could not get data note timestamps")
+		return nil, err
+	}
+	if len(ts_rx) != len(notes) {
+		s.logger.With(
+			"notes", len(notes),
+			"timestamps", len(ts_rx),
+		).Error("invalid data note timestamp")
+		return nil, fmt.Errorf("invalid query response")
+	}
+
+	query_content :=
+		`SELECT DISTINCT ON (_id) 
+		_id, content 
+		FROM data_note_content_
+		WHERE _id=ANY($1)
+		ORDER BY _id, _data_revision DESC`
+	rows, _ = s.db.Conn.Query(s.ctx, query_content, note_ids)
+	content_rx, err := pgx.CollectRows(rows, pgx.RowToStructByName[rxContent])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"data", id,
+		).Error("could not get data note content")
+		return nil, err
+	}
+	if len(content_rx) != len(notes) {
+		s.logger.With(
+			"notes", len(notes),
+			"content", len(content_rx),
+		).Error("invalid data note content")
+		return nil, fmt.Errorf("invalid query response")
+	}
+
+	for idx, note := range notes {
+		idx_timestamp := slices.IndexFunc(ts_rx, func(rx rxTimestamp) bool {
+			return rx.Id == note.Id
+		})
+		if idx_timestamp < 0 {
+			s.logger.With(
+				"note", note,
+				"timestamps", ts_rx,
+			).Error("invalid data note timestamp")
+			return nil, fmt.Errorf("invalid query response")
+		}
+
+		idx_content := slices.IndexFunc(content_rx, func(rx rxContent) bool {
+			return rx.Id == note.Id
+		})
+		if idx_content < 0 {
+			s.logger.With(
+				"note", note,
+				"content", content_rx,
+			).Error("invalid data note content")
+			return nil, fmt.Errorf("invalid query response")
+		}
+
+		notes[idx].Timestamp = ts_rx[idx_timestamp].Timestamp
+		notes[idx].Content = content_rx[idx_content].Content
 	}
 
 	return notes, nil
@@ -3612,8 +3703,9 @@ type DataNoteContentRx struct {
 	Content      string    `db:"content"`
 }
 
-type Note struct {
+type DataNote struct {
 	Id         uuid.UUID
+	Data       uuid.UUID
 	Creator    uuid.UUID
 	Visibility Visibility
 	Timestamp  time.Time
@@ -4932,15 +5024,15 @@ func (s *DataService) DataProjectsResources(data uuid.UUID) ([]DataProjectResour
 		return nil, err
 	}
 
-	properties, err := s.dataProjectProperties(data)
-	if err != nil {
-		return nil, err
-	}
+	// properties, err := s.dataProjectProperties(data)
+	// if err != nil {
+	// 	return nil, err
+	// }
 
-	notes, err := s.dataProjectNotes(data)
-	if err != nil {
-		return nil, err
-	}
+	// notes, err := s.dataProjectNotes(data)
+	// if err != nil {
+	// 	return nil, err
+	// }
 
 	resources := make([]DataProjectResources, len(memberships))
 	for idx, membership := range memberships {
@@ -4965,19 +5057,19 @@ func (s *DataService) DataProjectsResources(data uuid.UUID) ([]DataProjectResour
 			resources[idx].Tags = tags[idx].Tags
 		}
 
-		idx = slices.IndexFunc(properties, func(res projectProperties) bool {
-			return res.Project == membership.Project
-		})
-		if idx > -1 {
-			resources[idx].Properties = properties[idx].Properties
-		}
+		// idx = slices.IndexFunc(properties, func(res projectProperties) bool {
+		// 	return res.Project == membership.Project
+		// })
+		// if idx > -1 {
+		// 	resources[idx].Properties = properties[idx].Properties
+		// }
 
-		idx = slices.IndexFunc(notes, func(res projectNotes) bool {
-			return res.Project == membership.Project
-		})
-		if idx > -1 {
-			resources[idx].Notes = notes[idx].Notes
-		}
+		// idx = slices.IndexFunc(notes, func(res projectNotes) bool {
+		// 	return res.Project == membership.Project
+		// })
+		// if idx > -1 {
+		// 	resources[idx].Notes = notes[idx].Notes
+		// }
 	}
 
 	return resources, nil
@@ -5213,61 +5305,61 @@ func (s *DataService) dataProjectTags(data uuid.UUID) ([]projectTags, error) {
 	return tags, nil
 }
 
-type projectProperties struct {
-	Project    uuid.UUID
-	Properties []Property
-}
+// type projectProperties struct {
+// 	Project    uuid.UUID
+// 	Properties []Property
+// }
 
-func (s *DataService) dataProjectProperties(data uuid.UUID) ([]projectProperties, error) {
-	type rx struct {
-		Project uuid.UUID    `db:"_project"`
-		Key     string       `db:"_key"`
-		Type    PropertyType `db:"_type"`
-		Value   any          `db:"value"`
-	}
+// func (s *DataService) dataProjectProperties(data uuid.UUID) ([]projectProperties, error) {
+// 	type rx struct {
+// 		Project uuid.UUID    `db:"_project"`
+// 		Key     string       `db:"_key"`
+// 		Type    PropertyType `db:"_type"`
+// 		Value   any          `db:"value"`
+// 	}
 
-	query :=
-		`SELECT _project, _key, _type, value FROM project_data_property_ 
-		WHERE _data=$1`
-	rows, _ := s.db.Conn.Query(s.ctx, query, data)
-	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[rx])
-	if err != nil {
-		s.logger.With(
-			"error", err,
-			"data", data,
-		).Error("could not get data project properties")
-		return nil, err
-	}
+// 	query :=
+// 		`SELECT _project, _key, _type, value FROM project_data_property_
+// 		WHERE _data=$1`
+// 	rows, _ := s.db.Conn.Query(s.ctx, query, data)
+// 	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[rx])
+// 	if err != nil {
+// 		s.logger.With(
+// 			"error", err,
+// 			"data", data,
+// 		).Error("could not get data project properties")
+// 		return nil, err
+// 	}
 
-	var properties []projectProperties
-	for _, r := range rxs {
-		prop := Property{
-			Key:   r.Key,
-			Type:  r.Type,
-			Value: r.Value,
-		}
+// 	var properties []projectProperties
+// 	for _, r := range rxs {
+// 		prop := Property{
+// 			Key:   r.Key,
+// 			Type:  r.Type,
+// 			Value: r.Value,
+// 		}
 
-		idx := slices.IndexFunc(properties, func(prop projectProperties) bool {
-			return prop.Project == r.Project
-		})
-		if idx < 0 {
-			properties = append(
-				properties,
-				projectProperties{
-					Project:    r.Project,
-					Properties: []Property{prop},
-				},
-			)
-		} else {
-			properties[idx].Properties = append(
-				properties[idx].Properties,
-				prop,
-			)
-		}
-	}
+// 		idx := slices.IndexFunc(properties, func(prop projectProperties) bool {
+// 			return prop.Project == r.Project
+// 		})
+// 		if idx < 0 {
+// 			properties = append(
+// 				properties,
+// 				projectProperties{
+// 					Project:    r.Project,
+// 					Properties: []Property{prop},
+// 				},
+// 			)
+// 		} else {
+// 			properties[idx].Properties = append(
+// 				properties[idx].Properties,
+// 				prop,
+// 			)
+// 		}
+// 	}
 
-	return properties, nil
-}
+// 	return properties, nil
+// }
 
 type ProjectDataNote struct {
 	Id         uuid.UUID  `db:"_id"`
@@ -5279,48 +5371,48 @@ type ProjectDataNote struct {
 	Content    string     `db:"content"`
 }
 
-type projectNotes struct {
-	Project uuid.UUID
-	Notes   []ProjectDataNote
-}
+// type projectNotes struct {
+// 	Project uuid.UUID
+// 	Notes   []ProjectDataNote
+// }
 
-func (s *DataService) dataProjectNotes(data uuid.UUID) ([]projectNotes, error) {
-	query :=
-		`SELECT _id, _project, _data, _creator, timestamp, visibility, content 
-		FROM project_data_note_ WHERE _data=$1`
-	rows, _ := s.db.Conn.Query(s.ctx, query, data)
-	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[ProjectDataNote])
-	if err != nil {
-		s.logger.With(
-			"error", err,
-			"data", data,
-		).Error("could not get data project notes")
-		return nil, err
-	}
+// func (s *DataService) dataProjectNotes(data uuid.UUID) ([]projectNotes, error) {
+// 	query :=
+// 		`SELECT _id, _project, _data, _creator, timestamp, visibility, content
+// 		FROM project_data_note_ WHERE _data=$1`
+// 	rows, _ := s.db.Conn.Query(s.ctx, query, data)
+// 	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[ProjectDataNote])
+// 	if err != nil {
+// 		s.logger.With(
+// 			"error", err,
+// 			"data", data,
+// 		).Error("could not get data project notes")
+// 		return nil, err
+// 	}
 
-	var notes []projectNotes
-	for _, r := range rxs {
-		idx := slices.IndexFunc(notes, func(note projectNotes) bool {
-			return note.Project == r.Project
-		})
-		if idx < 0 {
-			notes = append(
-				notes,
-				projectNotes{
-					Project: r.Project,
-					Notes:   []ProjectDataNote{r},
-				},
-			)
-		} else {
-			notes[idx].Notes = append(
-				notes[idx].Notes,
-				r,
-			)
-		}
-	}
+// 	var notes []projectNotes
+// 	for _, r := range rxs {
+// 		idx := slices.IndexFunc(notes, func(note projectNotes) bool {
+// 			return note.Project == r.Project
+// 		})
+// 		if idx < 0 {
+// 			notes = append(
+// 				notes,
+// 				projectNotes{
+// 					Project: r.Project,
+// 					Notes:   []ProjectDataNote{r},
+// 				},
+// 			)
+// 		} else {
+// 			notes[idx].Notes = append(
+// 				notes[idx].Notes,
+// 				r,
+// 			)
+// 		}
+// 	}
 
-	return notes, nil
-}
+// 	return notes, nil
+// }
 
 // Return ids of all data the given user `read` or `ownership` permissions on.
 func (s *DataService) UserDataAllRead(user uuid.UUID) (uuid.UUIDs, error) {

@@ -66,7 +66,7 @@ export interface DataResources {
   Data: any /* service.DataRx */;
   DataType: any /* service.DataType */;
   Properties: any /* service.Property */[];
-  Notes: any /* service.Note */[];
+  Notes: any /* service.DataNote */[];
   Creator: any /* service.DataCreator */;
   ProjectResources: any /* service.DataProjectResources */[];
   Users: any /* service.User */[];

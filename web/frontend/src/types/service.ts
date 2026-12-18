@@ -383,8 +383,9 @@ export interface DataNoteContentRx {
   Creator: uuid.UUIDTypes;
   Content: string;
 }
-export interface Note {
+export interface DataNote {
   Id: uuid.UUIDTypes;
+  Data: uuid.UUIDTypes;
   Creator: uuid.UUIDTypes;
   Visibility: Visibility;
   Timestamp: Date;
