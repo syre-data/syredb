@@ -2,15 +2,14 @@ package service
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"syredb/database"
 
-	"errors"
-
 	"github.com/jackc/pgx/v5"
+	"github.com/pelletier/go-toml/v2"
 	"github.com/wneessen/go-mail"
 )
 
@@ -23,6 +22,28 @@ type AppService struct {
 	ctx    context.Context
 	logger *slog.Logger
 	db     *database.DBConnection
+}
+
+type appEmailConfig struct {
+	URL      string `toml:"url"`
+	Username string `toml:"username"`
+	Password string `toml:"password"`
+	From     string `toml:"from"`
+}
+
+type AppAccountConfig struct {
+	Name string `toml:"name"`
+	Logo string `toml:"logo"`
+}
+
+type appConfig struct {
+	Email   appEmailConfig    `toml:"email"`
+	Account *AppAccountConfig `toml:"account"`
+	Data    *appDataConfig    `toml:"data"`
+}
+
+type appDataConfig struct {
+	Path string `toml:"path"`
 }
 
 func NewAppService(
@@ -38,63 +59,19 @@ func NewAppService(
 }
 
 func (s *AppService) SendMail(to string, subject string, body string) error {
-	app_email_query := fmt.Sprintf(
-		"SELECT key, value FROM _app_data_ WHERE key IN ('%s', '%s', '%s', '%s')",
-		AppEmailUrlKey,
-		AppEmailUsernameKey,
-		AppEmailPasswordKey,
-		AppEmailFromKey,
-	)
-	email_rows, _ := s.db.Conn.Query(s.ctx, app_email_query)
-	defer email_rows.Close()
-
-	var app_email_url string
-	var app_email_username string
-	var app_email_password string
-	var app_email_from string
-	var key string
-	var value string
-	for email_rows.Next() {
-		err := email_rows.Scan(&key, &value)
-		if err != nil {
-			s.logger.With("error", err).Error("could not get email value")
-			return err
-		}
-
-		switch key {
-		case AppEmailUrlKey:
-			app_email_url = value
-		case AppEmailUsernameKey:
-			app_email_username = value
-		case AppEmailPasswordKey:
-			app_email_password = value
-		case AppEmailFromKey:
-			app_email_from = value
-		default:
-			s.logger.With("key", key).Error("invalid key")
-			os.Exit(1)
-		}
+	config, err := s.loadAppConfig()
+	if err != nil {
+		return err
 	}
-	if app_email_url == "" {
-		s.logger.With("key", AppEmailUrlKey).Error("required app data not found")
-		return errors.New("invalid app email url")
-	}
-	if app_email_username == "" {
-		s.logger.With("key", AppEmailUsernameKey).Error("required app data not found")
-		return errors.New("invalid app email username")
-	}
-	if app_email_password == "" {
-		s.logger.With("key", AppEmailPasswordKey).Error("required app data not found")
-		return errors.New("invalid app email password")
-	}
-	if app_email_from == "" {
-		s.logger.With("key", AppEmailFromKey).Error("required app data not found")
-		return errors.New("invalid app email from address")
-
+	if config.Email.URL == "" || config.Email.Username == "" ||
+		config.Email.Password == "" || config.Email.From == "" {
+		err = errors.New("incomplete app email configuration")
+		s.logger.With("error", err).Error("invalid app email configuration")
+		return err
 	}
 
 	message := mail.NewMsg()
-	err := message.From(app_email_from)
+	err = message.From(config.Email.From)
 	if err != nil {
 		s.logger.With("error", err).Error("invalid app email from address")
 		return err
@@ -108,8 +85,8 @@ func (s *AppService) SendMail(to string, subject string, body string) error {
 	message.Subject(subject)
 	message.SetBodyString(mail.TypeTextPlain, body)
 
-	client, err := mail.NewClient(app_email_url, mail.WithSMTPAuth(mail.SMTPAuthPlain),
-		mail.WithUsername(app_email_username), mail.WithPassword(app_email_password))
+	client, err := mail.NewClient(config.Email.URL, mail.WithSMTPAuth(mail.SMTPAuthPlain),
+		mail.WithUsername(config.Email.Username), mail.WithPassword(config.Email.Password))
 	if err != nil {
 		s.logger.With("error", err).Error("could not connect to email client")
 		return err
@@ -122,6 +99,43 @@ func (s *AppService) SendMail(to string, subject string, body string) error {
 	}
 
 	return nil
+}
+
+func (s *AppService) AccountInfo() (AppAccountConfig, error) {
+	config, err := s.loadAppConfig()
+	if err != nil {
+		return AppAccountConfig{}, err
+	}
+	if config.Account == nil {
+		return AppAccountConfig{}, nil
+	}
+
+	return *config.Account, nil
+}
+
+func (s *AppService) loadAppConfig() (appConfig, error) {
+	config_dir, err := os.UserConfigDir()
+	if err != nil {
+		s.logger.With("error", err).Error("could not find app config directory")
+		return appConfig{}, err
+	}
+
+	config_bytes, err := os.ReadFile(filepath.Join(config_dir, "syredb", "config.toml"))
+	if os.IsNotExist(err) {
+		return appConfig{}, nil
+	}
+	if err != nil {
+		s.logger.With("error", err).Error("could not read app config")
+		return appConfig{}, err
+	}
+
+	var config appConfig
+	if err = toml.Unmarshal(config_bytes, &config); err != nil {
+		s.logger.With("error", err).Error("could not parse app config")
+		return appConfig{}, err
+	}
+
+	return config, nil
 }
 
 type DbPermissionRx struct {
@@ -164,25 +178,6 @@ func (s *AppService) ProjectPermissionsAll() ([]ProjectPermissionRx, error) {
 	return permissions, nil
 }
 
-type AppDataKey string
-
-const (
-	AppDataKeyEmailUrl      AppDataKey = "app:email:url"
-	AppDataKeyEmailUsername AppDataKey = "app:email:username"
-	AppDataKeyEmailPassword AppDataKey = "app:email:password"
-	AppDataKeyEmailFrom     AppDataKey = "app:email:from"
-	AppDataKeyAccountName   AppDataKey = "app:account:name"
-	AppDataKeyAccountLogo   AppDataKey = "app:account:logo"
-	AppDataKeyDataPath      AppDataKey = "app:data:path"
-)
-
-func (s *AppService) AppData(key AppDataKey) (string, error) {
-	var value string
-	query := "SELECT value FROM _app_data_ WHERE key=$1"
-	err := s.db.Conn.QueryRow(s.ctx, query, string(key)).Scan(&value)
-	return value, err
-}
-
 type AppDataDir string
 
 const (
@@ -192,16 +187,20 @@ const (
 
 // AppDataDir gets the path to the associated data directiory.
 func (s *AppService) AppDataDir(dir AppDataDir) (string, error) {
-	app_dir, err := s.AppData(AppDataKeyDataPath)
+	config, err := s.loadAppConfig()
 	if err != nil {
 		s.logger.With(
 			"error", err,
-			"key", AppDataKeyDataPath,
-		).Error("could not get app data path")
+		).Error("could not load app data path")
+		return "", err
+	}
+	if config.Data == nil || config.Data.Path == "" {
+		err = errors.New("app data path is not configured")
+		s.logger.With("error", err).Error("could not get app data path")
 		return "", err
 	}
 
-	dirpath := filepath.Join(app_dir, string(dir))
+	dirpath := filepath.Join(config.Data.Path, string(dir))
 	return dirpath, nil
 
 }

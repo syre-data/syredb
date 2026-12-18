@@ -69,7 +69,7 @@ func main() {
 	project_service := service.NewProjectService(ctx, e.Logger, db, user_service, data_service)
 	query_service := service.NewQueryService(ctx, e.Logger, db, data_service)
 
-	app_handler := handler.NewAppHandler(db, app_service)
+	app_handler := handler.NewAppHandler(app_service)
 	auth_handler := handler.NewAuthHandler(db, auth_service)
 	user_handler := handler.NewUserHandler(db, user_service, app_service)
 	project_handler := handler.NewProjectHandler(db, project_service, user_service)

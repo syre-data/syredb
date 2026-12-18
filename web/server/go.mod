@@ -10,6 +10,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/labstack/echo-jwt/v5 v5.0.2
 	github.com/labstack/echo/v5 v5.4.7
+	github.com/pelletier/go-toml/v2 v2.2.4
 	github.com/wneessen/go-mail v0.8.2
 	golang.org/x/crypto v0.59.0
 )

@@ -5,7 +5,6 @@ import (
 	"html/template"
 	"net/http"
 	"path/filepath"
-	"syredb/database"
 	"syredb/service"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -13,15 +12,11 @@ import (
 )
 
 type AppHandler struct {
-	db          *database.DBConnection
 	app_service *service.AppService
 }
 
-func NewAppHandler(
-	db *database.DBConnection,
-	app_service *service.AppService,
-) *AppHandler {
-	return &AppHandler{db: db, app_service: app_service}
+func NewAppHandler(app_service *service.AppService) *AppHandler {
+	return &AppHandler{app_service: app_service}
 }
 
 func (h AppHandler) Index(c *echo.Context) error {
@@ -39,41 +34,16 @@ func (h AppHandler) Index(c *echo.Context) error {
 }
 
 func (h *AppHandler) indexUnauthenticatedHandler(c *echo.Context) error {
-	const AppAccountNameKey = "app:account:name"
-	const AppAccountLogoKey = "app:account:logo"
 	const StaticFilePrefix = "public"
 
-	var account_name string
-	var logo_path string
-	app_query := fmt.Sprintf(
-		`SELECT key, value FROM _app_data_ WHERE key IN ('%s', '%s')`,
-		AppAccountNameKey,
-		AppAccountLogoKey,
-	)
-	rows, err := h.db.Conn.Query(c.Request().Context(), app_query)
+	account, err := h.app_service.AccountInfo()
 	if err != nil {
-		c.Logger().With("error", err).Error("could not get app data")
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var key string
-		var value string
-		err := rows.Scan(&key, &value)
-		if err != nil {
-			c.Logger().With("error", err).Error("could not get app data")
-		}
-
-		switch key {
-		case AppAccountNameKey:
-			account_name = value
-		case AppAccountLogoKey:
-			logo_path = filepath.Join(StaticFilePrefix, value)
-		default:
-			c.Logger().With("key", key).Error("invalid key")
-			panic("invalid key")
-		}
+		c.Logger().With("error", err).Error("could not read app account configuration")
+		return err
 	}
 
+	account_name := account.Name
+	logo_path := filepath.Join(StaticFilePrefix, account.Logo)
 	title := "SyreDB"
 	if account_name != "" {
 		title += " | " + account_name

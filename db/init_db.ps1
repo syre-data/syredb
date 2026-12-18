@@ -3,13 +3,6 @@ $CMD_SET_DB_OWNER = "db-owner"
 $CMD_SET_APP_EMAIL = "app-email"
 $CMD_SET_ACCOUNT_INFO = "account-info"
 $CMD_SET_DATA = "data"
-$APP_EMAIL_URL_KEY = "app:email:url"
-$APP_EMAIL_USERNAME_KEY = "app:email:username"
-$APP_EMAIL_PASSWORD_KEY = "app:email:password"
-$APP_EMAIL_FROM_KEY = "app:email:from"
-$APP_ACCOUNT_NAME = "app:account:name"
-$APP_ACCOUNT_LOGO = "app:account:logo"
-$APP_DATA_PATH = "app:data:path"
 
 Write-Host "Initializing Postgres database $DB_NAME"
 $pgUser = Read-Host -Prompt "Postgres user"
@@ -70,11 +63,19 @@ if (-not $ownerExists) {
 }
 # ---
 
-$appEmailUrlExists = psql -U $pgUser -d $DB_NAME -tAc "SELECT 1 FROM _app_data_ WHERE key='$APP_EMAIL_URL_KEY'"
-$appEmailUsernameExists = psql -U $pgUser -d $DB_NAME -tAc "SELECT 1 FROM _app_data_ WHERE key='$APP_EMAIL_USERNAME_KEY'"
-$appEmailPasswordExists = psql -U $pgUser -d $DB_NAME -tAc "SELECT 1 FROM _app_data_ WHERE key='$APP_EMAIL_PASSWORD_KEY'"
-$appEmailFromExists = psql -U $pgUser -d $DB_NAME -tAc "SELECT 1 FROM _app_data_ WHERE key='$APP_EMAIL_FROM_KEY'"
-$appEmailSet = $appEmailUrlExists && $appEmailUsernameExists && $appEmailPasswordExists && $appEmailFromExists
+
+.\init_db\init_syredb.exe --cmd "app-email-configured"
+if ($LASTEXITCODE -eq 0) {
+    $appEmailSet = $true
+}
+elseif ($LASTEXITCODE -eq 1) {
+    $appEmailSet = $false
+}
+else {
+    Write-Error "Could not read app email configuration"
+    exit 1
+}
+
 if (-not $appEmailSet) {
     Write-Host "Initializing $DB_NAME email client"
     $appEmailUrl = Read-Host -Prompt "SMTP server URL"
@@ -85,8 +86,6 @@ if (-not $appEmailSet) {
 
     .\init_db\init_syredb.exe `
         --cmd $CMD_SET_APP_EMAIL `
-        --pg-user $pgUser `
-        --pg-password $pgPasswordPlainText `
         --app-email-url $appEmailUrl `
         --app-email-username $appEmailUsername `
         --app-email-password $appEmailPasswordPlainText `
@@ -105,65 +104,66 @@ if (-not $appEmailSet) {
         exit 1
     }
     if ($LASTEXITCODE -eq 21) {
-        Write-Error "Invalid email"
+        Write-Error "Could not write app email configuration"
         exit 1
     }
     Write-Host "$DB_NAME email client initialized"
 }
 
-$appAccountNameExists = psql -U $pgUser -d $DB_NAME -tAc "SELECT 1 FROM _app_data_ WHERE key='$APP_ACCOUNT_NAME'"
-$appAccountLogoExists = psql -U $pgUser -d $DB_NAME -tAc "SELECT 1 FROM _app_data_ WHERE key='$APP_ACCOUNT_LOGO'"
-if (-not ($appAccountNameExists || $appAccountLogoExists)) {
+.\init_db\init_syredb.exe --cmd "app-account-configured"
+if ($LASTEXITCODE -eq 0) {
+    $appAccountSet = $true
+}
+elseif ($LASTEXITCODE -eq 1) {
+    $appAccountSet = $false
+}
+else {
+    Write-Error "Could not read account configuration"
+    exit 1
+}
+
+if (-not $appAccountSet) {
     Write-Host "Initializing $DB_NAME account settings"
     $appAccountName = Read-Host -Prompt "Account name"
     $appAccountLogo = Read-Host -Prompt "Account logo path"
 
     .\init_db\init_syredb.exe `
         --cmd $CMD_SET_ACCOUNT_INFO `
-        --pg-user $pgUser `
-        --pg-password $pgPasswordPlainText `
         --account-name $appAccountName `
         --account-logo $appAccountLogo `
 
-    if ($LASTEXITCODE -eq 1) {
-        Write-Error "Invalid command $CMD_SET_DB_OWNER"
-        exit 1
-    }
-    if ($LASTEXITCODE -eq 2) {
-        Write-Error "Could not connect to database"
-        exit 1
-    }
     if ($LASTEXITCODE -eq 30) {
-        Write-Error "Could not set account info"
+        Write-Error "Could not write account configuration"
         exit 1
     }
 
     Write-Host "$DB_NAME account settings initialized"
 }
 
-$appDataPathExists = psql -U $pgUser -d $DB_NAME -tAc "SELECT 1 FROM _app_data_ WHERE key='$APP_DATA_PATH'"
-if (-not ($appDataPathExists)) {
+.\init_db\init_syredb.exe --cmd "app-data-configured"
+if ($LASTEXITCODE -eq 0) {
+    $appDataPathSet = $true
+}
+elseif ($LASTEXITCODE -eq 1) {
+    $appDataPathSet = $false
+}
+else {
+    Write-Error "Could not read data path configuration"
+    exit 1
+}
+
+if (-not $appDataPathSet) {
     Write-Host "Initializing $DB_NAME data settings"
     $appDataPath = Read-Host -Prompt "Data path"
     .\init_db\init_syredb.exe `
         --cmd $CMD_SET_DATA `
-        --pg-user $pgUser `
-        --pg-password $pgPasswordPlainText `
-        --data-path $appDataPath `
+        --data-path $appDataPath
 
-    Write-Host "$DB_NAME data settings initialized"
-    if ($LASTEXITCODE -eq 1) {
-        Write-Error "Invalid command $CMD_SET_DB_OWNER"
-        exit 1
-    }
-    if ($LASTEXITCODE -eq 2) {
-        Write-Error "Could not connect to database"
-        exit 1
-    }
     if ($LASTEXITCODE -eq 40) {
-        Write-Error "Could not set data settings"
+        Write-Error "Could not write data path configuration"
         exit 1
     }
+    Write-Host "$DB_NAME data settings initialized"
 }
 
 $env:PGPASSWORD = $pgpassword_o

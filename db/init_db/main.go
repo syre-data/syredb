@@ -11,9 +11,8 @@ import (
 	"path/filepath"
 
 	"github.com/google/uuid"
-
 	"github.com/jackc/pgx/v5"
-
+	"github.com/pelletier/go-toml/v2"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -33,6 +32,28 @@ const AppAccountLogoKey = "app:account:logo"
 const AppDataPathKey = "app:data:path"
 
 const DataPathDefaultRel = "syredb"
+
+type appConfig struct {
+	Email   appEmailConfig    `toml:"email"`
+	Account *appAccountConfig `toml:"account,omitempty"`
+	Data    *appDataConfig    `toml:"data,omitempty"`
+}
+
+type appEmailConfig struct {
+	URL      string `toml:"url"`
+	Username string `toml:"username"`
+	Password string `toml:"password"`
+	From     string `toml:"from"`
+}
+
+type appAccountConfig struct {
+	Name string `toml:"name"`
+	Logo string `toml:"logo"`
+}
+
+type appDataConfig struct {
+	Path string `toml:"path"`
+}
 
 func main() {
 	home_dir, err := os.UserHomeDir()
@@ -68,6 +89,76 @@ func main() {
 
 	flag.Parse()
 
+	switch *cmd {
+	case "app-email":
+		_, err = mail.ParseAddress(*app_email_from_address)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(20)
+		}
+
+		err = set_app_email(
+			*app_email_url,
+			*app_email_username,
+			*app_email_password,
+			*app_email_from_address,
+		)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(21)
+		}
+		return
+
+	case "app-email-configured":
+		configured, configErr := app_email_configured()
+		if configErr != nil {
+			fmt.Fprintln(os.Stderr, configErr)
+			os.Exit(22)
+		}
+		if !configured {
+			os.Exit(1)
+		}
+		return
+
+	case "account-info":
+		err = set_account_info(*account_name, *account_logo)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(30)
+		}
+		return
+
+	case "app-account-configured":
+		configured, configErr := app_account_configured()
+		if configErr != nil {
+			fmt.Fprintln(os.Stderr, configErr)
+			os.Exit(31)
+		}
+		if !configured {
+			os.Exit(1)
+		}
+		return
+
+	case "data":
+		err = set_data(*data_path)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(40)
+		}
+		return
+
+	case "app-data-configured":
+		configured, configErr := app_data_configured()
+		if configErr != nil {
+			fmt.Fprintln(os.Stderr, configErr)
+			os.Exit(41)
+		}
+		if !configured {
+			os.Exit(1)
+		}
+		return
+	}
+
 	connectionString := fmt.Sprintf("postgresql://%s:%s@%s/%s", *pg_user, *pg_password, *pg_url, *pg_db)
 	conn, err := pgx.Connect(context.Background(), connectionString)
 	if err != nil {
@@ -86,32 +177,6 @@ func main() {
 		if err != nil {
 			fmt.Println(err)
 			os.Exit(11)
-		}
-
-	case "app-email":
-		_, err = mail.ParseAddress(*app_email_from_address)
-		if err != nil {
-			os.Exit(20)
-		}
-
-		err = set_app_email(conn, *app_email_url, *app_email_username, *app_email_password, *app_email_from_address)
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(21)
-		}
-
-	case "account-info":
-		err = set_account_info(conn, *account_name, *account_logo)
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(30)
-		}
-
-	case "data":
-		err = set_data(conn, *data_path)
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(40)
 		}
 
 	default:
@@ -180,43 +245,127 @@ func encode_password(password string) string {
 	)
 }
 
-func set_app_email(conn *pgx.Conn, url string, username string, password string, from string) error {
-	insert_user_query := "INSERT INTO _app_data_ (key, value) VALUES ($1, $2), ($3, $4), ($5, $6), ($7, $8)"
-	_, err := conn.Exec(
-		context.Background(),
-		insert_user_query,
-		AppEmailUrlKey,
-		url,
-		AppEmailUsernameKey,
-		username,
-		AppEmailPasswordKey,
-		password,
-		AppEmailFromKey,
-		from,
-	)
-	return err
+func app_config_path() (string, error) {
+	config_dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Join(config_dir, "syredb", "config.toml"), nil
 }
 
-func set_account_info(conn *pgx.Conn, name string, logo_path string) error {
-	inser_account_info_query := "INSERT INTO _app_data_ (key, value) VALUES ($1, $2), ($3, $4)"
-	_, err := conn.Exec(
-		context.Background(),
-		inser_account_info_query,
-		AppAccountNameKey,
-		name,
-		AppAccountLogoKey,
-		logo_path,
-	)
-	return err
+func app_email_configured() (bool, error) {
+	config, err := read_app_config()
+	if err != nil {
+		return false, err
+	}
+
+	return config.Email.URL != "" &&
+		config.Email.Username != "" &&
+		config.Email.Password != "" &&
+		config.Email.From != "", nil
 }
 
-func set_data(conn *pgx.Conn, data_path string) error {
-	inser_data_query := "INSERT INTO _app_data_ (key, value) VALUES ($1, $2)"
-	_, err := conn.Exec(
-		context.Background(),
-		inser_data_query,
-		AppDataPathKey,
-		data_path,
-	)
-	return err
+func app_account_configured() (bool, error) {
+	config, err := read_app_config()
+	if err != nil {
+		return false, err
+	}
+
+	return config.Account != nil, nil
+}
+
+func app_data_configured() (bool, error) {
+	config, err := read_app_config()
+	if err != nil {
+		return false, err
+	}
+
+	return config.Data != nil && config.Data.Path != "", nil
+}
+
+func set_app_email(url string, username string, password string, from string) error {
+	if url == "" || username == "" || password == "" || from == "" {
+		return fmt.Errorf("app email settings must not be empty")
+	}
+
+	config, err := read_app_config()
+	if err != nil {
+		return err
+	}
+
+	config.Email = appEmailConfig{
+		URL:      url,
+		Username: username,
+		Password: password,
+		From:     from,
+	}
+	return write_app_config(config)
+}
+
+func set_account_info(name string, logo_path string) error {
+	config, err := read_app_config()
+	if err != nil {
+		return err
+	}
+
+	config.Account = &appAccountConfig{
+		Name: name,
+		Logo: logo_path,
+	}
+	return write_app_config(config)
+}
+
+func read_app_config() (appConfig, error) {
+	config_path, err := app_config_path()
+	if err != nil {
+		return appConfig{}, err
+	}
+
+	config_bytes, err := os.ReadFile(config_path)
+	if os.IsNotExist(err) {
+		return appConfig{}, nil
+	}
+	if err != nil {
+		return appConfig{}, err
+	}
+
+	var config appConfig
+	if err = toml.Unmarshal(config_bytes, &config); err != nil {
+		return appConfig{}, err
+	}
+
+	return config, nil
+}
+
+func write_app_config(config appConfig) error {
+	config_path, err := app_config_path()
+	if err != nil {
+		return err
+	}
+
+	config_bytes, err := toml.Marshal(config)
+	if err != nil {
+		return err
+	}
+
+	config_dir := filepath.Dir(config_path)
+	if err = os.MkdirAll(config_dir, 0700); err != nil {
+		return err
+	}
+	if err = os.WriteFile(config_path, config_bytes, 0600); err != nil {
+		return err
+	}
+
+	return os.Chmod(config_path, 0600)
+}
+
+func set_data(data_path string) error {
+	config, err := read_app_config()
+	if err != nil {
+		return err
+	}
+
+	config.Data = &appDataConfig{Path: data_path}
+	return write_app_config(config)
 }

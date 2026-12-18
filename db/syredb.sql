@@ -1,10 +1,5 @@
 -- CREATE DATABASE syredb;
 
-CREATE TABLE IF NOT EXISTS _app_data_ (
-    key VARCHAR(512) PRIMARY KEY,
-    value TEXT
-);
-
 CREATE TYPE visibility AS ENUM ('private', 'public');
 CREATE TYPE property_type AS ENUM (
     'string', 
@@ -176,7 +171,7 @@ CREATE TABLE IF NOT EXISTS data_type_transform_ (
     _source UUID REFERENCES data_type_(_id) NOT NULL,
     _destination UUID REFERENCES data_type_(_id) NOT NULL,
     _cmd UUID NOT NULL,
-    _cmd_revision NOT NULL,
+    _cmd_revision BIGINT NOT NULL,
     active boolean DEFAULT true NOT NULL,
     label VARCHAR(128) NOT NULL,
     description TEXT,
