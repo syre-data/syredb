@@ -455,12 +455,11 @@ function ColumnSchema({
                     validators={[
                         {
                             triggers: ["change"],
-                            watchFields: ["columns"],
                             run: ({ value }) => {
                                 const others = form
                                     .getFieldValue("columns")
                                     .filter((_, idx) => idx !== index)
-                                    .map((col) => col.label.trim());
+                                    .map((col) => col.label);
                                 return common.validateLabel(value, others);
                             },
                         },

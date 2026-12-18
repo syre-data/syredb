@@ -307,10 +307,6 @@ type propertyValue struct {
 	Type  service.PropertyType `json:"dtype"`
 	Value any                  `json:"value"`
 }
-type note struct {
-	Timestamp time.Time `json:"timestamp"`
-	Content   string    `json:"content"`
-}
 type schemaField struct {
 	Label  string `json:"label"`
 	Values any    `json:"values"`
@@ -320,16 +316,16 @@ type dataSource struct {
 	Value any    `json:"value"`
 }
 type dataCreate struct {
-	Id         uuid.UUID           `json:"id"`
-	Origin     string              `json:"origin"`
-	Visibility service.Visibility  `json:"visibility"`
-	Timestamp  time.Time           `json:"timestamp"`
-	Properties []propertyValue     `json:"properties"`
-	Tags       []string            `json:"tags"`
-	Notes      []note              `json:"notes"`
-	Storage    service.DataStorage `json:"storage"`
-	Fields     []schemaField       `json:"fields"`
-	Sources    []dataSource        `json:"sources"`
+	Id         uuid.UUID                `json:"id"`
+	Origin     string                   `json:"origin"`
+	Visibility service.Visibility       `json:"visibility"`
+	Timestamp  time.Time                `json:"timestamp"`
+	Properties []propertyValue          `json:"properties"`
+	Tags       []string                 `json:"tags"`
+	Notes      []service.DataNoteCreate `json:"notes"`
+	Storage    service.DataStorage      `json:"storage"`
+	Fields     []schemaField            `json:"fields"`
+	Sources    []dataSource             `json:"sources"`
 }
 
 func (h *ApiClientHandler) DataCreate(c *echo.Context) error {
@@ -474,9 +470,9 @@ func (h *ApiClientHandler) dataCreateInternal(
 		}
 	}
 
-	notes := make([]service.Note, len(data.Notes))
+	notes := make([]service.DataNoteCreate, len(data.Notes))
 	for idx, note := range data.Notes {
-		notes[idx] = service.Note{
+		notes[idx] = service.DataNoteCreate{
 			Timestamp:  note.Timestamp,
 			Visibility: service.VisibilityPrivate,
 			Content:    note.Content,

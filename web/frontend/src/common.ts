@@ -45,7 +45,7 @@ export function validateLabel(label: string, others?: string[]) {
     if (labelNormalized.length === 0) {
         return LABEL_ERROR_EMPTY;
     }
-    if (others && others.some((other) => other === labelNormalized)) {
+    if (others && others.some((other) => other.trim() === labelNormalized)) {
         return LABEL_ERROR_ALREADY_EXISTS;
     }
     if (!LABEL_PATTERN.test(labelNormalized)) {

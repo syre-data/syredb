@@ -84,23 +84,29 @@ class Data(DataBase):
                 super().__init__(sources=sources)
 
         self.__data_type_id = dtype["id"]
-        self._notes: list[tuple[dt.datetime, str]] = []
+        self._notes: list[tuple[Visibility, dt.datetime, str]] = []
 
         self.origin = origin
         self.visibility = visiblility
         self.timestamp = timestamp
 
-    def add_note(self, content: str, timestamp: dt.datetime | None = None):
+    def add_note(
+        self,
+        content: str,
+        timestamp: dt.datetime | None = None,
+        visibility: Visibility = Visibility.Private,
+    ):
         """Add a note to the data.
 
         Args:
             content (str): Note content.
             timestamp (dt.datetime | None): Timestamp assosciated with the note. Defaults to None.
+            visibility (Visibility): Note visibiltiy. Defaults to private.
         """
         if timestamp is None:
             timestamp = dt.datetime.now(tz=dt.UTC)
 
-        self._notes.append((timestamp, content))
+        self._notes.append((visibility, timestamp, content))
 
     def to_dict(self) -> dict[str, Any]:
         properties = [
@@ -108,8 +114,12 @@ class Data(DataBase):
             for prop in self._properties
         ]
         notes = [
-            {"timestamp": timestamp.isoformat(), "content": content}
-            for (timestamp, content) in self._notes
+            {
+                "visibility": visibility,
+                "timestamp": timestamp.isoformat(),
+                "content": content,
+            }
+            for (visibility, timestamp, content) in self._notes
         ]
         data = {
             "id": self.__data_type_id,

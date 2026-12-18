@@ -55,6 +55,12 @@ const (
 	SaveDataHierarchyDataSchemaSample SaveDataHierarchy = "data_schema-sample"
 )
 
+// Primary key for entities with both an id and a revision.
+type IdRevision struct {
+	Id       uuid.UUID `db:"_id"`
+	Revision int       `db:"_revision"`
+}
+
 type DataRx struct {
 	Id          uuid.UUID       `db:"_id"`
 	Revision    int             `db:"_revision"`
@@ -3504,7 +3510,6 @@ func (s *DataService) DataTypeTransformCreate(transform DataTypeTransformCreate)
 	if err != nil {
 		s.logger.With(
 			"error", err,
-			"key", AppDataKeyDataPath,
 		).Error("could not get app data path")
 		return uuid.Nil, err
 	}
@@ -3586,12 +3591,39 @@ const (
 	DataCreatorTypeTransform DataCreatorType = "transform"
 )
 
-type Note struct {
+type DataNoteRx struct {
 	Id         uuid.UUID  `db:"_id"`
+	Data       uuid.UUID  `db:"_data"`
 	Creator    uuid.UUID  `db:"_creator"`
-	Timestamp  time.Time  `db:"timestamp"`
 	Visibility Visibility `db:"visibility"`
-	Content    string     `db:"content"`
+}
+
+type DataNoteTimestampRx struct {
+	Id           uuid.UUID `db:"_id"`
+	DataRevision int       `db:"_data_revision"`
+	Creator      uuid.UUID `db:"_creator"`
+	Timestamp    time.Time `db:"timestamp"`
+}
+
+type DataNoteContentRx struct {
+	Id           uuid.UUID `db:"_id"`
+	DataRevision int       `db:"_data_revision"`
+	Creator      uuid.UUID `db:"_creator"`
+	Content      string    `db:"content"`
+}
+
+type Note struct {
+	Id         uuid.UUID
+	Creator    uuid.UUID
+	Visibility Visibility
+	Timestamp  time.Time
+	Content    string
+}
+
+type DataNoteCreate struct {
+	Visibility Visibility
+	Timestamp  time.Time
+	Content    string
 }
 
 type DataCreate struct {
@@ -3600,7 +3632,7 @@ type DataCreate struct {
 	Timestamp  time.Time
 	Visibility Visibility
 	Properties []Property
-	Notes      []Note
+	Notes      []DataNoteCreate
 	Values     DataCreateValues
 }
 
@@ -3650,9 +3682,13 @@ func (s *DataService) DataCreate(
 	}
 	defer tx.Rollback(s.ctx)
 
-	data_ids, err := s.dataInsert(tx, data)
+	data_rids, err := s.dataInsert(tx, data)
 	if err != nil {
 		return nil, err
+	}
+	data_ids := make(uuid.UUIDs, len(data_rids))
+	for idx, rid := range data_rids {
+		data_ids[idx] = rid.Id
 	}
 
 	err = s.dataCreatePermissions(tx, data_ids, owner)
@@ -3665,12 +3701,12 @@ func (s *DataService) DataCreate(
 		return nil, err
 	}
 
-	err = s.dataCreateProperties(tx, data, data_ids)
+	err = s.dataCreateProperties(tx, data, data_rids)
 	if err != nil {
 		return nil, err
 	}
 
-	err = s.dataCreateNotes(tx, data, data_ids)
+	_, err = s.dataCreateNotes(tx, data, data_rids)
 	if err != nil {
 		return nil, err
 	}
@@ -4020,11 +4056,13 @@ func extensionIsValidForMediaType(ext string, media_type string) (bool, error) {
 	return false, nil
 }
 
-func (s *DataService) dataInsert(tx pgx.Tx, data []DataCreate) (uuid.UUIDs, error) {
-	data_ids := make(uuid.UUIDs, len(data))
+func (s *DataService) dataInsert(tx pgx.Tx, data []DataCreate) ([]IdRevision, error) {
+	// TODO: Use Common Table Expression to insert all in one query
+	// and ensure returned ids match insert order
+	data_ids := make([]IdRevision, len(data))
 	data_query :=
 		`INSERT INTO data_ (_type, _creator_type, timestamp, visibility) 
-		VALUES ($1, $2, $3, $4) RETURNING _id`
+		VALUES ($1, $2, $3, $4) RETURNING _id, _revision`
 	for idx, datum := range data {
 		err := tx.QueryRow(
 			s.ctx,
@@ -4033,7 +4071,7 @@ func (s *DataService) dataInsert(tx pgx.Tx, data []DataCreate) (uuid.UUIDs, erro
 			datum.Creator.Type(),
 			datum.Timestamp,
 			datum.Visibility,
-		).Scan(&data_ids[idx])
+		).Scan(&data_ids[idx].Id, &data_ids[idx].Revision)
 		if err != nil {
 			s.logger.With(
 				"error", err,
@@ -4128,7 +4166,7 @@ func (s *DataService) dataCreateCreatorUser(
 	return nil
 }
 
-func (s *DataService) dataCreateProperties(tx pgx.Tx, data []DataCreate, data_ids uuid.UUIDs) error {
+func (s *DataService) dataCreateProperties(tx pgx.Tx, data []DataCreate, data_ids []IdRevision) error {
 	num_properties := 0
 	for _, datum := range data {
 		num_properties += len(datum.Properties)
@@ -4137,19 +4175,20 @@ func (s *DataService) dataCreateProperties(tx pgx.Tx, data []DataCreate, data_id
 		return nil
 	}
 
-	const numFields = 4
+	const numFields = 5
 	args := make([]any, num_properties*numFields)
 	var query strings.Builder
 	query.WriteString(
-		"INSERT INTO data_property_ (_data, _key, _type, value) VALUES ",
+		"INSERT INTO data_property_ (_data, _data_revision, _key, _type, value) VALUES ",
 	)
 	idx := 0
 	for ddx, datum := range data {
 		for _, property := range datum.Properties {
-			data_idx := idx * numFields
-			key_idx := data_idx + 1
-			type_idx := key_idx + 1
-			value_idx := type_idx + 1
+			idx_data := idx * numFields
+			idx_data_revision := idx_data + 1
+			idx_key := idx_data_revision + 1
+			idx_type := idx_key + 1
+			idx_value := idx_type + 1
 
 			value, err := json.Marshal(property.Value)
 			if err != nil {
@@ -4160,21 +4199,23 @@ func (s *DataService) dataCreateProperties(tx pgx.Tx, data []DataCreate, data_id
 				return err
 			}
 
-			args[data_idx] = data_ids[ddx]
-			args[key_idx] = property.Key
-			args[type_idx] = property.Type
-			args[value_idx] = value
+			args[idx_data] = data_ids[ddx].Id
+			args[idx_data_revision] = data_ids[ddx].Revision
+			args[idx_key] = property.Key
+			args[idx_type] = property.Type
+			args[idx_value] = value
 
 			if idx > 0 {
 				query.WriteString(", ")
 			}
 			fmt.Fprintf(
 				&query,
-				"($%d, $%d, $%d, $%d)",
-				data_idx+1,
-				key_idx+1,
-				type_idx+1,
-				value_idx+1,
+				"($%d, $%d, $%d, $%d, $%d)",
+				idx_data+1,
+				idx_data_revision+1,
+				idx_key+1,
+				idx_type+1,
+				idx_value+1,
 			)
 
 			idx += 1
@@ -4197,65 +4238,196 @@ func (s *DataService) dataCreateProperties(tx pgx.Tx, data []DataCreate, data_id
 func (s *DataService) dataCreateNotes(
 	tx pgx.Tx,
 	data []DataCreate,
-	data_ids uuid.UUIDs,
-) error {
+	data_rids []IdRevision,
+) ([]uuid.UUIDs, error) {
+	data_ids := make(uuid.UUIDs, len(data_rids))
+	for idx, rid := range data_rids {
+		if slices.Contains(data_ids, rid.Id) {
+			panic("duplicate data id")
+		}
+		data_ids[idx] = rid.Id
+	}
+
+	const numFieldsRid = 1
+	const numFieldsTimestamp = 3
+	const numFieldsContent = 3
 	num_notes := 0
-	for _, datum := range data {
-		num_notes += len(datum.Notes)
+	num_args_timestamp := len(data) * numFieldsRid
+	num_args_content := len(data) * numFieldsRid
+	created := make([]uuid.UUIDs, len(data))
+	for idx, datum := range data {
+		notes_count := len(datum.Notes)
+		num_notes += notes_count
+		num_args_timestamp += numFieldsTimestamp * notes_count
+		num_args_content += numFieldsContent * notes_count
+
+		created[idx] = make(uuid.UUIDs, notes_count)
 	}
 	if num_notes == 0 {
-		return nil
+		return created, nil
 	}
 
-	const numFields = 5
-	args := make([]any, num_notes*numFields)
-	var query strings.Builder
-	query.WriteString(
-		`INSERT INTO data_note_ (_data, _creator, timestamp, visibility, content) VALUES `,
+	const numFieldsBase = 3
+	args_base := make([]any, num_notes*numFieldsBase)
+	var query_base strings.Builder
+	query_base.WriteString(
+		`INSERT INTO data_note_ (_data, _creator, visibility) VALUES `,
 	)
-	idx := 0
 	for ddx, datum := range data {
+		idx := 0
 		for _, note := range datum.Notes {
-			data_idx := idx * numFields
-			creator_idx := data_idx + 1
-			timestamp_idx := creator_idx + 1
-			visibility_idx := timestamp_idx + 1
-			content_idx := visibility_idx + 1
+			idx_data := idx * numFieldsBase
+			idx_creator := idx_data + 1
+			idx_visibility := idx_creator + 1
 
-			args[data_idx] = data_ids[ddx]
-			args[creator_idx] = datum.Creator.Id
-			args[timestamp_idx] = note.Timestamp
-			args[visibility_idx] = note.Visibility
-			args[content_idx] = note.Content
+			args_base[idx_data] = data_ids[ddx]
+			args_base[idx_creator] = datum.Creator.Id
+			args_base[idx_visibility] = note.Visibility
 
 			if idx > 0 {
-				query.WriteString(", ")
+				query_base.WriteString(", ")
 			}
 			fmt.Fprintf(
-				&query,
-				"($%d, $%d, $%d, $%d, $%d)",
-				data_idx+1,
-				creator_idx+1,
-				timestamp_idx+1,
-				visibility_idx+1,
-				content_idx+1,
+				&query_base,
+				"($%d, $%d, $%d)",
+				idx_data+1,
+				idx_creator+1,
+				idx_visibility+1,
 			)
 
 			idx += 1
 		}
 	}
+	query_base.WriteString(" RETURNING _id, _data, _creator, visibility")
 
-	_, err := tx.Exec(s.ctx, query.String(), args...)
+	rows, _ := tx.Query(s.ctx, query_base.String(), args_base...)
+	notes_base_rx, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataNoteRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,
-			"query", query.String(),
-			"args", args,
-		).Error("could not create data notes")
-		return err
+			"query", query_base.String(),
+			"args", args_base,
+		).Error("could not create data notes base")
+		return nil, err
 	}
 
-	return nil
+	for _, rx := range notes_base_rx {
+		idx := slices.IndexFunc(data_rids, func(rid IdRevision) bool {
+			return rid.Id == rx.Data
+		})
+		if idx < 0 {
+			panic("invalid data id")
+		}
+
+		assigned := false
+		for ndx, note := range data[idx].Notes {
+			if created[idx][ndx] != uuid.Nil {
+				continue
+			}
+			if note.Visibility != rx.Visibility {
+				continue
+			}
+
+			created[idx][ndx] = rx.Id
+			assigned = true
+			break
+		}
+		if !assigned {
+			s.logger.With(
+				"note", rx,
+				"notes", data[idx].Notes,
+				"created", created,
+			).Error("invalid note")
+			panic("invalid note")
+		}
+	}
+
+	args_timestamp := make([]any, num_args_timestamp)
+	args_content := make([]any, num_args_content)
+	var query_timestamp strings.Builder
+	var query_content strings.Builder
+	query_timestamp.WriteString(
+		"INSERT INTO data_note_timestamp_ (_id, _data_revision, _creator, timestamp) VALUES ",
+	)
+	query_content.WriteString(
+		"INSERT INTO data_note_content_ (_id, _data_revision, _creator, content) VALUES ",
+	)
+	idx_args_timestamp := 0
+	idx_args_content := 0
+	for idx, datum := range data {
+		idx_ts_rev := idx_args_timestamp
+		idx_args_timestamp += 1
+
+		idx_content_rev := idx_args_content
+		idx_args_content += 1
+
+		rid := data_rids[idx]
+		args_timestamp[idx_ts_rev] = rid.Revision
+		args_content[idx_content_rev] = rid.Revision
+		for ndx, note := range datum.Notes {
+			is_first_note := idx+ndx == 0
+			if !is_first_note {
+				query_timestamp.WriteString(", ")
+			}
+			if !is_first_note {
+				query_content.WriteString(", ")
+			}
+
+			idx_ts_note := idx_args_timestamp
+			idx_ts_creator := idx_ts_note + 1
+			idx_ts_timestamp := idx_ts_creator + 1
+			idx_args_timestamp += 3
+			args_timestamp[idx_ts_note] = created[idx][ndx]
+			args_timestamp[idx_ts_creator] = datum.Creator.Id
+			args_timestamp[idx_ts_timestamp] = note.Timestamp
+
+			idx_content_note := idx_args_content
+			idx_content_creator := idx_content_note + 1
+			idx_content_content := idx_content_creator + 1
+			idx_args_content += 3
+			args_content[idx_content_note] = created[idx][ndx]
+			args_content[idx_content_creator] = datum.Creator.Id
+			args_content[idx_content_content] = note.Content
+
+			fmt.Fprintf(
+				&query_timestamp,
+				"($%d, $%d, $%d, $%d)",
+				idx_ts_note+1,
+				idx_ts_rev+1,
+				idx_ts_creator+1,
+				idx_ts_timestamp+1,
+			)
+			fmt.Fprintf(
+				&query_content,
+				"($%d, $%d, $%d, $%d)",
+				idx_content_note+1,
+				idx_content_rev+1,
+				idx_content_creator+1,
+				idx_content_content+1,
+			)
+		}
+	}
+
+	_, err = tx.Exec(s.ctx, query_timestamp.String(), args_timestamp...)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"query", query_timestamp.String(),
+			"args", args_timestamp,
+		).Error("could not create data notes timestamps")
+		return nil, err
+	}
+	_, err = tx.Exec(s.ctx, query_content.String(), args_content...)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"query", query_content.String(),
+			"args", args_content,
+		).Error("could not create data notes content")
+		return nil, err
+	}
+
+	return created, nil
 }
 
 type DataRxUpdate struct {
@@ -4636,12 +4808,6 @@ func (s *DataService) dataPropertiesUpdateValues(tx pgx.Tx, id uuid.UUID, update
 	}
 
 	return nil
-}
-
-type DataNoteCreate struct {
-	Timestamp  time.Time
-	Visibility Visibility
-	Content    string
 }
 
 // All or nothing

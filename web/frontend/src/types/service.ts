@@ -10,6 +10,10 @@ export interface FileFilter {
 }
 export interface AppService {
 }
+export interface AppAccountConfig {
+  Name: string;
+  Logo: string;
+}
 export interface DbPermissionRx {
   Id: string;
   Label: string;
@@ -20,14 +24,6 @@ export interface ProjectPermissionRx {
   Label: string;
   Description: string;
 }
-export const AppDataKeyEmailUrl = "app:email:url";
-export const AppDataKeyEmailUsername = "app:email:username";
-export const AppDataKeyEmailPassword = "app:email:password";
-export const AppDataKeyEmailFrom = "app:email:from";
-export const AppDataKeyAccountName = "app:account:name";
-export const AppDataKeyAccountLogo = "app:account:logo";
-export const AppDataKeyDataPath = "app:data:path";
-export type AppDataKey = typeof AppDataKeyEmailUrl | typeof AppDataKeyEmailUsername | typeof AppDataKeyEmailPassword | typeof AppDataKeyEmailFrom | typeof AppDataKeyAccountName | typeof AppDataKeyAccountLogo | typeof AppDataKeyDataPath;
 export const AppDataDirTransform = "transform";
 export const AppDataDirDataSource = "data_source";
 export type AppDataDir = typeof AppDataDirTransform | typeof AppDataDirDataSource;
@@ -61,6 +57,13 @@ export const SaveDataHierarchySample = "sample";
 export const SaveDataHierarchySampleDataSchema = "sample-data_scmeha";
 export const SaveDataHierarchyDataSchemaSample = "data_schema-sample";
 export type SaveDataHierarchy = typeof SaveDataHierarchyFlat | typeof SaveDataHierarchyDataSchema | typeof SaveDataHierarchySample | typeof SaveDataHierarchySampleDataSchema | typeof SaveDataHierarchyDataSchemaSample;
+/**
+ * Primary key for entities with both an id and a revision.
+ */
+export interface IdRevision {
+  Id: uuid.UUIDTypes;
+  Revision: number /* int */;
+}
 export interface DataRx {
   Id: uuid.UUIDTypes;
   Revision: number /* int */;
@@ -362,11 +365,34 @@ export interface DataTypeTransformCreate {
 export const DataCreatorTypeUser = "user";
 export const DataCreatorTypeTransform = "transform";
 export type DataCreatorType = typeof DataCreatorTypeUser | typeof DataCreatorTypeTransform;
+export interface DataNoteRx {
+  Id: uuid.UUIDTypes;
+  Data: uuid.UUIDTypes;
+  Creator: uuid.UUIDTypes;
+  Visibility: Visibility;
+}
+export interface DataNoteTimestampRx {
+  Id: uuid.UUIDTypes;
+  DataRevision: number /* int */;
+  Creator: uuid.UUIDTypes;
+  Timestamp: Date;
+}
+export interface DataNoteContentRx {
+  Id: uuid.UUIDTypes;
+  DataRevision: number /* int */;
+  Creator: uuid.UUIDTypes;
+  Content: string;
+}
 export interface Note {
   Id: uuid.UUIDTypes;
   Creator: uuid.UUIDTypes;
-  Timestamp: Date;
   Visibility: Visibility;
+  Timestamp: Date;
+  Content: string;
+}
+export interface DataNoteCreate {
+  Visibility: Visibility;
+  Timestamp: Date;
   Content: string;
 }
 export interface DataCreate {
@@ -375,7 +401,7 @@ export interface DataCreate {
   Timestamp: Date;
   Visibility: Visibility;
   Properties: Property[];
-  Notes: Note[];
+  Notes: DataNoteCreate[];
   Values: DataCreateValues;
 }
 /**
@@ -405,11 +431,6 @@ export interface DataResourcesUpdateResult {
 export interface PropertyValueUpdate {
   Key: string;
   Value: any;
-}
-export interface DataNoteCreate {
-  Timestamp: Date;
-  Visibility: Visibility;
-  Content: string;
 }
 export interface OrphanedDataRx {
   Id: uuid.UUIDTypes;
@@ -598,10 +619,6 @@ export interface QueryService {
 //////////
 // source: user.service.go
 
-export const AppEmailUrlKey = "app:email:url";
-export const AppEmailUsernameKey = "app:email:username";
-export const AppEmailPasswordKey = "app:email:password";
-export const AppEmailFromKey = "app:email:from";
 export const DbPermissionOwner = "owner";
 export const DbPermissionUserCreate = "user_create";
 export const DbPermissionUserModify = "user_modify";

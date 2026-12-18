@@ -451,7 +451,7 @@ function projectDataCreate(
     data: DataIngest[],
     labels: string[],
     sourceFiles: [string, File | FileList][],
-): Promise<null> {
+): Promise<uuid.UUIDTypes[]> {
     const params = new URLSearchParams();
     params.set("project", uuidToString(project));
 
@@ -478,7 +478,8 @@ function projectDataCreate(
             throw new AppError(res.status, data);
         }
 
-        return null;
+        const resources = (await res.json()) as types.ResourceCreatedMultiple;
+        return resources.ids as uuid.UUIDTypes[];
     });
 }
 

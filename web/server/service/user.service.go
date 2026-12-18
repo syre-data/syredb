@@ -13,11 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const AppEmailUrlKey = "app:email:url"
-const AppEmailUsernameKey = "app:email:username"
-const AppEmailPasswordKey = "app:email:password"
-const AppEmailFromKey = "app:email:from"
-
 type DbPermission string
 
 const (

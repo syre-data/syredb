@@ -13,6 +13,7 @@ import {
     SelectPropertyType,
     StandardError,
 } from "@/components";
+import { FormInputError } from "@/components/Error";
 import {
     stringToPropertyValue,
     typeStringToVariant,
@@ -66,6 +67,7 @@ import {
 } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 import { redirect, useNavigate, useParams } from "react-router";
+import { toast } from "sonner";
 import { type UUIDTypes } from "uuid";
 
 export default function () {
@@ -145,7 +147,7 @@ function ProjectDataCreate({ projectId }: ProjectDataCreateProps) {
 interface PropertyCreate {
     key: string;
     type: PropertyType;
-    value: string;
+    value: any;
 }
 
 interface DataSourceCreate {
@@ -163,7 +165,7 @@ interface DataIngest {
     valuesSingle: any[];
     valuesMultiple: any[][];
     sources: DataSourceCreate[];
-    projectLabel?: string;
+    projectLabel: string;
 }
 
 function prepareData(
@@ -419,7 +421,7 @@ function useFormProjectData(
                     valuesSingle: new Array(),
                     valuesMultiple: new Array(),
                     sources: new Array(),
-                    projectLabel: undefined,
+                    projectLabel: "",
                 } as DataIngest,
             ],
         },
@@ -434,7 +436,12 @@ function useFormProjectData(
             await dataService
                 .projectDataCreate(project, ingest, labels, files)
                 .then((_) => {
+                    toast.success("Data created");
                     navigate(-1);
+                })
+                .catch((err) => {
+                    console.error(err);
+                    toast.error("Could not create data");
                 });
         },
     });
@@ -456,7 +463,7 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
     }
     const form = useFormProjectData(project, dataTypes, dataSchemas);
 
-    function create_new_datum(e: MouseEvent<HTMLButtonElement>) {
+    function createNewDatum(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
             return;
         }
@@ -474,7 +481,7 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
         } as DataIngest);
     }
 
-    function cache_data_type_schema(
+    function cacheDataTypeSchema(
         data_type: UUIDTypes,
         schema: DataSchemaResources,
     ) {
@@ -483,16 +490,13 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
         );
     }
 
-    async function create_project_data(e: SubmitEvent<HTMLFormElement>) {
+    async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
         await form.handleSubmit();
     }
 
     return (
-        <form
-            className="pt-2 flex flex-col gap-2"
-            onSubmit={create_project_data}
-        >
+        <form className="pt-2 flex flex-col gap-2" onSubmit={onSubmit}>
             <div className="flex flex-col gap-2">
                 <ol className="list-decimal space-y-8">
                     <form.ArrayField name="data">
@@ -504,7 +508,7 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
                                     idx={idx}
                                     dataTypes={dataTypes}
                                     projectLabels={projectLabels}
-                                    cacheDataTypeSchema={cache_data_type_schema}
+                                    cacheDataTypeSchema={cacheDataTypeSchema}
                                 />
                             ));
                         }}
@@ -515,7 +519,7 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
                         type="button"
                         className="btn-cmd"
                         title="Add another data"
-                        onMouseDown={create_new_datum}
+                        onMouseDown={createNewDatum}
                     >
                         <Icon.Plus />
                     </button>
@@ -573,7 +577,7 @@ function ProjectDataItem({
         form.setFieldValue(`data[${idx}].type`, data_type.Id);
     }
 
-    const datum_type = useSelector(form.atom, (state) => {
+    const datumType = useSelector(form.atom, (state) => {
         return dataTypes.find(
             (dtype) => dtype.Id === state.values.data[idx]?.type,
         );
@@ -637,16 +641,7 @@ function ProjectDataItem({
                                                 )
                                             }
                                         />
-                                        {field.meta.isValid ? null : (
-                                            <div className="text-sm">
-                                                {field.errors
-                                                    .map(
-                                                        (error) =>
-                                                            error.message,
-                                                    )
-                                                    .join(", ")}
-                                            </div>
-                                        )}
+                                        <FormInputError errors={field.errors} />
                                     </label>
                                 );
                             }}
@@ -748,12 +743,12 @@ function ProjectDataItem({
                         }}
                     </form.Field>
                 </div>
-                {datum_type === undefined ? null : (
+                {datumType === undefined ? null : (
                     <>
                         <DatumStorage
                             form={form}
                             idx={idx}
-                            dataType={datum_type}
+                            dataType={datumType}
                             cacheDataTypeSchema={cacheDataTypeSchema}
                         />
                         <DatumProperties form={form} idx={idx} />
@@ -1505,7 +1500,7 @@ interface DatumPropertiesProps {
 function DatumProperties({ form, idx }: DatumPropertiesProps) {
     const wrapper = useRef<HTMLDetailsElement>(null);
 
-    function add_property(e: MouseEvent<HTMLButtonElement>) {
+    function addProperty(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
             return;
         }
@@ -1528,7 +1523,7 @@ function DatumProperties({ form, idx }: DatumPropertiesProps) {
                         <button
                             type="button"
                             className="btn-cmd"
-                            onMouseDown={add_property}
+                            onMouseDown={addProperty}
                         >
                             <Icon.Plus />
                         </button>
@@ -1665,7 +1660,20 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                                 validators={[
                                     {
                                         triggers: ["change"],
-                                        run: ({ value }) => {
+                                        run: ({ value, formApi }) => {
+                                            const dtype = formApi.getFieldValue(
+                                                `data[${idx}].properties[${pdx}].type`,
+                                            )!;
+                                            if (dtype === PropertyTypeBool) {
+                                                if (
+                                                    typeof value !== "boolean"
+                                                ) {
+                                                    return "Value is incompatible with type";
+                                                }
+
+                                                return undefined;
+                                            }
+
                                             if (value.trim().length === 0) {
                                                 return undefined;
                                             }
@@ -1696,7 +1704,8 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                                                     switch (ptype) {
                                                         case PropertyTypeBool:
                                                             value =
-                                                                e.target.checked.toString();
+                                                                e.target
+                                                                    .checked;
                                                             break;
                                                         default:
                                                             value =

@@ -2712,7 +2712,7 @@ type DataIngest struct {
 	Timestamp  time.Time
 	Visibility service.Visibility
 	Properties []service.Property
-	Notes      []service.Note
+	Notes      []service.DataNoteCreate
 	Values     map[string]any
 	Sources    map[uuid.UUID]any
 }

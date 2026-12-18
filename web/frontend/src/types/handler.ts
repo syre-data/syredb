@@ -12,8 +12,6 @@ export interface ApiClientHandler {
 
 export interface AppHandler {
 }
-export const AppAccountNameKey = "app:account:name";
-export const AppAccountLogoKey = "app:account:logo";
 export const StaticFilePrefix = "public";
 
 //////////
@@ -46,7 +44,7 @@ export interface DataIngest {
   Timestamp: Date;
   Visibility: any /* service.Visibility */;
   Properties: any /* service.Property */[];
-  Notes: any /* service.Note */[];
+  Notes: any /* service.DataNoteCreate */[];
   Values: { [key: string]: any};
   Sources: { [key: uuid.UUIDTypes]: any};
 }
