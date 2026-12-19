@@ -65,7 +65,8 @@ func main() {
 	app_service := service.NewAppService(ctx, e.Logger, db)
 	auth_service := service.NewAuthService(ctx, e.Logger, db)
 	user_service := service.NewUserService(ctx, e.Logger, db, auth_service)
-	data_service := service.NewDataService(ctx, e.Logger, db, app_service, user_service)
+	transform_service := service.NewTransformService(ctx, e.Logger, db, app_service)
+	data_service := service.NewDataService(ctx, e.Logger, db, app_service, user_service, transform_service)
 	project_service := service.NewProjectService(ctx, e.Logger, db, user_service, data_service)
 	query_service := service.NewQueryService(ctx, e.Logger, db, data_service)
 
@@ -73,6 +74,7 @@ func main() {
 	auth_handler := handler.NewAuthHandler(db, auth_service)
 	user_handler := handler.NewUserHandler(db, user_service, app_service)
 	project_handler := handler.NewProjectHandler(db, project_service, user_service)
+	transform_handler := handler.NewTransformHandler(db, transform_service, user_service)
 	data_handler := handler.NewDataHandler(db, data_service, app_service, user_service, project_service, query_service)
 	query_handler := handler.NewQueryHandler(db, query_service)
 	api_client_handler := handler.NewApiClientHandler(db, auth_service, data_service)
@@ -168,6 +170,7 @@ func main() {
 		user_handler,
 		project_handler,
 		data_handler,
+		transform_handler,
 		query_handler,
 		api_client_handler,
 	)
@@ -306,6 +309,7 @@ func register_routes(
 	user *handler.UserHandler,
 	project *handler.ProjectHandler,
 	data *handler.DataHandler,
+	transform *handler.TransformHandler,
 	query *handler.QueryHandler,
 	api_client *handler.ApiClientHandler,
 ) {
@@ -338,8 +342,8 @@ func register_routes(
 	api.GET("/data-type", data.DataTypeGet)
 	api.PUT("/data-type", data.DataTypeUpdate)
 	api.GET("/data-type/resources", data.DataTypeResources)
-	api.GET("/data-type-transforms", data.DataTypeTransformsGetAll)
-	api.POST("/data-type-transform", data.DataTypeTransformCreate)
+	api.GET("/data-type-transforms", transform.DataTypeTransformsGetAll)
+	api.POST("/data-type-transform", transform.DataTypeTransformCreate)
 	api.GET("/project", project.ProjectWithUserPermission)
 	api.POST("/project", project.ProjectCreate)
 	api.PUT("/project", project.ProjectUpdate)
