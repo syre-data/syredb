@@ -64,7 +64,17 @@ func (d *ScriptDaemon) Start(ctx context.Context) error {
 	}
 }
 
+type cmdId struct {
+	Id       uuid.UUID
+	Revision int
+}
+
+func (cmd cmdId) EqualParts(id uuid.UUID, revision int) bool {
+	return cmd.Id == id && cmd.Revision == revision
+}
+
 func (d *ScriptDaemon) processTransformJobs() {
+
 	jobs, err := d.pollPendingTransforms()
 	if err != nil {
 		d.logger.With(
@@ -73,23 +83,29 @@ func (d *ScriptDaemon) processTransformJobs() {
 		return
 	}
 
-	var transform_ids uuid.UUIDs
+	var cmd_ids []cmdId
 	for _, job := range jobs {
-		if !slices.Contains(transform_ids, job.Transform) {
-			transform_ids = append(transform_ids, job.Transform)
+		idx := slices.IndexFunc(cmd_ids, func(id cmdId) bool {
+			return id.EqualParts(job.Cmd, job.CmdRevision)
+		})
+		if idx < 0 {
+			cmd_ids = append(cmd_ids, cmdId{
+				Id:       job.Cmd,
+				Revision: job.CmdRevision,
+			})
 		}
 	}
-	transforms_info, err := d.transformsById(transform_ids)
+	transforms_info, err := d.transformsById(cmd_ids)
 	if err != nil {
 		return
 	}
 
 	for _, job := range jobs {
 		transform_idx := slices.IndexFunc(transforms_info, func(info transformInfo) bool {
-			return info.Id == job.Transform
+			return info.Id == job.Cmd
 		})
 		if transform_idx < 0 {
-			d.logger.With("transform", job.Transform).Error("invalid transform")
+			d.logger.With("transform", job.Cmd).Error("invalid transform")
 			panic("invalid transform")
 		}
 		transform := transforms_info[transform_idx]
@@ -112,17 +128,18 @@ const (
 )
 
 type transformJobRx struct {
-	Id        uuid.UUID `db:"_id"`
-	Transform uuid.UUID `db:"_transform"`
-	Payload   uuid.UUID `db:"_payload"`
+	Id          uuid.UUID `db:"_id"`
+	Cmd         uuid.UUID `db:"_cmd"`
+	CmdRevision int       `db:"_cmd_revision"`
+	Payload     uuid.UUID `db:"_payload"`
 }
 
 func (d *ScriptDaemon) pollPendingTransforms() ([]transformJobRx, error) {
-	query := fmt.Sprintf(
-		"SELECT _id, _transform, _payload FROM _data_type_transform_queue_ WHERE status='%s'",
-		transformJobStatusPending,
-	)
-	rows, _ := d.db.Conn.Query(d.ctx, query)
+	query :=
+		`SELECT _id, _cmd, _cmd_revision, _payload 
+		FROM _data_type_transform_queue_ 
+		WHERE status=$1`
+	rows, _ := d.db.Conn.Query(d.ctx, query, transformJobStatusPending)
 	jobs, err := pgx.CollectRows(rows, pgx.RowToStructByName[transformJobRx])
 	if err != nil {
 		d.logger.With("error", err).Error("could not poll data type transform queue")
@@ -145,8 +162,6 @@ type transformInfoRx struct {
 	Id          uuid.UUID `db:"_id"`
 	Source      uuid.UUID `db:"_source"`
 	Destination uuid.UUID `db:"_destination"`
-	Cmd         uuid.UUID `db:"_cmd"`
-	CmdRevision int       `db:"_cmd_revision"`
 }
 
 // transformInfo
@@ -158,33 +173,30 @@ type transformInfo struct {
 	Destination service.DataType
 }
 
-func (d *ScriptDaemon) transformsById(transforms uuid.UUIDs) ([]transformInfo, error) {
+func (d *ScriptDaemon) transformsById(ids []cmdId) ([]transformInfo, error) {
 	// TODO
+	transform_ids := make(uuid.UUIDs, len(ids))
 	transform_query :=
-		`SELECT DISTINCT ON (_id) _id, _source, _destination, _cmd, _cmd_revision FROM data_type_transform_
-		WHERE _id=ANY($1)
-		ORDER BY _id, _cmd_revision DESC`
-	rows, _ := d.db.Conn.Query(d.ctx, transform_query, transforms)
+		`SELECT _id, _source, _destination FROM data_type_transform_
+		WHERE _id=ANY($1)`
+	rows, _ := d.db.Conn.Query(d.ctx, transform_query, transform_ids)
 	transform_rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[transformInfoRx])
 	if err != nil {
 		d.logger.With(
 			"error", err,
-			"transforms", transforms,
-		).Error("could not get data type transforms")
+			"transforms", transform_ids,
+		).Error("could not get transforms")
 		return nil, err
 	}
 
 	data_type_ids := make(uuid.UUIDs, 0, len(transform_rxs)*2)
-	cmd_ids := make(uuid.UUIDs, len(transform_rxs))
-	for idx, rx := range transform_rxs {
+	for _, rx := range transform_rxs {
 		if !slices.Contains(data_type_ids, rx.Source) {
 			data_type_ids = append(data_type_ids, rx.Source)
 		}
 		if !slices.Contains(data_type_ids, rx.Destination) {
 			data_type_ids = append(data_type_ids, rx.Destination)
 		}
-
-		cmd_ids[idx] = rx.Cmd
 	}
 
 	types, err := d.dataTypesById(data_type_ids)
@@ -197,23 +209,23 @@ func (d *ScriptDaemon) transformsById(transforms uuid.UUIDs) ([]transformInfo, e
 	}
 
 	cmd_query :=
-		`SELECT DISTINCT ON (_id) _id, _revision, _creator, _path, _cmd, _args FROM data_type_transform_cmd_
-		WHERE _id=ANY($1)
-		ORDER BY _id, _revision DESC`
-	rows, _ = d.db.Conn.Query(d.ctx, cmd_query, cmd_ids)
+		`SELECT _id, _revision, _creator, _path, _cmd, _args 
+		FROM data_type_transform_cmd_
+		WHERE (_id, _revision)=ANY($1)`
+	rows, _ = d.db.Conn.Query(d.ctx, cmd_query, ids)
 	cmds, err := pgx.CollectRows(rows, pgx.RowToStructByName[dataTypeTransformCmdInfo])
 	if err != nil {
 		d.logger.With(
 			"error", err,
-			"commands", cmd_ids,
+			"commands", ids,
 		).Error("could not get data type transforms commands")
 		return nil, err
 	}
 
-	transforms_info := make([]transformInfo, len(transforms))
+	transforms_info := make([]transformInfo, len(ids))
 	for idx, transform := range transform_rxs {
 		cmd_idx := slices.IndexFunc(cmds, func(cmd dataTypeTransformCmdInfo) bool {
-			return cmd.Id == transform.Cmd
+			return cmd.Id == transform.Id
 		})
 		if cmd_idx < 0 {
 			panic("invalid data type transform command")

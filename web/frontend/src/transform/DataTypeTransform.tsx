@@ -1,0 +1,200 @@
+import {
+    QUERY_KEY_DATA_TYPE_RESOURCES,
+    timestampToString,
+    uuidToString,
+} from "@/common";
+import { Loading, StandardError } from "@/components";
+import UserDisplay from "@/components/UserDisplay";
+import Icon from "@/icon";
+import transformService from "@/service/transform.service";
+import type {
+    DataTypeTransformCmdRx,
+    DataTypeTransformRx,
+    User,
+} from "@/types";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Suspense, type ComponentProps } from "react";
+import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
+import { Link, Navigate, useParams } from "react-router";
+import type { UUIDTypes } from "uuid";
+
+export default function () {
+    const { transform_id } = useParams();
+    if (!transform_id) {
+        return <Navigate to={"/data-type-transforms"} />;
+    }
+
+    return (
+        <ErrorBoundary FallbackComponent={TransformError}>
+            <Suspense fallback={<Loading />}>
+                <Transform id={transform_id} />
+            </Suspense>
+        </ErrorBoundary>
+    );
+}
+
+function TransformError({ error, resetErrorBoundary }: FallbackProps) {
+    return (
+        <StandardError
+            title="Could not load data type transform"
+            error={error as Error}
+            resetErrorBoundary={resetErrorBoundary}
+        />
+    );
+}
+
+interface TransformProps {
+    id: UUIDTypes;
+}
+function Transform({ id }: TransformProps) {
+    const { data: resources } = useSuspenseQuery({
+        queryKey: [QUERY_KEY_DATA_TYPE_RESOURCES, uuidToString(id)],
+        queryFn: async () =>
+            await transformService.dataTypeTransformResources(id),
+    });
+    const transform = resources.Transform as DataTypeTransformRx;
+    const cmds = resources.Cmds as DataTypeTransformCmdRx[];
+    const users = resources.Users as User[];
+
+    const creator = users.find((user) => user.Id === transform.Creator);
+    if (creator === undefined) {
+        throw new Error("invalid creator");
+    }
+
+    const cmd = cmds[0];
+    if (cmd === undefined) {
+        throw new Error("no commands");
+    }
+    const cmd_creator = users.find((user) => user.Id === cmd.Creator);
+    if (cmd_creator === undefined) {
+        throw new Error("invalid command creator");
+    }
+
+    const cmd_revisions = cmds.slice(1);
+    return (
+        <div>
+            <div>
+                <div className="px-4 pt-2 flex gap-2 group">
+                    <h1 className="title">{transform.Label}</h1>
+                    <div className="invisible group-hover:visible">
+                        <Link to="edit" className="btn-cmd">
+                            <Icon.Pen className="inline" />
+                        </Link>
+                    </div>
+                </div>
+                <div className="px-4 text-sm text-secondary">
+                    {transform.Description}
+                </div>
+                <div className="px-4">
+                    <span className="text-sm">Created by</span>{" "}
+                    <UserDisplay
+                        email={creator.Email}
+                        name={creator.Name}
+                        className="inline-block"
+                    />
+                </div>
+            </div>
+            <TransformCmd cmd={cmd} user={cmd_creator} className="pt-4" />
+            {cmd_revisions.length > 0 && (
+                <div>
+                    <h2 className="px-4">Command revisions</h2>
+                    {cmd_revisions.map((cmd) => (
+                        <TransformCmdHistoryItem
+                            key={cmd.Revision}
+                            cmd={cmd}
+                            users={resources.Users}
+                        />
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+interface TransformCmdProps extends ComponentProps<"div"> {
+    cmd: DataTypeTransformCmdRx;
+    user: User;
+}
+function TransformCmd({ cmd, user, className, ...props }: TransformCmdProps) {
+    const params = new URLSearchParams();
+    params.set("id", uuidToString(cmd.Id));
+    const downloadUrl = `/resource/data-type-transform/script?${params}`;
+    return (
+        <div className={`group ${className ?? ""}`} {...props}>
+            <div className="flex gap-2">
+                <div className="flex gap-2 items-center">
+                    <h2 className="px-4 text-lg">Command</h2>
+                    <div className="invisible group-hover:visible">
+                        <a
+                            href={downloadUrl}
+                            title="Download script"
+                            target="_blank"
+                            download={cmd.Filename}
+                        >
+                            <Icon.Download />
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 px-4">
+                <div className="contents">
+                    <span className="col-1 font-semibold">Created by </span>
+                    <UserDisplay
+                        email={user.Email}
+                        name={user.Name}
+                        className="col-2"
+                    />
+                </div>
+                <div className="contents">
+                    <span className="col-1 font-semibold">Command</span>
+                    <span className="col-2">{cmd.Cmd}</span>
+                </div>
+                <div className="contents">
+                    <span className="col-1 font-semibold">Script</span>
+                    <span className="col-2">{cmd.Filename}</span>
+                </div>
+                <div className="contents">
+                    <span className="col-1 font-semibold">Args</span>[
+                    {cmd.Args.join(", ")}]
+                </div>
+                {cmd.Description ? (
+                    <div className="contents">
+                        <span className="col-1 font-semibold">Message</span>
+                        <span className="col-2">{cmd.Description}</span>
+                    </div>
+                ) : null}
+            </div>
+        </div>
+    );
+}
+
+interface TransformCmdHistoryItemProps {
+    cmd: DataTypeTransformCmdRx;
+    users: User[];
+}
+function TransformCmdHistoryItem({ cmd, users }: TransformCmdHistoryItemProps) {
+    let timestamp: string;
+    if (cmd.Revision === 0) {
+        timestamp = "initial";
+    } else {
+        const datetime = new Date(cmd.Revision);
+        timestamp = timestampToString(datetime);
+    }
+
+    const creator = users.find((user) => user.Id === cmd.Creator);
+    if (creator === undefined) {
+        throw new Error("invalid creator");
+    }
+
+    return (
+        <div>
+            {timestamp}
+            <UserDisplay
+                email={creator.Email}
+                name={creator.Name}
+                className="inline-block"
+            />
+            {cmd.Description ?? ""}
+        </div>
+    );
+}

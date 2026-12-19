@@ -143,6 +143,17 @@ export interface QueryHandler {
 }
 
 //////////
+// source: transform.handler.go
+
+export interface TransformHandler {
+}
+export interface DataTypeTransformResources {
+  Transform: any /* service.DataTypeTransformRx */;
+  Cmds: any /* service.DataTypeTransformCmdRx */[];
+  Users: any /* service.User */[];
+}
+
+//////////
 // source: user.handler.go
 
 export const UserIdKey: string = "user_id";

@@ -38,7 +38,7 @@ import {
     type DataType,
     type DataTypeFiles,
     type DataTypeFilesSourceRx,
-    type Note,
+    type DataNote,
     type Property,
     type SchemaFieldValues,
     type SourceFileInfo,
@@ -97,7 +97,7 @@ function Data({ data_id }: DataProps) {
     const data = resources.Data as DataRx;
     const dataType = resources.DataType as DataType;
     const properties = resources.Properties as Property[];
-    const notes = resources.Notes as Note[];
+    const notes = resources.Notes as DataNote[];
     const creator = resources.Creator as DataCreator;
     const projectResources =
         resources.ProjectResources as DataProjectResources[];
@@ -369,7 +369,7 @@ function Properties({ properties, ...props }: PropertiesProps) {
 }
 
 interface NotesProps extends ComponentProps<"div"> {
-    notes: Note[];
+    notes: DataNote[];
     users: User[];
 }
 function Notes({ notes, users, ...props }: NotesProps) {

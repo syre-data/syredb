@@ -3,6 +3,8 @@
 [ ] Style data type transform create form.
 [ ] Style project data create form.
 [ ] Save data type transform error message and location.
+[ ] Move permissions definitions out of database and into static config file.
+[ ] Specific uuid types. e.g. UserId
 [ ] Data type transform environment configuration.
 [ ] Notifications when a transform fails.
 [ ] Ensure new transform doesn't create cycle.

@@ -405,35 +405,6 @@ function dataSchemaResourcesGet(
     });
 }
 
-function dataTypeTransformsGetAll(): Promise<types.DataTypeTransform[]> {
-    return fetch("/api/data-type-transforms", {
-        credentials: "same-origin",
-    }).then(async (res) => {
-        if (!res.ok) {
-            const data = (await res.json()) as types.AppError;
-            throw new AppError(res.status, data);
-        }
-
-        return (await res.json()) as types.DataTypeTransform[];
-    });
-}
-
-function dataTypeTransformCreate(data: FormData): Promise<uuid.UUIDTypes> {
-    return fetch("/api/data-type-transform", {
-        credentials: "same-origin",
-        method: "post",
-        body: data,
-    }).then(async (res) => {
-        if (!res.ok) {
-            const data = (await res.json()) as types.AppError;
-            throw new AppError(res.status, data);
-        }
-
-        const body = (await res.json()) as types.ResourceCreated;
-        return body.id;
-    });
-}
-
 // # Notes
 // + `Sources` keys should be UUIDs
 export interface DataIngest {
@@ -804,8 +775,6 @@ export default {
     downloadDataSource,
     downloadDataSourceIndex,
     parseDataFileToSchema,
-    dataTypeTransformCreate,
-    dataTypeTransformsGetAll,
     projectDataCreate,
     orphanedData,
     dataGet,

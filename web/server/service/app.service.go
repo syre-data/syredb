@@ -36,14 +36,19 @@ type AppAccountConfig struct {
 	Logo string `toml:"logo"`
 }
 
-type appConfig struct {
-	Email   appEmailConfig    `toml:"email"`
-	Account *AppAccountConfig `toml:"account"`
-	Data    *appDataConfig    `toml:"data"`
-}
-
 type appDataConfig struct {
 	Path string `toml:"path"`
+}
+
+type AppTransformConfig struct {
+	DefaultPythonPath string `toml:"python"`
+}
+
+type appConfig struct {
+	Email     appEmailConfig      `toml:"email"`
+	Account   *AppAccountConfig   `toml:"account"`
+	Data      *appDataConfig      `toml:"data"`
+	Transform *AppTransformConfig `toml:"transform"`
 }
 
 func NewAppService(

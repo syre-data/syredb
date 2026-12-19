@@ -344,6 +344,7 @@ func register_routes(
 	api.GET("/data-type/resources", data.DataTypeResources)
 	api.GET("/data-type-transforms", transform.DataTypeTransformsGetAll)
 	api.POST("/data-type-transform", transform.DataTypeTransformCreate)
+	api.GET("/data-type-transform", transform.DataTypeTransform)
 	api.GET("/project", project.ProjectWithUserPermission)
 	api.POST("/project", project.ProjectCreate)
 	api.PUT("/project", project.ProjectUpdate)
@@ -379,6 +380,7 @@ func register_routes(
 	resource.POST("/data", data.DownloadDataValues)
 	resource.GET("/data/source", data.DownloadDataSource)
 	resource.GET("/project/data", data.DownloadProjectDataValuesAll)
+	resource.GET("/data-type-transform/script", transform.DataTypeTransformDownloadScript)
 
 	// client libraries
 	e.POST("/api/client/authenticate", api_client.Authenticate)

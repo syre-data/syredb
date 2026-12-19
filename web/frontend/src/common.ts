@@ -12,6 +12,7 @@ export const QUERY_KEY_DATA_TYPES = "data_types";
 export const QUERY_KEY_DATA_TYPE = "data_type";
 export const QUERY_KEY_DATA_TYPE_RESOURCES = "data_type_resources";
 export const QUERY_KEY_DATA_TYPE_TRANSFORMS = "data_type_transforms";
+export const QUERY_KEY_DATA_TYPE_TRANSFORM_RESOURCES = "data_type_transform";
 export const QUERY_KEY_USER_PROJECTS = "user_projects";
 export const QUERY_KEY_PROJECT_RESOURCES = "project_resources";
 export const QUERY_KEY_PROJECT_SAMPLE_RESOURCES = "project_sample_resources";

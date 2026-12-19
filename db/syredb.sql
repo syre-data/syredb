@@ -154,29 +154,26 @@ CREATE TABLE IF NOT EXISTS data_type_source_ (
     UNIQUE (_data_type, _label)
 );
 
-CREATE TABLE IF NOT EXISTS data_type_transform_cmd_ (
-    _id UUID DEFAULT uuidv7(),
-    _revision BIGINT DEFAULT 0 NOT NULL,
-    _creator UUID REFERENCES user_(_id) NOT NULL,
-    _path VARCHAR(2048) NOT NULL UNIQUE,
-    _cmd VARCHAR(1024) NOT NULL,
-    _args VARCHAR(64)[] DEFAULT array[]::varchar[],
-    description TEXT,
-    PRIMARY KEY (_id, _revision)
-);
-
 CREATE TABLE IF NOT EXISTS data_type_transform_ (
     _id UUID DEFAULT uuidv7() PRIMARY KEY,
     _creator UUID REFERENCES user_(_id) NOT NULL,
     _source UUID REFERENCES data_type_(_id) NOT NULL,
     _destination UUID REFERENCES data_type_(_id) NOT NULL,
-    _cmd UUID NOT NULL,
-    _cmd_revision BIGINT NOT NULL,
     active boolean DEFAULT true NOT NULL,
     label VARCHAR(128) NOT NULL,
+    description TEXT
+);
+
+CREATE TABLE IF NOT EXISTS data_type_transform_cmd_ (
+    _id UUID DEFAULT uuidv7() REFERENCES data_type_transform_(_id),
+    _revision BIGINT DEFAULT 0 NOT NULL,
+    _creator UUID REFERENCES user_(_id) NOT NULL,
+    _path VARCHAR(2048) NOT NULL UNIQUE,
+    _filename VARCHAR(512) NOT NULL,
+    _cmd VARCHAR(1024) NOT NULL,
+    _args VARCHAR(64)[] DEFAULT array[]::varchar[],
     description TEXT,
-    FOREIGN KEY (_cmd, _cmd_revision)
-        REFERENCES data_type_transform_cmd_(_id, _revision)
+    PRIMARY KEY (_id, _revision)
 );
 
 CREATE TYPE data_creator_type AS ENUM (
@@ -287,12 +284,14 @@ CREATE TYPE data_type_transform_job_status AS ENUM (
 
 CREATE TABLE IF NOT EXISTS _data_type_transform_queue_ (
     _id UUID DEFAULT uuidv7() PRIMARY KEY,
-    _transform UUID REFERENCES data_type_transform_(_id) NOT NULL,
+    _cmd UUID  NOT NULL,
+    _cmd_revision BIGINT NOT NULL,
     _payload UUID REFERENCES data_(_id) NOT NULL,
     status data_type_transform_job_status DEFAULT 'pending' NOT NULL,
     started TIMESTAMP WITH TIME ZONE,
     finished TIMESTAMP WITH TIME ZONE,
-    error TEXT
+    error TEXT,
+    FOREIGN KEY (_cmd, _cmd_revision) REFERENCES data_type_transform_cmd_(_id, _revision)
 );
 CREATE INDEX IF NOT EXISTS _data_type_transform_queue__status ON _data_type_transform_queue_ (status);
 
@@ -354,8 +353,9 @@ CREATE TABLE IF NOT EXISTS data_creator_user_ (
 
 CREATE TABLE IF NOT EXISTS data_creator_transform_ (
     _data UUID REFERENCES data_(_id) PRIMARY KEY,
-    _creator UUID REFERENCES data_type_transform_(_id) NOT NULL,
-    _cmd_revision BIGINT NOT NULL
+    _creator UUID NOT NULL,
+    _revision BIGINT NOT NULL,
+    FOREIGN KEY (_creator, _revision) REFERENCES data_type_transform_cmd_(_id, _revision)
 );
 
 CREATE TABLE IF NOT EXISTS data_relation_ (

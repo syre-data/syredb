@@ -14,6 +14,9 @@ export interface AppAccountConfig {
   Name: string;
   Logo: string;
 }
+export interface AppTransformConfig {
+  DefaultPythonPath: string;
+}
 export interface DbPermissionRx {
   Id: string;
   Label: string;
@@ -327,45 +330,6 @@ export interface ProjectDataWithMembership {
   MembershipCreator: uuid.UUIDTypes;
   ProjectLabel?: string;
 }
-export interface DataTypeTransformCmdRx {
-  Id: uuid.UUIDTypes;
-  Revision: number /* int */;
-  Creator: uuid.UUIDTypes;
-  Path: string;
-  Cmd: string;
-  Args: string[];
-}
-export interface DataTypeTransformRx {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
-  Source: uuid.UUIDTypes;
-  Destination: uuid.UUIDTypes;
-  Cmd: uuid.UUIDTypes;
-  CmdRevision: number /* int */;
-  Active: boolean;
-  Label: string;
-  Description?: string;
-}
-export interface DataTypeTransform {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
-  Source: uuid.UUIDTypes;
-  Destination: uuid.UUIDTypes;
-  Active: boolean;
-  Label: string;
-  Description: string;
-  Cmd: DataTypeTransformCmdRx;
-}
-export interface DataTypeTransformCreate {
-  Creator: uuid.UUIDTypes;
-  Source: uuid.UUIDTypes;
-  Destination: uuid.UUIDTypes;
-  Label: string;
-  Description: string;
-  Cmd: string;
-  Args: string[];
-  Script?: any /* multipart.FileHeader */;
-}
 export const DataCreatorTypeUser = "user";
 export const DataCreatorTypeTransform = "transform";
 export type DataCreatorType = typeof DataCreatorTypeUser | typeof DataCreatorTypeTransform;
@@ -621,6 +585,51 @@ export interface ProjectDataMembershipRx {
 // source: query.service.go
 
 export interface QueryService {
+}
+
+//////////
+// source: transform.service.go
+
+export interface TransformService {
+}
+export interface DataTypeTransformCmdRx {
+  Id: uuid.UUIDTypes;
+  Revision: number /* int */;
+  Creator: uuid.UUIDTypes;
+  Path: string;
+  Filename: string;
+  Cmd: string;
+  Args: string[];
+  Description?: string;
+}
+export interface DataTypeTransformRx {
+  Id: uuid.UUIDTypes;
+  Creator: uuid.UUIDTypes;
+  Source: uuid.UUIDTypes;
+  Destination: uuid.UUIDTypes;
+  Active: boolean;
+  Label: string;
+  Description?: string;
+}
+export interface DataTypeTransform {
+  Id: uuid.UUIDTypes;
+  Creator: uuid.UUIDTypes;
+  Source: uuid.UUIDTypes;
+  Destination: uuid.UUIDTypes;
+  Active: boolean;
+  Label: string;
+  Description: string;
+  Cmd: DataTypeTransformCmdRx;
+}
+export interface DataTypeTransformCreate {
+  Creator: uuid.UUIDTypes;
+  Source: uuid.UUIDTypes;
+  Destination: uuid.UUIDTypes;
+  Label: string;
+  Description: string;
+  Cmd: string;
+  Args: string[];
+  Script?: any /* multipart.FileHeader */;
 }
 
 //////////

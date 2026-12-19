@@ -6,6 +6,7 @@ import {
 import { Loading, StandardError } from "@/components";
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
+import transformService from "@/service/transform.service";
 import type { DataTypeTransformCreate } from "@/types";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
@@ -48,7 +49,7 @@ function DataTypeTransformCreate() {
     });
     const { data: transforms } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DATA_TYPE_TRANSFORMS],
-        queryFn: dataService.dataTypeTransformsGetAll,
+        queryFn: transformService.dataTypeTransformsGetAll,
     });
     const queryClient = useQueryClient();
     const navigate = useNavigate();
@@ -96,7 +97,7 @@ function DataTypeTransformCreate() {
         e.preventDefault();
 
         const data = new FormData(e.target);
-        dataService
+        transformService
             .dataTypeTransformCreate(data)
             .then((_id) => {
                 queryClient.invalidateQueries({

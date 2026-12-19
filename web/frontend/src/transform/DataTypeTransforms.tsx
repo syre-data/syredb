@@ -3,6 +3,7 @@ import {
     hasDbPermission,
     QUERY_KEY_DATA_TYPE_TRANSFORMS,
     QUERY_KEY_DATA_TYPES,
+    uuidToString,
 } from "@/common";
 import { Loading, StandardError } from "@/components";
 import {
@@ -11,6 +12,7 @@ import {
 } from "@/components/Nav";
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
+import transformService from "@/service/transform.service";
 import {
     DbPermissionDataTypeTransformCreate,
     type DataType,
@@ -52,7 +54,7 @@ function DataTypeTransformsError({ error, resetErrorBoundary }: FallbackProps) {
 function DataTypeTransforms() {
     const { data: transforms } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DATA_TYPE_TRANSFORMS],
-        queryFn: dataService.dataTypeTransformsGetAll,
+        queryFn: transformService.dataTypeTransformsGetAll,
     });
 
     const ctx = useContext(Context);
@@ -167,6 +169,16 @@ function DataTypeTransformItem({
                     <span className="whitespace-nowrap">
                         {destination.Label}
                     </span>
+                </div>
+            </td>
+            <td>
+                <div className="flex gap-1 items-center">
+                    <Link
+                        to={`/data-type-transform/${uuidToString(transform.Id)}`}
+                        className="btn-cmd"
+                    >
+                        <Icon.Eye />
+                    </Link>
                 </div>
             </td>
         </tr>
