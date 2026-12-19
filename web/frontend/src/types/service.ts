@@ -327,27 +327,31 @@ export interface ProjectDataWithMembership {
   MembershipCreator: uuid.UUIDTypes;
   ProjectLabel?: string;
 }
+export interface DataTypeTransformCmdRx {
+  Id: uuid.UUIDTypes;
+  Revision: number /* int */;
+  Creator: uuid.UUIDTypes;
+  Path: string;
+  Cmd: string;
+  Args: string[];
+}
 export interface DataTypeTransformRx {
   Id: uuid.UUIDTypes;
   Creator: uuid.UUIDTypes;
   Source: uuid.UUIDTypes;
   Destination: uuid.UUIDTypes;
   Cmd: uuid.UUIDTypes;
+  CmdRevision: number /* int */;
+  Active: boolean;
   Label: string;
-  Description: string;
-}
-export interface DataTypeTransformCmdRx {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
-  Path: string;
-  Cmd: string;
-  Args: string[];
+  Description?: string;
 }
 export interface DataTypeTransform {
   Id: uuid.UUIDTypes;
   Creator: uuid.UUIDTypes;
   Source: uuid.UUIDTypes;
   Destination: uuid.UUIDTypes;
+  Active: boolean;
   Label: string;
   Description: string;
   Cmd: DataTypeTransformCmdRx;

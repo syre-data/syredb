@@ -3490,22 +3490,25 @@ func (s *DataService) ProjectDataAll(project uuid.UUID) ([]ProjectDataWithMember
 	return info, nil
 }
 
+type DataTypeTransformCmdRx struct {
+	Id       uuid.UUID `db:"_id"`
+	Revision int       `db:"_revision"`
+	Creator  uuid.UUID `db:"_creator"`
+	Path     string    `db:"_path"`
+	Cmd      string    `db:"_cmd"`
+	Args     []string  `db:"_args"`
+}
+
 type DataTypeTransformRx struct {
 	Id          uuid.UUID `db:"_id"`
 	Creator     uuid.UUID `db:"_creator"`
 	Source      uuid.UUID `db:"_source"`
 	Destination uuid.UUID `db:"_destination"`
-	Cmd         uuid.UUID `db:"cmd"`
+	Cmd         uuid.UUID `db:"_cmd"`
+	CmdRevision int       `db:"_cmd_revision"`
+	Active      bool      `db:"active"`
 	Label       string    `db:"label"`
-	Description string    `db:"description"`
-}
-
-type DataTypeTransformCmdRx struct {
-	Id      uuid.UUID `db:"_id"`
-	Creator uuid.UUID `db:"_creator"`
-	Path    string    `db:"_path"`
-	Cmd     string    `db:"_cmd"`
-	Args    []string  `db:"_args"`
+	Description *string   `db:"description"`
 }
 
 type DataTypeTransform struct {
@@ -3513,6 +3516,7 @@ type DataTypeTransform struct {
 	Creator     uuid.UUID
 	Source      uuid.UUID
 	Destination uuid.UUID
+	Active      bool
 	Label       string
 	Description string
 	Cmd         DataTypeTransformCmdRx
@@ -3520,7 +3524,7 @@ type DataTypeTransform struct {
 
 func (s *DataService) DataTypeTransformsGetAll() ([]DataTypeTransform, error) {
 	transform_query :=
-		`SELECT _id, _creator, _source, _destination, cmd, label, description
+		`SELECT _id, _creator, _source, _destination, _cmd, _cmd_revision, active, label, description
 		FROM data_type_transform_`
 	rows, _ := s.db.Conn.Query(s.ctx, transform_query)
 	transform_rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeTransformRx])
@@ -3536,8 +3540,11 @@ func (s *DataService) DataTypeTransformsGetAll() ([]DataTypeTransform, error) {
 		cmd_ids[idx] = transform.Cmd
 	}
 	cmd_query :=
-		`SELECT _id, _creator, _path, _cmd, _args FROM data_type_transform_cmd_
-		WHERE _id=ANY($1)`
+		`SELECT DISTINCT ON (_id) 
+		_id, _revision, _creator, _path, _cmd, _args 
+		FROM data_type_transform_cmd_
+		WHERE _id=ANY($1)
+		ORDER BY _id, _revision DESC`
 	rows, _ = s.db.Conn.Query(s.ctx, cmd_query, cmd_ids)
 	cmd_rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeTransformCmdRx])
 	if err != nil {
@@ -3549,12 +3556,19 @@ func (s *DataService) DataTypeTransformsGetAll() ([]DataTypeTransform, error) {
 
 	transforms := make([]DataTypeTransform, len(transform_rxs))
 	for idx := range transforms {
+		var description string
+		if transform_rxs[idx].Description == nil {
+			description = ""
+		} else {
+			description = *transform_rxs[idx].Description
+		}
+
 		transforms[idx].Id = transform_rxs[idx].Id
 		transforms[idx].Creator = transform_rxs[idx].Creator
 		transforms[idx].Source = transform_rxs[idx].Source
 		transforms[idx].Destination = transform_rxs[idx].Destination
 		transforms[idx].Label = transform_rxs[idx].Label
-		transforms[idx].Description = transform_rxs[idx].Description
+		transforms[idx].Description = description
 
 		cmd_idx := slices.IndexFunc(cmd_rxs, func(cmd DataTypeTransformCmdRx) bool {
 			return cmd.Id == transform_rxs[idx].Cmd
@@ -3597,6 +3611,11 @@ type DataTypeTransformCreate struct {
 }
 
 func (s *DataService) DataTypeTransformCreate(transform DataTypeTransformCreate) (uuid.UUID, error) {
+	type cmdCreateRx struct {
+		Id       uuid.UUID `db:"_id"`
+		Revision int       `db:"_revision"`
+	}
+
 	transform_path, err := s.app_service.AppDataDir(AppDataDirTransform)
 	if err != nil {
 		s.logger.With(
@@ -3612,14 +3631,13 @@ func (s *DataService) DataTypeTransformCreate(transform DataTypeTransformCreate)
 	}
 	defer tx.Rollback(s.ctx)
 
-	s.logger.Debug("fielname", "filename", transform.Script.Filename)
 	filename := fmt.Sprintf("%s.%s", rand.Text(), transform.Script.Filename)
 	script_path := filepath.Join(transform_path, filename)
 
-	var cmd_id uuid.UUID
+	var cmd_rx cmdCreateRx
 	cmd_query :=
 		`INSERT INTO data_type_transform_cmd_ (_creator, _path, _cmd, _args)
-		VALUES ($1, $2, $3, $4) RETURNING _id`
+		VALUES ($1, $2, $3, $4) RETURNING _id, _revision`
 	err = tx.QueryRow(
 		s.ctx,
 		cmd_query,
@@ -3627,7 +3645,7 @@ func (s *DataService) DataTypeTransformCreate(transform DataTypeTransformCreate)
 		script_path,
 		transform.Cmd,
 		transform.Args,
-	).Scan(&cmd_id)
+	).Scan(&cmd_rx.Id, &cmd_rx.Revision)
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -3639,15 +3657,16 @@ func (s *DataService) DataTypeTransformCreate(transform DataTypeTransformCreate)
 	var transform_id uuid.UUID
 	transform_query :=
 		`INSERT INTO data_type_transform_ 
-		(_creator, _source, _destination, cmd, label, description) 
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING _id`
+		(_creator, _source, _destination, _cmd, _cmd_revision, label, description) 
+		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING _id`
 	err = tx.QueryRow(
 		s.ctx,
 		transform_query,
 		transform.Creator,
 		transform.Source,
 		transform.Destination,
-		cmd_id,
+		cmd_rx.Id,
+		cmd_rx.Revision,
 		transform.Label,
 		transform.Description,
 	).Scan(&transform_id)

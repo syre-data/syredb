@@ -16,6 +16,7 @@ import {
 } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 import { useNavigate } from "react-router";
+import { toast } from "sonner";
 
 export default function () {
     return (
@@ -95,13 +96,20 @@ function DataTypeTransformCreate() {
         e.preventDefault();
 
         const data = new FormData(e.target);
-        dataService.dataTypeTransformCreate(data).then((_id) => {
-            queryClient.invalidateQueries({
-                queryKey: [QUERY_KEY_DATA_TYPE_TRANSFORMS],
-            });
+        dataService
+            .dataTypeTransformCreate(data)
+            .then((_id) => {
+                queryClient.invalidateQueries({
+                    queryKey: [QUERY_KEY_DATA_TYPE_TRANSFORMS],
+                });
 
-            navigate(-1);
-        });
+                toast.success("Transform created");
+                navigate(-1);
+            })
+            .catch((err) => {
+                console.error(err);
+                toast.error("Could not create transform");
+            });
     }
 
     return (
