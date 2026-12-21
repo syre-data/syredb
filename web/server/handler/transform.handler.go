@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"mime"
 	"mime/multipart"
@@ -19,23 +20,26 @@ type TransformHandler struct {
 	db                *database.DBConnection
 	transform_service *service.TransformService
 	user_service      *service.UserService
+	data_service      *service.DataService
 }
 
 func NewTransformHandler(
 	db *database.DBConnection,
 	transform_service *service.TransformService,
 	user_service *service.UserService,
+	data_service *service.DataService,
 ) *TransformHandler {
 	return &TransformHandler{
 		db:                db,
 		transform_service: transform_service,
 		user_service:      user_service,
+		data_service:      data_service,
 	}
 }
 
-func (h *TransformHandler) DataTypeTransformsGetAll(c *echo.Context) error {
+func (h *TransformHandler) DataTypeTransformsAll(c *echo.Context) error {
 	user_id := userId(c)
-	transforms, err := h.transform_service.DataTypeTransformsGetAll()
+	transforms, err := h.transform_service.DataTypeTransformsAll()
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -52,14 +56,15 @@ func (h *TransformHandler) DataTypeTransformsGetAll(c *echo.Context) error {
 	return c.JSON(http.StatusOK, transforms)
 }
 
+type DataTypeTransformCreateForm struct {
+	Source      uuid.UUID             `form:"source"`
+	Destination uuid.UUID             `form:"destination"`
+	Script      *multipart.FileHeader `form:"script"`
+	Label       string                `form:"label"`
+	Description string                `form:"description"`
+}
+
 func (h *TransformHandler) DataTypeTransformCreate(c *echo.Context) error {
-	type transformData struct {
-		Source      uuid.UUID             `form:"source"`
-		Destination uuid.UUID             `form:"destination"`
-		Script      *multipart.FileHeader `form:"script"`
-		Label       string                `form:"label"`
-		Description string                `form:"description"`
-	}
 
 	user_id := userId(c)
 	has_permission, err := h.user_service.UserHasDbPermission(
@@ -85,7 +90,7 @@ func (h *TransformHandler) DataTypeTransformCreate(c *echo.Context) error {
 		return c.NoContent(http.StatusForbidden)
 	}
 
-	var data transformData
+	var data DataTypeTransformCreateForm
 	err = c.Bind(&data)
 	if err != nil {
 		c.Logger().With(
@@ -150,10 +155,13 @@ func dataTypeTransformCommandFromFileExt(ext string) (string, error) {
 	}
 }
 
+// DataTypes are of type DataTypeTable or DataTypeFiles
 type DataTypeTransformResources struct {
-	Transform service.DataTypeTransformRx
-	Cmds      []service.DataTypeTransformCmdRx
-	Users     []service.User
+	Transform           service.DataTypeTransformRx
+	Cmds                []service.DataTypeTransformCmdRx
+	DataTypeSource      service.DataType
+	DataTypeDestination service.DataType
+	Users               []service.User
 }
 
 func (h *TransformHandler) DataTypeTransform(c *echo.Context) error {
@@ -174,7 +182,7 @@ func (h *TransformHandler) DataTypeTransform(c *echo.Context) error {
 		})
 	}
 
-	transform_rx, err := h.transform_service.DataTypeTransformRxGet(transform_id)
+	transform_rx, err := h.transform_service.DataTypeTransformRx(transform_id)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -205,8 +213,64 @@ func (h *TransformHandler) DataTypeTransform(c *echo.Context) error {
 		cmd_rxs[idx].Path = ""
 	}
 
-	user_ids := make(uuid.UUIDs, 1, len(cmd_rxs)+1)
+	dtype_ids := uuid.UUIDs{transform_rx.Source, transform_rx.Destination}
+	dtypes, err := h.data_service.DataTypesById(dtype_ids)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"transform", transform_id,
+		).Error("could not get data type transform resources")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   errMsg,
+			Payload:   nil,
+		})
+	}
+
+	var dtype_src service.DataType
+	var dtype_dst service.DataType
+	var dtype_src_user uuid.UUID
+	var dtype_dst_user uuid.UUID
+	for _, dtype := range dtypes {
+		switch dtype.DataStorage() {
+		case service.DataStorageFiles:
+			dtype_f := dtype.(service.DataTypeFiles)
+			switch dtype_f.Id {
+			case transform_rx.Source:
+				dtype_src = dtype
+				dtype_src_user = dtype_f.Creator
+			case transform_rx.Destination:
+				dtype_dst = dtype
+				dtype_dst_user = dtype_f.Creator
+			default:
+				panic("invalid data type")
+			}
+		case service.DataStorageTable:
+			dtype_t := dtype.(service.DataTypeTable)
+			switch dtype_t.Id {
+			case transform_rx.Source:
+				dtype_src = dtype
+				dtype_src_user = dtype_t.Creator
+			case transform_rx.Destination:
+				dtype_dst = dtype
+				dtype_dst_user = dtype_t.Creator
+			default:
+				panic("invalid data type")
+			}
+		default:
+			panic("unexpected service.DataStorage")
+		}
+	}
+
+	user_ids := make(uuid.UUIDs, 1, len(cmd_rxs)+3)
 	user_ids[0] = transform_rx.Creator
+	if !slices.Contains(user_ids, dtype_dst_user) {
+		user_ids = append(user_ids, dtype_dst_user)
+	}
+	if !slices.Contains(user_ids, dtype_src_user) {
+		user_ids = append(user_ids, dtype_src_user)
+	}
 	for _, cmd := range cmd_rxs {
 		if !slices.Contains(user_ids, cmd.Creator) {
 			user_ids = append(user_ids, cmd.Creator)
@@ -227,9 +291,11 @@ func (h *TransformHandler) DataTypeTransform(c *echo.Context) error {
 	}
 
 	resources := DataTypeTransformResources{
-		Transform: transform_rx,
-		Cmds:      cmd_rxs,
-		Users:     users,
+		Transform:           transform_rx,
+		Cmds:                cmd_rxs,
+		DataTypeSource:      dtype_src,
+		DataTypeDestination: dtype_dst,
+		Users:               users,
 	}
 
 	return c.JSON(http.StatusOK, resources)
@@ -299,4 +365,227 @@ func (h *TransformHandler) DataTypeTransformDownloadScript(c *echo.Context) erro
 		c.Response().Header().Set(echo.HeaderContentDisposition, disposition)
 	}
 	return c.Blob(http.StatusOK, "application/octet-stream", script)
+}
+
+type DataTypeTransformCmdEditData struct {
+	Cmd         string   `json:"cmd"`
+	Args        []string `json:"args"`
+	File        *multipart.FileHeader
+	Description string `json:"description"`
+}
+
+type DataTypeTransformEditData struct {
+	Id          uuid.UUID                    `json:"id"`
+	Active      bool                         `json:"active"`
+	Label       string                       `json:"label"`
+	Description string                       `json:"description"`
+	Cmd         DataTypeTransformCmdEditData `json:"cmd"`
+}
+
+type DataTypeTransformEditForm struct {
+	Update string                `form:"update"`
+	File   *multipart.FileHeader `form:"file"`
+}
+
+func (h *TransformHandler) DataTypeTransformUpdate(c *echo.Context) error {
+	const msgErr = "Could not update transform"
+	const msgLater = "Try again later"
+	user := userId(c)
+
+	var form DataTypeTransformEditForm
+	err := c.Bind(&form)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+		).Error("invalid request")
+		return c.JSON(http.StatusBadRequest, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_PAYLOAD,
+			Message:   "Invalid form data",
+			Payload:   nil,
+		})
+	}
+
+	var update DataTypeTransformEditData
+	err = json.Unmarshal([]byte(form.Update), &update)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+		).Error("invalid request")
+		return c.JSON(http.StatusBadRequest, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_PAYLOAD,
+			Message:   "Invalid form data",
+			Payload:   nil,
+		})
+	}
+	update.Cmd.File = form.File
+
+	hasPermission, err := h.user_service.UserHasDbPermission(user, service.DbPermissionDataTypeTransformModify)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user,
+		).Error("could not get user permissions")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+	if !hasPermission {
+		c.Logger().With(
+			"user", user,
+		).Info("insufficient permissions")
+		return c.JSON(http.StatusForbidden, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INSUFFICIENT_PERMISSIONS,
+			Message:   "You do not have sufficient permissions",
+			Payload:   nil,
+		})
+	}
+
+	ctx := c.Request().Context()
+	tx, err := h.db.Conn.Begin(ctx)
+	if err != nil {
+		c.Logger().With("error", err).Error("could not begin transaction")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+	defer tx.Rollback(ctx)
+
+	acq, ok, err := h.transform_service.DataTypeTransformLock(tx, update.Id)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+		).Error("could not acquire lock")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_LOCK_CONTENTION,
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+	if !ok {
+		c.Logger().With(
+			"transfomr", update.Id,
+		).Info("transform does not exist")
+		return c.JSON(http.StatusUnprocessableEntity, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_ENTITY_NOT_FOUND,
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+	if !acq {
+		return c.JSON(http.StatusLocked, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_LOCK_CONTENTION,
+			Message:   msgLater,
+			Payload:   nil,
+		})
+	}
+
+	acq, ok, err = h.transform_service.DataTypeTransformCmdLock(tx, update.Id)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+		).Error("could not acquire lock")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_LOCK_CONTENTION,
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+	if !ok {
+		c.Logger().With(
+			"transfomr", update.Id,
+		).Info("transform cmd does not exist")
+		return c.JSON(http.StatusUnprocessableEntity, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_ENTITY_NOT_FOUND,
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+	if !acq {
+		return c.JSON(http.StatusLocked, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_LOCK_CONTENTION,
+			Message:   msgLater,
+			Payload:   nil,
+		})
+	}
+
+	var rx_description *string
+	var cmd_description *string
+	if update.Description != "" {
+		rx_description = &update.Description
+	}
+	if update.Cmd.Description != "" {
+		cmd_description = &update.Cmd.Description
+	}
+	cmd_args := update.Cmd.Args
+	if cmd_args == nil {
+		cmd_args = make([]string, 0)
+	}
+	update_rx := service.DataTypeTransformUpdate{
+		Id:          update.Id,
+		Active:      update.Active,
+		Label:       update.Label,
+		Description: rx_description,
+	}
+	update_cmd := service.DataTypeTransformCmdUpdate{
+		Id:          update.Id,
+		Creator:     user,
+		Cmd:         update.Cmd.Cmd,
+		Args:        cmd_args,
+		File:        update.Cmd.File,
+		Description: cmd_description,
+	}
+
+	err = h.transform_service.DataTypeTransformUpdate(tx, update_rx)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+		).Error("could not update data type transform")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+
+	rev, err := h.transform_service.DataTypeTransformCmdUpdate(tx, update_cmd)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+		).Error("could not update data type transform command")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+
+	err = tx.Commit(ctx)
+	if err != nil {
+		c.Logger().With("error", err).Error("could not commit transaction")
+		return c.JSON(http.StatusForbidden, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INSUFFICIENT_PERMISSIONS,
+			Message:   "You do not have sufficient permissions",
+			Payload:   nil,
+		})
+	}
+
+	return c.JSON(http.StatusCreated, RevisionCreated{Revision: rev})
 }

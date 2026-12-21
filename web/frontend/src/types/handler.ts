@@ -23,6 +23,9 @@ export interface ResourceCreated {
 export interface ResourceCreatedMultiple {
   ids: any /* uuid.UUIDs */;
 }
+export interface RevisionCreated {
+  revision: number /* int */;
+}
 
 //////////
 // source: data.handler.go
@@ -147,10 +150,39 @@ export interface QueryHandler {
 
 export interface TransformHandler {
 }
+export interface DataTypeTransformCreateForm {
+  Source: uuid.UUIDTypes;
+  Destination: uuid.UUIDTypes;
+  Script?: any /* multipart.FileHeader */;
+  Label: string;
+  Description: string;
+}
+/**
+ * DataTypes are of type DataTypeTable or DataTypeFiles
+ */
 export interface DataTypeTransformResources {
   Transform: any /* service.DataTypeTransformRx */;
   Cmds: any /* service.DataTypeTransformCmdRx */[];
+  DataTypeSource: any /* service.DataType */;
+  DataTypeDestination: any /* service.DataType */;
   Users: any /* service.User */[];
+}
+export interface DataTypeTransformCmdEditData {
+  cmd: string;
+  args: string[];
+  File?: any /* multipart.FileHeader */;
+  description: string;
+}
+export interface DataTypeTransformEditData {
+  id: uuid.UUIDTypes;
+  active: boolean;
+  label: string;
+  description: string;
+  cmd: DataTypeTransformCmdEditData;
+}
+export interface DataTypeTransformEditForm {
+  Update: string;
+  File?: any /* multipart.FileHeader */;
 }
 
 //////////

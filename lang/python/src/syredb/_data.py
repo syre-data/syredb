@@ -8,8 +8,8 @@ QUANTITY_UNIT_KEY = "unit"
 
 
 class Storage(StrEnum):
-    Internal = "internal"
-    External = "external"
+    Table = "table"
+    Files = "files"
 
 
 class DataSchemaCardinality(StrEnum):

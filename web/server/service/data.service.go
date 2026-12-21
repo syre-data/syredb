@@ -211,12 +211,73 @@ func (t DataCreatorUser) Type() DataCreatorType {
 	return DataCreatorTypeUser
 }
 
+type DataCreatorUserJson struct {
+	Type   DataCreatorType `json:"_type"`
+	Id     uuid.UUID       `json:"id"`
+	Origin uuid.UUID       `json:"origin"`
+}
+
+func (c DataCreatorUser) MarshalJSON() ([]byte, error) {
+	r := DataCreatorUserJson{
+		Type:   c.Type(),
+		Id:     c.Id,
+		Origin: c.Origin,
+	}
+
+	return json.Marshal(r)
+}
+
+func (c *DataCreatorUser) UnmarshalJSON(data []byte) error {
+	var r DataCreatorUserJson
+	err := json.Unmarshal(data, &r)
+	if err != nil {
+		return err
+	}
+	if r.Type != c.Type() {
+		return fmt.Errorf("invalid data creator type %q: expected %q", r.Type, c.Type())
+	}
+
+	*c = DataCreatorUser{Id: r.Id, Origin: r.Origin}
+	return nil
+}
+
 type DataCreatorTransform struct {
-	Id uuid.UUID
+	Id       uuid.UUID
+	Revision int
 }
 
 func (t DataCreatorTransform) Type() DataCreatorType {
 	return DataCreatorTypeTransform
+}
+
+type DataCreatorTransformJson struct {
+	Type     DataCreatorType `json:"_type"`
+	Id       uuid.UUID       `json:"id"`
+	Revision int             `json:"revision"`
+}
+
+func (c DataCreatorTransform) MarshalJSON() ([]byte, error) {
+	r := DataCreatorTransformJson{
+		Type:     c.Type(),
+		Id:       c.Id,
+		Revision: c.Revision,
+	}
+
+	return json.Marshal(r)
+}
+
+func (c *DataCreatorTransform) UnmarshalJSON(data []byte) error {
+	var r DataCreatorTransformJson
+	err := json.Unmarshal(data, &r)
+	if err != nil {
+		return err
+	}
+	if r.Type != c.Type() {
+		return fmt.Errorf("invalid data creator type %q: expected %q", r.Type, c.Type())
+	}
+
+	*c = DataCreatorTransform{Id: r.Id, Revision: r.Revision}
+	return nil
 }
 
 type DataCreatorUserRx struct {
@@ -685,7 +746,7 @@ func (s *DataService) DataTypeResources(
 	for idx, creator := range creator_transforms {
 		user_ids[idx] = creator.Creator
 	}
-	transforms, err := s.transform_service.DataTypeTransformRxByIds(transform_ids)
+	transforms, err := s.transform_service.DataTypeTransformRxs(transform_ids)
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -903,7 +964,7 @@ func (s *DataService) DataTypeCreateTable(
 
 	err = tx.Commit(s.ctx)
 	if err != nil {
-		s.logger.With("error", err).Error("could not commit data type create transaction")
+		s.logger.With("error", err).Error("could not commit transaction")
 		return uuid.Nil, err
 	}
 
@@ -945,7 +1006,7 @@ func (s *DataService) DataTypeCreateFiles(
 
 	err = tx.Commit(s.ctx)
 	if err != nil {
-		s.logger.With("error", err).Error("could not commit data type create transaction")
+		s.logger.With("error", err).Error("could not commit transaction")
 		return uuid.Nil, err
 	}
 
@@ -1002,7 +1063,7 @@ func (s *DataService) DataTypeUpdate(update DataTypeUpdate) error {
 		s.logger.With(
 			"error", err,
 			"update", update,
-		).Error("could not commit data type update")
+		).Error("could not commit transaction")
 		return err
 	}
 
@@ -1357,7 +1418,7 @@ func (s *DataService) DataSchemaCreate(user_id uuid.UUID, data_schema DataSchema
 
 	err = tx.Commit(s.ctx)
 	if err != nil {
-		s.logger.With("error", err).Error("could not commit transaction to create data schema")
+		s.logger.With("error", err).Error("could not commit transaction")
 		return uuid.Nil, err
 	}
 
@@ -4408,7 +4469,7 @@ func (s *DataService) DataResourcesUpdate(
 	if err != nil {
 		s.logger.With(
 			"error", err,
-		).Error("could not commit data update")
+		).Error("could not commit transaction")
 		return DataResourcesUpdateResult{}, err
 	}
 
@@ -4535,7 +4596,7 @@ func (s *DataService) DataPropertyValuesUpdate(id uuid.UUID, updates []PropertyV
 			"error", err,
 			"data", id,
 			"updates", updates,
-		).Error("could not commit data property value update")
+		).Error("could not commit transaction")
 		return err
 	}
 
@@ -4613,7 +4674,7 @@ func (s *DataService) DataPropertiesUpdate(
 	if err != nil {
 		s.logger.With(
 			"error", err,
-		).Error("could not commit data properties update")
+		).Error("could not commit transaction")
 		return err
 	}
 

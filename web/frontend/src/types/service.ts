@@ -141,8 +141,19 @@ export interface DataCreatorUser {
   Id: uuid.UUIDTypes;
   Origin: uuid.UUIDTypes;
 }
+export interface DataCreatorUserJson {
+  _type: DataCreatorType;
+  id: uuid.UUIDTypes;
+  origin: uuid.UUIDTypes;
+}
 export interface DataCreatorTransform {
   Id: uuid.UUIDTypes;
+  Revision: number /* int */;
+}
+export interface DataCreatorTransformJson {
+  _type: DataCreatorType;
+  id: uuid.UUIDTypes;
+  revision: number /* int */;
 }
 export interface DataCreatorUserRx {
   Data: uuid.UUIDTypes;
@@ -457,6 +468,14 @@ export interface OrderClause {
 }
 
 //////////
+// source: error.go
+
+export interface RevisionError {
+  Current: number /* int */;
+  Next: number /* int */;
+}
+
+//////////
 // source: project.service.go
 
 export const ProjectPermissionOwner = "owner";
@@ -553,6 +572,8 @@ export interface ProjectResources {
   DataGroupRelations: DataGroupRelation[];
   ProjectNoteCount: number /* uint */;
   Users: User[];
+  Transforms: DataTypeTransformRx[];
+  TransformCmds: DataTypeTransformCmdRx[];
 }
 export interface ProjectDataInfo {
   Id: uuid.UUIDTypes;
@@ -621,6 +642,10 @@ export interface DataTypeTransform {
   Description: string;
   Cmd: DataTypeTransformCmdRx;
 }
+export interface DataTypeTransformCmdId {
+  Id: uuid.UUIDTypes;
+  Revision: number /* int */;
+}
 export interface DataTypeTransformCreate {
   Creator: uuid.UUIDTypes;
   Source: uuid.UUIDTypes;
@@ -630,6 +655,20 @@ export interface DataTypeTransformCreate {
   Cmd: string;
   Args: string[];
   Script?: any /* multipart.FileHeader */;
+}
+export interface DataTypeTransformUpdate {
+  Id: uuid.UUIDTypes;
+  Active: boolean;
+  Label: string;
+  Description?: string;
+}
+export interface DataTypeTransformCmdUpdate {
+  Id: uuid.UUIDTypes;
+  Creator: uuid.UUIDTypes;
+  Cmd: string;
+  Args: string[];
+  File?: any /* multipart.FileHeader */;
+  Description?: string;
 }
 
 //////////

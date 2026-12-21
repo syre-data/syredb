@@ -3,15 +3,18 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"log/slog"
 	"mime/multipart"
 	"path/filepath"
 	"slices"
 	"syredb/database"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type TransformService struct {
@@ -67,7 +70,7 @@ type DataTypeTransform struct {
 	Cmd         DataTypeTransformCmdRx
 }
 
-func (s *TransformService) DataTypeTransformsGetAll() ([]DataTypeTransform, error) {
+func (s *TransformService) DataTypeTransformsAll() ([]DataTypeTransform, error) {
 	transform_query :=
 		`SELECT _id, _creator, _source, _destination, active, label, description
 		FROM data_type_transform_`
@@ -80,17 +83,12 @@ func (s *TransformService) DataTypeTransformsGetAll() ([]DataTypeTransform, erro
 		return nil, err
 	}
 
-	transform_ids := make(uuid.UUIDs, len(transform_rxs))
-	for idx, transform := range transform_rxs {
-		transform_ids[idx] = transform.Id
-	}
 	cmd_query :=
 		`SELECT DISTINCT ON (_id) 
 		_id, _revision, _creator, _path, _filename, _cmd, _args, description 
 		FROM data_type_transform_cmd_
-		WHERE _id=ANY($1)
 		ORDER BY _id, _revision DESC`
-	rows, _ = s.db.Conn.Query(s.ctx, cmd_query, transform_ids)
+	rows, _ = s.db.Conn.Query(s.ctx, cmd_query)
 	cmd_rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeTransformCmdRx])
 	if err != nil {
 		s.logger.With(
@@ -112,6 +110,7 @@ func (s *TransformService) DataTypeTransformsGetAll() ([]DataTypeTransform, erro
 		transforms[idx].Creator = transform_rxs[idx].Creator
 		transforms[idx].Source = transform_rxs[idx].Source
 		transforms[idx].Destination = transform_rxs[idx].Destination
+		transforms[idx].Active = transform_rxs[idx].Active
 		transforms[idx].Label = transform_rxs[idx].Label
 		transforms[idx].Description = description
 
@@ -128,23 +127,23 @@ func (s *TransformService) DataTypeTransformsGetAll() ([]DataTypeTransform, erro
 	return transforms, nil
 }
 
-func (s *TransformService) DataTypeTransformRxGet(transform uuid.UUID) (DataTypeTransformRx, error) {
-	transform_query :=
+func (s *TransformService) DataTypeTransformRx(transform uuid.UUID) (DataTypeTransformRx, error) {
+	query :=
 		`SELECT _id, _creator, _source, _destination, active, label, description
 		FROM data_type_transform_ WHERE _id=$1`
-	rows, _ := s.db.Conn.Query(s.ctx, transform_query, transform)
-	rx, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[DataTypeTransformRx])
+	row, _ := s.db.Conn.Query(s.ctx, query, transform)
+	rx, err := pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[DataTypeTransformRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,
-		).Error("could not get data type transforms")
+		).Error("could not get data type transform")
 		return DataTypeTransformRx{}, err
 	}
 
 	return rx, nil
 }
 
-func (s *TransformService) DataTypeTransformRxByIds(transforms uuid.UUIDs) ([]DataTypeTransformRx, error) {
+func (s *TransformService) DataTypeTransformRxs(transforms uuid.UUIDs) ([]DataTypeTransformRx, error) {
 	transform_query :=
 		`SELECT _id, _creator, _source, _destination, active, label, description
 		FROM data_type_transform_ WHERE _id=ANY($1)`
@@ -158,6 +157,38 @@ func (s *TransformService) DataTypeTransformRxByIds(transforms uuid.UUIDs) ([]Da
 	}
 
 	return transform_rxs, nil
+}
+
+type DataTypeTransformCmdId struct {
+	Id       uuid.UUID
+	Revision int
+}
+
+func (s *TransformService) DataTypeTransformCmdRxs(ids []DataTypeTransformCmdId) ([]DataTypeTransformCmdRx, error) {
+	cmd_ids := make(uuid.UUIDs, len(ids))
+	revisions := make([]int, len(ids))
+	for idx, id := range ids {
+		cmd_ids[idx] = id.Id
+		revisions[idx] = id.Revision
+	}
+	cmd_query :=
+		`SELECT _id, _revision, _creator, _path, _filename, _cmd, _args, description 
+		FROM data_type_transform_cmd_
+		WHERE (_id, _revision) IN (
+			SELECT r.id, r.revision
+			FROM unnest($1::uuid[], $2::bigint[]) AS r(id, revision)
+		)`
+	rows, _ := s.db.Conn.Query(s.ctx, cmd_query, cmd_ids, revisions)
+	cmds, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataTypeTransformCmdRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"commands", ids,
+		).Error("could not get data type transforms commands")
+		return nil, err
+	}
+
+	return cmds, nil
 }
 
 type DataTypeTransformCreate struct {
@@ -212,11 +243,10 @@ func (s *TransformService) DataTypeTransformCreate(transform DataTypeTransformCr
 	filename := fmt.Sprintf("%s.%s", rand.Text(), transform.Script.Filename)
 	script_path := filepath.Join(transform_path, filename)
 
-	var revision int
 	cmd_query :=
 		`INSERT INTO data_type_transform_cmd_ (_id, _creator, _path, _filename, _cmd, _args)
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING _revision`
-	err = tx.QueryRow(
+		VALUES ($1, $2, $3, $4, $5, $6)`
+	_, err = tx.Exec(
 		s.ctx,
 		cmd_query,
 		transform_id,
@@ -225,7 +255,7 @@ func (s *TransformService) DataTypeTransformCreate(transform DataTypeTransformCr
 		transform.Script.Filename,
 		transform.Cmd,
 		transform.Args,
-	).Scan(&revision)
+	)
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -293,4 +323,164 @@ func (s *TransformService) DataTypeTransformCmdCurrent(transform uuid.UUID) (Dat
 	}
 
 	return rx, nil
+}
+
+type DataTypeTransformUpdate struct {
+	Id          uuid.UUID
+	Active      bool
+	Label       string
+	Description *string
+}
+
+func (s *TransformService) DataTypeTransformUpdate(
+	tx pgx.Tx,
+	update DataTypeTransformUpdate,
+) error {
+	query :=
+		`UPDATE data_type_transform_ SET active=$2, label=$3, description=$4
+		WHERE _id=$1`
+	_, err := tx.Exec(s.ctx, query, update.Id, update.Active, update.Label, update.Description)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"update", update,
+		).Error("could not update data type transform")
+		return err
+	}
+
+	return nil
+}
+
+type DataTypeTransformCmdUpdate struct {
+	Id          uuid.UUID
+	Creator     uuid.UUID
+	Cmd         string
+	Args        []string
+	File        *multipart.FileHeader
+	Description *string
+}
+
+// Returns the revision id.
+func (s *TransformService) DataTypeTransformCmdUpdate(
+	tx pgx.Tx,
+	update DataTypeTransformCmdUpdate,
+) (int, error) {
+	revision := time.Now().UnixMilli()
+	rx, err := s.DataTypeTransformCmdCurrent(update.Id)
+	if err != nil {
+		return -1, err
+	}
+	if rx.Revision >= int(revision) {
+		return -1, &RevisionError{Current: rx.Revision, Next: int(revision)}
+	}
+
+	transform_path, err := s.app_service.AppDataDir(AppDataDirTransform)
+	if err != nil {
+		return -1, err
+	}
+
+	var filename string
+	var path string
+	if update.File == nil {
+		filename = rx.Filename
+		path = rx.Path
+	} else {
+		filename = fmt.Sprintf("%s.%s", rand.Text(), update.File.Filename)
+		path = filepath.Join(transform_path, filename)
+	}
+
+	query :=
+		`INSERT INTO data_type_transform_cmd_ 
+		(_id, _creator, _cmd, _args, description, _revision, _path, _filename)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
+	_, err = tx.Exec(
+		s.ctx,
+		query,
+		update.Id,
+		update.Creator,
+		update.Cmd,
+		update.Args,
+		update.Description,
+		revision,
+		path,
+		filename,
+	)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"update", update,
+		).Error("could not update transform command")
+		return 0, err
+	}
+
+	if update.File != nil {
+
+		err = SaveFormFile(update.File, path)
+		if err != nil {
+			s.logger.With(
+				"error", err,
+			).Error("could not save transform script")
+			return -1, err
+		}
+	}
+
+	return int(revision), nil
+}
+
+// Lock a data type transform record by id.
+// Used before an update.
+// Return value of (true, true, nil) indicates the lock was successfully acquired.
+// Return value of (false, true, true, nil) indicates the lock was already held.
+// Return value of (*, false, nil) indicates the record does not exist.
+// Return value of (*, *, err) indicates an error occured while acquiring the lock.
+func (s *TransformService) DataTypeTransformLock(tx pgx.Tx, id uuid.UUID) (bool, bool, error) {
+	var _id uuid.UUID
+	query :=
+		`SELECT _id FROM data_type_transform_
+		WHERE _id=$1 FOR UPDATE NOWAIT`
+	err := tx.QueryRow(s.ctx, query, id).Scan(&_id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, false, nil
+		}
+
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
+			return false, true, nil
+		}
+
+		s.logger.With("error", err).Error("could not lock record")
+		return false, false, err
+	}
+
+	return true, true, nil
+}
+
+// Lock a data type transform command record by id.
+// Used before an update.
+// Return value of (true, true, nil) indicates the lock was successfully acquired.
+// Return value of (false, true, true, nil) indicates the lock was already held.
+// Return value of (*, false, nil) indicates the record does not exist.
+// Return value of (*, *, err) indicates an error occured while acquiring the lock.
+func (s *TransformService) DataTypeTransformCmdLock(tx pgx.Tx, id uuid.UUID) (bool, bool, error) {
+	var _id uuid.UUID
+	query :=
+		`SELECT _id FROM data_type_transform_cmd_
+		WHERE _id=$1 FOR UPDATE NOWAIT`
+	err := tx.QueryRow(s.ctx, query, id).Scan(&_id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, false, nil
+		}
+
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
+			return false, true, nil
+		}
+
+		s.logger.With("error", err).Error("could not lock record")
+		return false, false, err
+	}
+
+	return true, true, nil
 }

@@ -13,6 +13,8 @@ import {
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
 import {
+    DataCreatorTypeTransform,
+    DataCreatorTypeUser,
     DataSchemaCardinalityMultiple,
     DataSchemaCardinalitySingle,
     DataSourceCardinalityMultiple,
@@ -20,10 +22,14 @@ import {
     DataStorageFiles,
     DataStorageTable,
     type DataCreator,
+    type DataCreatorTransformJson,
+    type DataCreatorUserJson,
     type DataOriginRx,
     type DataSource,
     type DataStorage,
     type DataType,
+    type DataTypeTransformCmdRx,
+    type DataTypeTransformRx,
     type DataValuesPreviewTable,
     type DataValuesPreviewTableMultiple,
     type ProjectData,
@@ -72,6 +78,8 @@ interface ProjectDataTableMeta {
     users: User[];
     origins: DataOriginRx[];
     parents: Map<UUIDTypes, UUIDTypes>;
+    transforms: DataTypeTransformRx[];
+    transformCmds: DataTypeTransformCmdRx[];
 }
 type ProjectDataColumnMeta = {
     property?: {
@@ -102,6 +110,8 @@ function useTableData(
     types: DataType[],
     origins: DataOriginRx[],
     users: User[],
+    transforms: DataTypeTransformRx[],
+    transformCmds: DataTypeTransformCmdRx[],
 ) {
     async function downloadSelected(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
@@ -200,37 +210,78 @@ function useTableData(
         header: "Creator",
         cell: ({ getValue, table }) => {
             const creator = getValue() as DataCreator;
-            const createdByUser = !!creator.Origin;
-            if (createdByUser) {
-                const user = table.options.meta!.users.find(
-                    (user: User) => creator.Id === user.Id,
-                );
-                if (!user) {
-                    console.error(`invalid user ${creator.Id}`);
-                    throw new Error("invalid user creator");
-                }
+            switch (creator._type) {
+                case DataCreatorTypeUser:
+                    const uCreator = creator as DataCreatorUserJson;
+                    const user = table.options.meta!.users.find(
+                        (user: User) => uCreator.id === user.Id,
+                    );
+                    if (!user) {
+                        console.error(`invalid user ${uCreator.id}`);
+                        throw new Error("invalid user creator");
+                    }
 
-                if (user.Name) {
+                    if (user.Name) {
+                        return (
+                            <div>
+                                <Icon.User
+                                    className="inline-block pr-2"
+                                    title="Created by user"
+                                />
+                                <div className="inline-flex gap-2 items-center">
+                                    <span>{user.Name}</span>
+                                    <span>
+                                        <a
+                                            href={`mailto:${user.Email}`}
+                                            target="_blank"
+                                            title={user.Email}
+                                            className="invisible group-hover:visible"
+                                        >
+                                            <Icon.Mail />
+                                        </a>
+                                    </span>
+                                </div>
+                            </div>
+                        );
+                    } else {
+                        return (
+                            <div className="flex gap-2 items-center">
+                                <Icon.User
+                                    className="inline-block pr-2"
+                                    title="Created by user"
+                                />
+                                {user.Email}
+                            </div>
+                        );
+                    }
+                case DataCreatorTypeTransform:
+                    const tCreator = creator as DataCreatorTransformJson;
+                    const transform = table.options.meta!.transforms.find(
+                        (transform) => transform.Id === tCreator.id,
+                    );
+                    if (!transform) {
+                        console.error(`invalid transform ${tCreator.id}`);
+                        throw new Error("invalid transform creator");
+                    }
+                    const cmd = table.options.meta!.transformCmds.find(
+                        (cmd) =>
+                            cmd.Id === tCreator.id &&
+                            cmd.Revision === tCreator.revision,
+                    );
+                    if (!cmd) {
+                        console.error(`invalid transform cmd ${tCreator}`);
+                        throw new Error("invalid transform command");
+                    }
+
                     return (
-                        <div className="flex gap-2 items-center">
-                            <span>{user.Name}</span>
-                            <span>
-                                <a
-                                    href={`mailto:${user.Email}`}
-                                    target="_blank"
-                                    title={user.Email}
-                                    className="invisible group-hover:visible"
-                                >
-                                    <Icon.Mail />
-                                </a>
-                            </span>
+                        <div>
+                            <Icon.Function
+                                className="inline-block pr-2 text-lg"
+                                title="Created by transform"
+                            />
+                            {transform.Label}
                         </div>
                     );
-                } else {
-                    return user.Email;
-                }
-            } else {
-                throw new Error("TODO: created by transform");
             }
         },
     });
@@ -372,6 +423,8 @@ function useTableData(
             users,
             origins,
             parents,
+            transforms,
+            transformCmds,
         },
     });
 
@@ -386,6 +439,8 @@ interface ProjectDataTableViewProps extends ComponentProps<"div"> {
     types: DataType[];
     origins: DataOriginRx[];
     users: User[];
+    transforms: DataTypeTransformRx[];
+    transformCmds: DataTypeTransformCmdRx[];
     filter: UUIDTypes[] | null;
 }
 export default function ({
@@ -395,6 +450,8 @@ export default function ({
     types,
     origins,
     users,
+    transforms,
+    transformCmds,
     filter,
     ...props
 }: ProjectDataTableViewProps) {
@@ -433,6 +490,8 @@ export default function ({
         types,
         origins,
         users,
+        transforms,
+        transformCmds,
     );
 
     if (!filter) {

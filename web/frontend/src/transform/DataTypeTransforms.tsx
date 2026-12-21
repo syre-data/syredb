@@ -6,6 +6,7 @@ import {
     uuidToString,
 } from "@/common";
 import { Loading, StandardError } from "@/components";
+import { ActiveBadge } from "@/components/Active";
 import {
     MainNav,
     PageDataTransforms as PageDataTypeTransforms,
@@ -15,6 +16,7 @@ import dataService from "@/service/data.service";
 import transformService from "@/service/transform.service";
 import {
     DbPermissionDataTypeTransformCreate,
+    DbPermissionDataTypeTransformModify,
     type DataType,
     type DataTypeTransform,
 } from "@/types";
@@ -64,6 +66,10 @@ function DataTypeTransforms() {
         DbPermissionDataTypeTransformCreate,
         user.DbPermissions,
     );
+    const canModifyTransforms = hasDbPermission(
+        DbPermissionDataTypeTransformModify,
+        user.DbPermissions,
+    );
     return (
         <div>
             <div className="flex justify-between px-4 pt-2">
@@ -87,7 +93,10 @@ function DataTypeTransforms() {
                     className="px-4 pt-2"
                 />
             ) : (
-                <DataTypeTransformsContent transforms={transforms} />
+                <DataTypeTransformsContent
+                    transforms={transforms}
+                    canModifyTransforms={canModifyTransforms}
+                />
             )}
         </div>
     );
@@ -112,9 +121,11 @@ function DataTypeTransformsEmpty({
 
 interface DataTypeTransformsContentProps {
     transforms: DataTypeTransform[];
+    canModifyTransforms: boolean;
 }
 function DataTypeTransformsContent({
     transforms,
+    canModifyTransforms,
 }: DataTypeTransformsContentProps) {
     const { data: data_types } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DATA_TYPES],
@@ -129,6 +140,7 @@ function DataTypeTransformsContent({
                         key={transform.Id.toString()}
                         transform={transform}
                         dataTypes={data_types}
+                        canModifyTransforms={canModifyTransforms}
                     />
                 ))}
             </tbody>
@@ -139,10 +151,12 @@ function DataTypeTransformsContent({
 interface DataTypeTransformItemProps {
     transform: DataTypeTransform;
     dataTypes: DataType[];
+    canModifyTransforms: boolean;
 }
 function DataTypeTransformItem({
     transform,
     dataTypes,
+    canModifyTransforms,
 }: DataTypeTransformItemProps) {
     const source_idx = dataTypes.findIndex(
         (type) => type.Id === transform.Source,
@@ -163,6 +177,12 @@ function DataTypeTransformItem({
         <tr>
             <td className="whitespace-nowrap w-0">{transform.Label}</td>
             <td>
+                <ActiveBadge
+                    active={transform.Active}
+                    className="inline align-middle"
+                />
+            </td>
+            <td>
                 <div className="flex gap-2 items-center">
                     <span className="whitespace-nowrap">{source.Label}</span>
                     <Icon.ArrowRight className="inline" />
@@ -179,6 +199,14 @@ function DataTypeTransformItem({
                     >
                         <Icon.Eye />
                     </Link>
+                    {canModifyTransforms && (
+                        <Link
+                            to={`/data-type-transform/${uuidToString(transform.Id)}/edit`}
+                            className="btn-cmd"
+                        >
+                            <Icon.Pen />
+                        </Link>
+                    )}
                 </div>
             </td>
         </tr>

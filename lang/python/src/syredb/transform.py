@@ -237,7 +237,7 @@ class OutputData(Data):
         conn = _connection()
         info = _query(cmd, conn)
         match info["storage"]:
-            case Storage.Internal:
+            case Storage.Table:
                 cardinality = DataSchemaCardinality(info["cardinality"])
                 schema_fields = info["schema"]
                 fields = [
@@ -252,7 +252,7 @@ class OutputData(Data):
                 schema = DataSchema(fields)
 
                 super().__init__(schema=(cardinality, schema))
-            case Storage.External:
+            case Storage.Files:
                 sources = info["sources"]
                 super().__init__(sources=sources)
 
@@ -309,7 +309,7 @@ def get_data() -> InputData:
     data = _query(cmd, client)
     storage = data["storage"]
     match storage:
-        case Storage.External:
+        case Storage.Files:
             if "data_paths" not in data:
                 raise ValueError("invalid data")
 
@@ -320,7 +320,7 @@ def get_data() -> InputData:
                 data_source=data["data_paths"],
                 conn=None,
             )
-        case Storage.Internal:
+        case Storage.Table:
             return InputData(
                 args.token,
                 data["tags"],

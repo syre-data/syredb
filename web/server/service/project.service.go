@@ -34,11 +34,12 @@ const (
 )
 
 type ProjectService struct {
-	ctx          context.Context
-	logger       *slog.Logger
-	db           *database.DBConnection
-	user_service *UserService
-	data_service *DataService
+	ctx               context.Context
+	logger            *slog.Logger
+	db                *database.DBConnection
+	user_service      *UserService
+	data_service      *DataService
+	transform_service *TransformService
 }
 
 func NewProjectService(
@@ -47,13 +48,15 @@ func NewProjectService(
 	db *database.DBConnection,
 	user_service *UserService,
 	data_service *DataService,
+	transform_service *TransformService,
 ) *ProjectService {
 	return &ProjectService{
-		ctx:          ctx,
-		logger:       logger,
-		db:           db,
-		user_service: user_service,
-		data_service: data_service,
+		ctx:               ctx,
+		logger:            logger,
+		db:                db,
+		user_service:      user_service,
+		data_service:      data_service,
+		transform_service: transform_service,
 	}
 }
 
@@ -517,6 +520,8 @@ type ProjectResources struct {
 	DataGroupRelations []DataGroupRelation
 	ProjectNoteCount   uint
 	Users              []User
+	Transforms         []DataTypeTransformRx
+	TransformCmds      []DataTypeTransformCmdRx
 }
 
 func (s *ProjectService) GetProjectResources(
@@ -680,19 +685,27 @@ func (s *ProjectService) GetProjectResources(
 		return ProjectResources{}, err
 	}
 
-	user_creator_ids := uuid.UUIDs{}
+	creator_transform_ids := make([]DataCreatorTransform, 0)
+	creator_user_ids := uuid.UUIDs{}
 	data_origin_ids := uuid.UUIDs{}
 	for _, info := range data_info {
-		if info.Creator.Type() != DataCreatorTypeUser {
-			continue
-		}
-		creator, ok := info.Creator.(DataCreatorUser)
-		if !ok {
-			panic("invalid data creator")
-		}
+		switch info.Creator.Type() {
+		case DataCreatorTypeUser:
+			creator, ok := info.Creator.(DataCreatorUser)
+			if !ok {
+				panic("invalid data creator user")
+			}
 
-		user_creator_ids = append(user_creator_ids, creator.Id)
-		data_origin_ids = append(data_origin_ids, creator.Origin)
+			creator_user_ids = append(creator_user_ids, creator.Id)
+			data_origin_ids = append(data_origin_ids, creator.Origin)
+		case DataCreatorTypeTransform:
+			creator, ok := info.Creator.(DataCreatorTransform)
+			if !ok {
+				panic("invalid data creator transform")
+			}
+
+			creator_transform_ids = append(creator_transform_ids, creator)
+		}
 	}
 
 	origins, err := s.data_service.DataOriginsByIds(data_origin_ids)
@@ -705,7 +718,7 @@ func (s *ProjectService) GetProjectResources(
 	}
 	project_resources.DataOrigins = origins
 
-	user_ids := user_creator_ids
+	user_ids := creator_user_ids
 	for user := range project_resources.Permissions {
 		user_ids = append(user_ids, user)
 	}
@@ -718,6 +731,38 @@ func (s *ProjectService) GetProjectResources(
 		return ProjectResources{}, err
 	}
 	project_resources.Users = users
+
+	transform_ids := make(uuid.UUIDs, 0)
+	cmd_ids := make([]DataTypeTransformCmdId, 0)
+	for _, id := range creator_transform_ids {
+		if !slices.Contains(transform_ids, id.Id) {
+			transform_ids = append(transform_ids, id.Id)
+		}
+
+		idx_cmd := slices.IndexFunc(cmd_ids, func(cid DataTypeTransformCmdId) bool {
+			return id.Id == cid.Id && id.Revision == cid.Revision
+		})
+		if idx_cmd < 0 {
+			cmd_ids = append(cmd_ids, DataTypeTransformCmdId{Id: id.Id, Revision: id.Revision})
+		}
+	}
+	project_resources.Transforms, err = s.transform_service.DataTypeTransformRxs(transform_ids)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"tranforms", transform_ids,
+		).Error("could not get data type transforms")
+		return ProjectResources{}, err
+	}
+
+	project_resources.TransformCmds, err = s.transform_service.DataTypeTransformCmdRxs(cmd_ids)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"tranforms", transform_ids,
+		).Error("could not get data type transforms")
+		return ProjectResources{}, err
+	}
 
 	project_resources.DataRelations, err = s.data_service.DataTree(data_ids)
 	if err != nil {
@@ -823,14 +868,18 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 	}
 
 	query_creator_transform :=
-		`SELECT _data, _creator FROM data_creator_transform_ WHERE _data=ANY($1)`
+		`SELECT _data, _creator, _revision FROM data_creator_transform_ 
+		WHERE _data=ANY($1)`
 	rows, _ = s.db.Conn.Query(s.ctx, query_creator_transform, creator_transform_ids)
 	for rows.Next() {
 		var data_id uuid.UUID
 		var creator_id uuid.UUID
-		err := rows.Scan(&data_id, &creator_id)
+		var revision int
+		err := rows.Scan(&data_id, &creator_id, &revision)
 		if err != nil {
-			s.logger.With("error", err).Error("could not get data creator")
+			s.logger.With(
+				"error", err,
+			).Error("could not get data creator")
 			return nil, err
 		}
 
@@ -842,7 +891,10 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 			panic("could not find data")
 		}
 
-		info[data_info_idx].Creator = DataCreatorTransform{Id: creator_id}
+		info[data_info_idx].Creator = DataCreatorTransform{
+			Id:       creator_id,
+			Revision: revision,
+		}
 	}
 
 	query_tags :=

@@ -1,4 +1,7 @@
+import { Context } from "@/AppStateContext";
 import {
+    hasDbPermission,
+    MouseButton,
     QUERY_KEY_DATA_TYPE_RESOURCES,
     timestampToString,
     uuidToString,
@@ -7,15 +10,21 @@ import { Loading, StandardError } from "@/components";
 import UserDisplay from "@/components/UserDisplay";
 import Icon from "@/icon";
 import transformService from "@/service/transform.service";
-import type {
-    DataTypeTransformCmdRx,
-    DataTypeTransformRx,
-    User,
+import {
+    DbPermissionDataTypeTransformModify,
+    type DataTypeTransformCmdRx,
+    type DataTypeTransformRx,
+    type User,
 } from "@/types";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Suspense, type ComponentProps } from "react";
+import {
+    Suspense,
+    useContext,
+    type ComponentProps,
+    type MouseEvent,
+} from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
-import { Link, Navigate, useParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams } from "react-router";
 import type { UUIDTypes } from "uuid";
 
 export default function () {
@@ -47,6 +56,7 @@ interface TransformProps {
     id: UUIDTypes;
 }
 function Transform({ id }: TransformProps) {
+    const navigate = useNavigate();
     const { data: resources } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DATA_TYPE_RESOURCES, uuidToString(id)],
         queryFn: async () =>
@@ -55,6 +65,16 @@ function Transform({ id }: TransformProps) {
     const transform = resources.Transform as DataTypeTransformRx;
     const cmds = resources.Cmds as DataTypeTransformCmdRx[];
     const users = resources.Users as User[];
+    const ctx = useContext(Context);
+    const user = ctx.user;
+
+    function cancel(e: MouseEvent<HTMLButtonElement>) {
+        if (e.button !== MouseButton.Primary) {
+            return;
+        }
+
+        navigate(-1);
+    }
 
     const creator = users.find((user) => user.Id === transform.Creator);
     if (creator === undefined) {
@@ -70,16 +90,33 @@ function Transform({ id }: TransformProps) {
         throw new Error("invalid command creator");
     }
 
+    const canModifyTranforms = hasDbPermission(
+        DbPermissionDataTypeTransformModify,
+        user.DbPermissions,
+    );
     const cmd_revisions = cmds.slice(1);
     return (
         <div>
             <div>
-                <div className="px-4 pt-2 flex gap-2 group">
-                    <h1 className="title">{transform.Label}</h1>
-                    <div className="invisible group-hover:visible">
-                        <Link to="edit" className="btn-cmd">
-                            <Icon.Pen className="inline" />
-                        </Link>
+                <div className="px-4 pt-2 flex items-center justify-between group">
+                    <div className="flex gap-2 items-center">
+                        <h1 className="title">{transform.Label}</h1>
+                        {canModifyTranforms && (
+                            <div className="invisible group-hover:visible">
+                                <Link to="edit" className="btn-cmd inline">
+                                    <Icon.Pen className="inline align-middle" />
+                                </Link>
+                            </div>
+                        )}
+                    </div>
+                    <div>
+                        <button
+                            type="button"
+                            className="btn-cmd"
+                            onMouseDown={cancel}
+                        >
+                            <Icon.Close />
+                        </button>
                     </div>
                 </div>
                 <div className="px-4 text-sm text-secondary">

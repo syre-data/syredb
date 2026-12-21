@@ -29,6 +29,7 @@ import Logout from "./Logout";
 import DataBrowser from "@/data/DataBrowser";
 import DataCreate from "@/data/DataCreate";
 import DataTypeTransform from "@/transform/DataTypeTransform";
+import DataTypeTransformEdit from "@/transform/DataTypeTransformEdit";
 
 export default function Home() {
     return (
@@ -74,6 +75,10 @@ export default function Home() {
             <Route
                 path="/data-type-transform/:transform_id"
                 element={<DataTypeTransform />}
+            />
+            <Route
+                path="/data-type-transform/:transform_id/edit"
+                element={<DataTypeTransformEdit />}
             />
             <Route path="/project/create" element={<ProjectCreate />} />
             <Route path="/project/:project_id">

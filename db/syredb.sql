@@ -168,7 +168,7 @@ CREATE TABLE IF NOT EXISTS data_type_transform_cmd_ (
     _id UUID DEFAULT uuidv7() REFERENCES data_type_transform_(_id),
     _revision BIGINT DEFAULT 0 NOT NULL,
     _creator UUID REFERENCES user_(_id) NOT NULL,
-    _path VARCHAR(2048) NOT NULL UNIQUE,
+    _path VARCHAR(2048) NOT NULL,
     _filename VARCHAR(512) NOT NULL,
     _cmd VARCHAR(1024) NOT NULL,
     _args VARCHAR(64)[] DEFAULT array[]::varchar[],
@@ -295,19 +295,26 @@ CREATE TABLE IF NOT EXISTS _data_type_transform_queue_ (
 );
 CREATE INDEX IF NOT EXISTS _data_type_transform_queue__status ON _data_type_transform_queue_ (status);
 
-CREATE OR REPLACE FUNCTION enqueue_data_type_transform_job()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    INSERT INTO _data_type_transform_queue_ (_transform, _payload)
-    SELECT t._id, NEW._id
-    FROM data_type_transform_ t
-    WHERE t._source = NEW._type AND t.active=true;
+    CREATE OR REPLACE FUNCTION enqueue_data_type_transform_job()
+    RETURNS TRIGGER
+    LANGUAGE plpgsql
+    AS $$
+    BEGIN
+        INSERT INTO _data_type_transform_queue_ (_cmd, _cmd_revision, _payload)
+        SELECT c._id, c._revision, NEW._id
+        FROM data_type_transform_ t
+        JOIN LATERAL (
+            SELECT _id, _revision
+            FROM data_type_transform_cmd_
+            WHERE _id = t._id
+            ORDER BY _revision DESC
+            LIMIT 1
+        ) c ON true
+        WHERE t._source = NEW._type AND t.active=true;
 
-    RETURN NEW;
-END;
-$$;
+        RETURN NEW;
+    END;
+    $$;
 
 CREATE TRIGGER enqueue_data_type_transform
 AFTER INSERT ON data_

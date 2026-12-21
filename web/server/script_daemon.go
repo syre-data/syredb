@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -28,6 +29,8 @@ import (
 )
 
 const pollInteraval = 1500 * time.Millisecond
+const listenAttempts = 10
+const listenSleepBase = 100 * time.Millisecond
 
 func NewScriptDaemon(
 	ctx context.Context,
@@ -102,10 +105,13 @@ func (d *ScriptDaemon) processTransformJobs() {
 
 	for _, job := range jobs {
 		transform_idx := slices.IndexFunc(transforms_info, func(info transformInfo) bool {
-			return info.Id == job.Cmd
+			return info.Id == job.Cmd && info.Cmd.Revision == job.CmdRevision
 		})
 		if transform_idx < 0 {
-			d.logger.With("transform", job.Cmd).Error("invalid transform")
+			d.logger.With(
+				"job", job,
+				"transforms", transforms_info,
+			).Error("invalid transform")
 			panic("invalid transform")
 		}
 		transform := transforms_info[transform_idx]
@@ -174,17 +180,21 @@ type transformInfo struct {
 }
 
 func (d *ScriptDaemon) transformsById(ids []cmdId) ([]transformInfo, error) {
-	// TODO
-	transform_ids := make(uuid.UUIDs, len(ids))
+	cmd_ids := make(uuid.UUIDs, len(ids))
+	revisions := make([]int, len(ids))
+	for idx, id := range ids {
+		cmd_ids[idx] = id.Id
+		revisions[idx] = id.Revision
+	}
 	transform_query :=
 		`SELECT _id, _source, _destination FROM data_type_transform_
 		WHERE _id=ANY($1)`
-	rows, _ := d.db.Conn.Query(d.ctx, transform_query, transform_ids)
+	rows, _ := d.db.Conn.Query(d.ctx, transform_query, cmd_ids)
 	transform_rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[transformInfoRx])
 	if err != nil {
 		d.logger.With(
 			"error", err,
-			"transforms", transform_ids,
+			"transforms", cmd_ids,
 		).Error("could not get transforms")
 		return nil, err
 	}
@@ -211,8 +221,11 @@ func (d *ScriptDaemon) transformsById(ids []cmdId) ([]transformInfo, error) {
 	cmd_query :=
 		`SELECT _id, _revision, _creator, _path, _cmd, _args 
 		FROM data_type_transform_cmd_
-		WHERE (_id, _revision)=ANY($1)`
-	rows, _ = d.db.Conn.Query(d.ctx, cmd_query, ids)
+		WHERE (_id, _revision) IN (
+			SELECT r.id, r.revision
+			FROM unnest($1::uuid[], $2::bigint[]) AS r(id, revision)
+		)`
+	rows, _ = d.db.Conn.Query(d.ctx, cmd_query, cmd_ids, revisions)
 	cmds, err := pgx.CollectRows(rows, pgx.RowToStructByName[dataTypeTransformCmdInfo])
 	if err != nil {
 		d.logger.With(
@@ -734,6 +747,7 @@ func (d *ScriptDaemon) transformListener(
 	defer conn.Close()
 
 	var files []*os.File
+	listenRetries := 0
 	for {
 		msg, err := readMessage[transformFn](conn)
 		if err != nil {
@@ -744,10 +758,17 @@ func (d *ScriptDaemon) transformListener(
 				).Debug("job complete")
 				break
 			} else {
+				listenRetries += 1
 				d.logger.With(
 					"error", err,
 					"job", token,
 				).Error("could not read message")
+				if listenRetries > listenAttempts {
+					d.logger.Debug("listen attempts exceeded max, aborting")
+					break
+				}
+				backoff := math.Pow(2, float64(listenRetries))
+				time.Sleep(listenSleepBase * time.Duration(backoff))
 				continue
 			}
 		}
@@ -755,6 +776,7 @@ func (d *ScriptDaemon) transformListener(
 			"job", token,
 			"message", msg,
 		).Debug("message received")
+		listenRetries = 0
 
 		if msg.Token != token {
 			d.logger.With(
@@ -1807,9 +1829,9 @@ func (d *ScriptDaemon) dataCreate(
 	}
 
 	creator_query :=
-		`INSERT INTO data_creator_transform_ (_data, _creator) 
-		VALUES ($1, $2)`
-	_, err = tx.Exec(d.ctx, creator_query, data_id, transform_info.Id)
+		`INSERT INTO data_creator_transform_ (_data, _creator, _revision) 
+		VALUES ($1, $2, $3)`
+	_, err = tx.Exec(d.ctx, creator_query, data_id, transform_info.Id, transform_info.Cmd.Revision)
 	if err != nil {
 		d.logger.With(
 			"error", err,

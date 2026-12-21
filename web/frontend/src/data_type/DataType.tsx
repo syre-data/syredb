@@ -10,6 +10,7 @@ import {
     uuidV7ToTimestamp,
 } from "@/common";
 import { Loading, StandardError } from "@/components";
+import { ActiveBadge } from "@/components/Active";
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
 import {
@@ -126,17 +127,7 @@ function Header({ dataType }: HeaderProps) {
                 <div className="flex gap-2 items-center">
                     <h1 className="title">{dataType.Label}</h1>
                     <div>
-                        {dataType.Active ? (
-                            <Icon.CircleCheck
-                                title="Active"
-                                className=" text-syre-green-700 dark:text-syre-green-500"
-                            />
-                        ) : (
-                            <Icon.CircleX
-                                title="Inactive"
-                                className="text-secondary"
-                            />
-                        )}
+                        <ActiveBadge active={dataType.Active} />
                     </div>
                     <div>
                         {canModifyType ? (

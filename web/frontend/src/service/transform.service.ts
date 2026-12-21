@@ -5,6 +5,9 @@ import type {
     AppError as TAppError,
     ResourceCreated,
     DataTypeTransformResources,
+    DataTypeTransformEditForm,
+    RevisionCreated,
+    DataTypeTransformEditData,
 } from "@/types";
 import type { UUIDTypes } from "uuid";
 
@@ -54,8 +57,34 @@ function dataTypeTransformResources(
     });
 }
 
+function dataTypeTransformEdit(
+    update: DataTypeTransformEditData,
+    file: File | null,
+): Promise<number> {
+    const body = new FormData();
+    body.set("update", JSON.stringify(update));
+    if (file) {
+        body.set("file", file);
+    }
+
+    return fetch("/api/data-type-transform", {
+        credentials: "same-origin",
+        method: "put",
+        body,
+    }).then(async (res) => {
+        if (!res.ok) {
+            const data = (await res.json()) as TAppError;
+            throw new AppError(res.status, data);
+        }
+
+        const { revision } = (await res.json()) as RevisionCreated;
+        return revision;
+    });
+}
+
 export default {
     dataTypeTransformCreate,
     dataTypeTransformsGetAll,
     dataTypeTransformResources,
+    dataTypeTransformEdit,
 };

@@ -17,6 +17,8 @@ import {
     ProjectPermissionModify,
     type DataOriginRx,
     type DataType,
+    type DataTypeTransformCmdRx,
+    type DataTypeTransformRx,
     type ProjectData,
     type ProjectPermission,
     type ProjectResources,
@@ -125,6 +127,8 @@ function Project({ projectId }: ProjectProps) {
                 types={resources.DataTypes}
                 origins={resources.DataOrigins}
                 users={resources.Users}
+                transforms={resources.Transforms}
+                transformCmds={resources.TransformCmds}
                 className="pt-8"
             />
         </div>
@@ -300,6 +304,8 @@ interface ProjectDataProps extends ComponentProps<"div"> {
     types: DataType[];
     origins: DataOriginRx[];
     users: User[];
+    transforms: DataTypeTransformRx[];
+    transformCmds: DataTypeTransformCmdRx[];
 }
 function ProjectData({
     projectId,
@@ -308,6 +314,8 @@ function ProjectData({
     types,
     origins,
     users,
+    transforms,
+    transformCmds,
     className,
     ...props
 }: ProjectDataProps) {
@@ -386,6 +394,8 @@ function ProjectData({
                         types={types}
                         origins={origins}
                         users={users}
+                        transforms={transforms}
+                        transformCmds={transformCmds}
                         filter={dataFilter}
                     />
                 </div>

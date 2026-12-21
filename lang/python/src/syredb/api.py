@@ -64,7 +64,7 @@ class Data(DataBase):
 
         dtype = client._data_type(data_type)
         match dtype["storage"]:
-            case Storage.Internal:
+            case Storage.Table:
                 cardinality = DataSchemaCardinality(dtype["schema"]["cardinality"])
                 schema_fields = dtype["schema"]["fields"]
                 fields = [
@@ -79,7 +79,7 @@ class Data(DataBase):
                 schema = DataSchema(fields)
 
                 super().__init__(schema=(cardinality, schema))
-            case Storage.External:
+            case Storage.Files:
                 sources = dtype["sources"]
                 super().__init__(sources=sources)
 
@@ -132,13 +132,13 @@ class Data(DataBase):
         }
 
         if self.__sources is not None:
-            data["storage"] = Storage.External
+            data["storage"] = Storage.Files
             data["sources"] = [
                 {"label": label, "sources": values}
                 for label, values in self._values.items()
             ]
         elif self.__schema is not None:
-            data["storage"] = Storage.Internal
+            data["storage"] = Storage.Table
             data["fields"] = [
                 {"label": label, "values": values}
                 for label, values in self._values.items()
