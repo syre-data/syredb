@@ -1103,19 +1103,21 @@ type DataSchemaRx struct {
 
 type DataSchemaFieldRx struct {
 	Id          uuid.UUID `db:"_id"`
-	Label       string    `db:"_label"`
+	Key         string    `db:"_key"`
 	DType       ValueType `db:"_dtype"`
 	Required    bool      `db:"_required"`
 	Nullable    bool      `db:"_nullable"`
+	Label       string    `db:"label"`
 	Index       uint      `db:"index"`
 	Description string    `db:"description"`
 }
 
 type DataSchemaField struct {
-	Label       string    `db:"_label"`
+	Key         string    `db:"_key"`
 	DType       ValueType `db:"_dtype"`
 	Required    bool      `db:"_required"`
 	Nullable    bool      `db:"_nullable"`
+	Label       string    `db:"label"`
 	Index       uint      `db:"index"`
 	Description string    `db:"description"`
 }
@@ -1146,7 +1148,7 @@ func (s *DataService) DataSchemasGetAll() ([]DataSchema, error) {
 	}
 
 	fields_query :=
-		`SELECT _id, _label, _dtype, _required, _nullable, index, description 
+		`SELECT _id, _key, _dtype, _required, _nullable, label, index, description 
 		FROM data_schema_field_`
 	rows, err = s.db.Conn.Query(s.ctx, fields_query)
 	if err != nil {
@@ -1214,7 +1216,7 @@ func (s *DataService) DataSchemasById(schema_ids uuid.UUIDs) ([]DataSchema, erro
 	}
 
 	fields_query :=
-		`SELECT _id, _label, _dtype, _required, _nullable, index, description 
+		`SELECT _id, _key, _dtype, _required, _nullable, label, index, description 
 		FROM data_schema_field_ WHERE _id=ANY($1)`
 	rows, err = s.db.Conn.Query(s.ctx, fields_query, schema_ids)
 	if err != nil {
@@ -1284,7 +1286,7 @@ func (s *DataService) DataSchemaById(schema_id uuid.UUID) (DataSchema, bool, err
 	}
 
 	fields_query :=
-		`SELECT _id, _label, _dtype, _required, _nullable, index, description 
+		`SELECT _id, _key, _dtype, _required, _nullable, label, index, description 
 		FROM data_schema_field_ WHERE _id=$1`
 	rows, err = s.db.Conn.Query(s.ctx, fields_query, schema_id)
 	if err != nil {
@@ -1338,10 +1340,10 @@ func (e *InvalidSampleDataColumnLabels) Error() string {
 	)
 }
 
-func validate_data_schema_storage_table_column_labels(schema []DataSchemaField) error {
+func validateDataSchemaStorageTableColumnLabels(schema []DataSchemaField) error {
 	err := &InvalidSampleDataColumnLabels{}
 	for _, col := range schema {
-		if !(is_valid_table_column_label(col.Label)) {
+		if !(isValidTableColumnLabel(col.Label)) {
 			err.Labels = append(err.Labels, col.Label)
 		}
 	}
@@ -1354,8 +1356,8 @@ func validate_data_schema_storage_table_column_labels(schema []DataSchemaField) 
 	}
 }
 
-func is_valid_table_column_label(label string) bool {
-	const pattern = `^[\w_]+$`
+func isValidTableColumnLabel(label string) bool {
+	const pattern = `^\w[\w_]+$`
 	match, err := regexp.MatchString(pattern, label)
 	if err != nil {
 		panic(err)
@@ -1372,18 +1374,7 @@ type DataSchemaCreate struct {
 }
 
 func (s *DataService) DataSchemaCreate(user_id uuid.UUID, data_schema DataSchemaCreate) (uuid.UUID, error) {
-	has_permission, err := s.user_service.UserHasDbPermission(user_id, DbPermissionDataSchemaCreate)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	if !has_permission {
-		s.logger.With("user", user_id).Debug(
-			"insufficient permissions to create data schema for user",
-		)
-		return uuid.Nil, &InsufficientPermissionsError{}
-	}
-
-	err = validate_data_schema_storage_table_column_labels(data_schema.Schema)
+	err := validateDataSchemaStorageTableColumnLabels(data_schema.Schema)
 	if err != nil {
 		s.logger.With("error", err).Error("invalid data schema column labels")
 		return uuid.Nil, err
@@ -1396,7 +1387,7 @@ func (s *DataService) DataSchemaCreate(user_id uuid.UUID, data_schema DataSchema
 	}
 	defer tx.Rollback(s.ctx)
 
-	schema_id, err := s.data_schema_create(tx, user_id, data_schema)
+	schema_id, err := s.dataSchemaCreate(tx, user_id, data_schema)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -1425,7 +1416,7 @@ func (s *DataService) DataSchemaCreate(user_id uuid.UUID, data_schema DataSchema
 	return schema_id, nil
 }
 
-func (s *DataService) data_schema_create(
+func (s *DataService) dataSchemaCreate(
 	tx pgx.Tx,
 	user_id uuid.UUID,
 	data_schema DataSchemaCreate,
@@ -1459,10 +1450,10 @@ func (s *DataService) dataSchemaCreateSchema(
 	var query strings.Builder
 	query.WriteString(
 		`INSERT INTO data_schema_field_ 
-		(_id, _label, _dtype, index, description) VALUES `,
+		(_id, _key, _dtype, label, index, description) VALUES `,
 	)
 
-	const numFields = 4
+	const numFields = 5
 	const argsOffset = 1
 	args := make([]any, len(schema)*numFields+argsOffset)
 	args[0] = schema_id
@@ -1471,15 +1462,17 @@ func (s *DataService) dataSchemaCreateSchema(
 			query.WriteString(", ")
 		}
 
-		idx_label := idx*numFields + argsOffset
-		idx_dtype := idx_label + 1
-		idx_index := idx_dtype + 1
+		idx_key := idx*numFields + argsOffset
+		idx_dtype := idx_key + 1
+		idx_label := idx_dtype + 1
+		idx_index := idx_label + 1
 		idx_description := idx_index + 1
 		fmt.Fprintf(
 			&query,
-			"($1, $%d, $%d, $%d, $%d)",
-			idx_label+1,
+			"($1, $%d, $%d, $%d, $%d, $%d)",
+			idx_key+1,
 			idx_dtype+1,
+			idx_label+1,
 			idx_index+1,
 			idx_description+1,
 		)
@@ -1489,8 +1482,9 @@ func (s *DataService) dataSchemaCreateSchema(
 			description = &field.Description
 		}
 
-		args[idx_label] = field.Label
+		args[idx_key] = field.Key
 		args[idx_dtype] = field.DType
+		args[idx_label] = field.Label
 		args[idx_index] = idx
 		args[idx_description] = description
 	}
@@ -1545,9 +1539,10 @@ func dataStorageTableColumnsFromSchema(
 			nullable = "NOT NULL"
 		}
 
+		colName := (pgx.Identifier{col.Label}).Sanitize()
 		table_cols[idx] = fmt.Sprintf(
 			"%s %s %s",
-			col.Label,
+			colName,
 			dtype,
 			nullable,
 		)
@@ -1566,7 +1561,7 @@ func DataStorageTableNameFromSchemaId(schema_id uuid.UUID) string {
 	)
 }
 
-func data_schema_table_equal_column_length_constraint_query(
+func dataSchemaTableEqualColumnLengthConstraintQuery(
 	table_name string,
 	schema []DataSchemaField,
 ) string {
@@ -1595,15 +1590,23 @@ func (s *DataService) dataSchemaStorageTableCreate(
 	cardinality DataSchemaCardinality,
 	schema []DataSchemaField,
 ) error {
-	// TODO: Ensure no schema field has label `_data`
+	const COL_LABEL_DATA_ID = "_data"
+
+	for _, field := range schema {
+		if field.Label == COL_LABEL_DATA_ID {
+			return fmt.Errorf("invalid column label %s is reserved", COL_LABEL_DATA_ID)
+		}
+	}
+
 	table_cols := dataStorageTableColumnsFromSchema(schema, cardinality)
 	table_name := DataStorageTableNameFromSchemaId(schema_id)
 	create_table_query := fmt.Sprintf(
 		`CREATE TABLE %s (
-			_data UUID REFERENCES data_(_id) PRIMARY KEY,
+			%s UUID REFERENCES data_(_id) PRIMARY KEY,
 			%s
 		)`,
 		table_name,
+		COL_LABEL_DATA_ID,
 		strings.Join(table_cols, ", "),
 	)
 
@@ -1618,7 +1621,7 @@ func (s *DataService) dataSchemaStorageTableCreate(
 
 	if cardinality == DataSchemaCardinalityMultiple && len(schema) > 1 {
 		table_constraint_query :=
-			data_schema_table_equal_column_length_constraint_query(
+			dataSchemaTableEqualColumnLengthConstraintQuery(
 				table_name,
 				schema,
 			)
@@ -1677,7 +1680,7 @@ func (s *DataService) DataSchemaGetResources(schema_id uuid.UUID) (DataSchemaRes
 	}
 
 	fields_query :=
-		`SELECT _id, _label, _dtype, _required, _nullable, index, description 
+		`SELECT _id, _key, _dtype, _required, _nullable, label, index, description 
 		FROM data_schema_field_ WHERE _id=$1`
 	rows, err = s.db.Conn.Query(s.ctx, fields_query, schema_id)
 	if err != nil {
@@ -1750,7 +1753,7 @@ func (s *DataService) ParseDataFileToSchema(file_path string, schema_id uuid.UUI
 		return nil, err
 	}
 
-	fields, err := s.get_data_schema_fields(schema_id)
+	fields, err := s.getDataSchemaFields(schema_id)
 	if err != nil {
 		return nil, err
 	}
@@ -1764,8 +1767,10 @@ func (s *DataService) ParseDataFileToSchema(file_path string, schema_id uuid.UUI
 	return data, nil
 }
 
-func (s *DataService) get_data_schema_fields(schema_id uuid.UUID) ([]DataSchemaField, error) {
-	query := `SELECT _label, _dtype, description FROM data_schema_field_ WHERE _id=$1`
+func (s *DataService) getDataSchemaFields(schema_id uuid.UUID) ([]DataSchemaField, error) {
+	query :=
+		`SELECT _key, _dtype, _required, _nullable, label, index, description 
+		FROM data_schema_field_ WHERE _id=$1`
 	rows, _ := s.db.Conn.Query(s.ctx, query, schema_id)
 	fields, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataSchemaField])
 	if err != nil {
@@ -1794,6 +1799,7 @@ func (e *IncompatibleDataSizeError) Error() string {
 // Values a single `DType` if Cardinality is `single`,
 // a slice of `DType` if Cardinality is `multiple`.
 type SchemaFieldValues struct {
+	Key         string
 	Label       string
 	DType       ValueType
 	Cardinality DataSchemaCardinality
@@ -1803,7 +1809,7 @@ type SchemaFieldValues struct {
 func parse_data_file_to_schema(ext string, file *os.File, fields []DataSchemaField) ([]SchemaFieldValues, error) {
 	switch ext {
 	case ".csv", ".tsv":
-		return parse_data_file_to_schema_csv(file, fields)
+		return parseDataFileToSchemaCsv(file, fields)
 	default:
 		return nil, &InvalidFileExtensionError{}
 	}
@@ -1837,7 +1843,7 @@ func (e *InvalidDataTypeError) Error() string {
 	)
 }
 
-func parse_data_file_to_schema_csv(file *os.File, fields []DataSchemaField) ([]SchemaFieldValues, error) {
+func parseDataFileToSchemaCsv(file *os.File, fields []DataSchemaField) ([]SchemaFieldValues, error) {
 	panic("TODO: parse_data_file_to_schema_csv")
 
 	// reader := csv.NewReader(file)
@@ -2272,8 +2278,9 @@ func (s *DataService) dataValuesByIdTable(
 	data uuid.UUID,
 ) ([]SchemaFieldValues, error) {
 	type schemaFieldInfo struct {
-		Label string    `db:"_label"`
+		Key   string    `db:"_key"`
 		DType ValueType `db:"_dtype"`
+		Label string    `db:"label"`
 		Index uint      `db:"index"`
 	}
 
@@ -2306,17 +2313,17 @@ func (s *DataService) dataValuesByIdTable(
 	}
 
 	schema_fields_query :=
-		`SELECT _label, _dtype, index FROM
+		`SELECT _key, _dtype, label, index FROM
 		data_schema_field_ WHERE _id=$1`
 	rows, _ := s.db.Conn.Query(s.ctx, schema_fields_query, schema_id)
 	fields, err := pgx.CollectRows(rows, pgx.RowToStructByName[schemaFieldInfo])
-	field_labels := make([]string, len(fields))
+	field_keys := make([]string, len(fields))
 	for idx, field := range fields {
-		field_labels[idx] = field.Label
+		field_keys[idx] = field.Key
 	}
 	data_query := fmt.Sprintf(
 		"SELECT %s FROM %s WHERE _data=$1",
-		strings.Join(field_labels, ", "),
+		strings.Join(field_keys, ", "),
 		DataStorageTableNameFromSchemaId(schema_id),
 	)
 	rows, err = s.db.Conn.Query(s.ctx, data_query, data)
@@ -2349,7 +2356,7 @@ func (s *DataService) dataValuesByIdTable(
 	values := make([]SchemaFieldValues, len(fields))
 	for _, field := range fields {
 		rx_idx := slices.IndexFunc(rx_fields, func(desc pgconn.FieldDescription) bool {
-			return desc.Name == field.Label
+			return desc.Name == field.Key
 		})
 		if rx_idx < 0 {
 			s.logger.With(
@@ -2360,6 +2367,7 @@ func (s *DataService) dataValuesByIdTable(
 		}
 
 		fidx := field.Index
+		values[fidx].Key = field.Key
 		values[fidx].Label = field.Label
 		values[fidx].DType = field.DType
 		values[fidx].Cardinality = schema_cardinality
@@ -4993,14 +5001,15 @@ func (s *DataService) DataCreator(data uuid.UUID) (DataCreator, error) {
 		var creator DataCreatorTransformInfo
 		query =
 			`SELECT t._id as _id, t.label as label, t.description as description 
-			FROM data_type_transform_ as t JOIN data_creator_transform_ as c ON t._id=c._transform
+			FROM data_type_transform_ as t JOIN data_creator_transform_ as c ON t._id=c._creator
 			WHERE c._data=$1`
-		err = s.db.Conn.QueryRow(s.ctx, query, data).Scan(&creator)
+		row, _ := s.db.Conn.Query(s.ctx, query, data)
+		creator, err := pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[DataCreatorTransformInfo])
 		if err != nil {
 			s.logger.With(
 				"error", err,
 				"data", data,
-			).Error("could not get data creator tranform")
+			).Error("could not get data creator transform")
 			return nil, err
 		}
 		return creator, nil

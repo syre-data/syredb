@@ -245,7 +245,10 @@ function DataTypeCreate() {
                                 const others = dataTypes.map(
                                     (dtype) => dtype.Label,
                                 );
-                                return common.validateLabel(value, others);
+                                return common.validateLabel(
+                                    value.trim(),
+                                    others,
+                                );
                             },
                         },
                     ]}
@@ -481,7 +484,7 @@ function StorageFiles({ form, onAdd, onRemove }: StorageFilesProps) {
                                                             src.label.trim(),
                                                         );
                                                     return common.validateLabel(
-                                                        value,
+                                                        value.trim(),
                                                         others,
                                                     );
                                                 },

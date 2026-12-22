@@ -120,7 +120,7 @@ function DataTypeItem({ data_type }: DataTypeItemProps) {
         >
             <td className="whitespace-nowrap w-0">{data_type.Label}</td>
             <td className="whitespace-nowrap w-0">
-                {data_type.Storage === types.DataStorageInternal ? (
+                {data_type.Storage === types.DataStorageTable ? (
                     <icon.Columns
                         className="inline-block"
                         title="Table storage"

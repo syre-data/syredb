@@ -69,9 +69,53 @@ function DataSchemaCreateError({ error, resetErrorBoundary }: FallbackProps) {
     );
 }
 
+export function validateColumnLabel(label: string, others?: string[]) {
+    const LABEL_PATTERN_START = /^[\p{L}_]/u;
+    const LABEL_PATTERN_END = /[\p{L}\p{N}_]$/u;
+    const LABEL_PATTERN_INTERIOR = /[\p{L}\d_\- ]+/u;
+
+    if (label.length === 0) {
+        return common.LABEL_ERROR_EMPTY;
+    }
+    if (others && others.some((other) => other.trim() === label)) {
+        return common.LABEL_ERROR_ALREADY_EXISTS;
+    }
+    if (!LABEL_PATTERN_START.test(label[0]!)) {
+        return "Label must begin with a letter or underscore (_)";
+    }
+    if (!LABEL_PATTERN_END.test(label[-1]!)) {
+        return "Label must end with a letter, number, hyphen (-), or underscore (_)";
+    }
+    if (!LABEL_PATTERN_INTERIOR.test(label)) {
+        return "Label can only contain letters, numbers, hyphens (-), underscores (_), and spaces";
+    }
+    return undefined;
+}
+
+function columnLabelToKey(label: string): string {
+    const MAX_BYTES = 63;
+    let key = label.toLocaleLowerCase();
+    key = key.replaceAll(/[^\p{L}\p{N}]/gu, "_");
+
+    const encoder = new TextEncoder();
+    let byteLength = 0;
+    let characterEnd = 0;
+    for (const character of key) {
+        const characterLength = encoder.encode(character).length;
+        if (byteLength + characterLength > MAX_BYTES) {
+            break;
+        }
+        byteLength += characterLength;
+        characterEnd += character.length;
+    }
+
+    return key.slice(0, characterEnd);
+}
+
 interface SchemaColumn {
     id: number;
     label: string;
+    key: string;
     dtype: ValueType;
     description: string;
 }
@@ -94,6 +138,7 @@ function useDataSchemaForm() {
             {
                 id: 0,
                 label: "",
+                key: "",
                 dtype: ValueTypeString,
                 description: "",
             },
@@ -104,10 +149,52 @@ function useDataSchemaForm() {
         validators: [
             {
                 triggers: [],
-                run: ({ value }) =>
-                    value.columns.some((column) => column.label.trim() !== "")
-                        ? undefined
-                        : "Schema must have at least one column",
+                run: ({ value }) => {
+                    if (
+                        value.columns.every(
+                            (column) => column.label.trim() === "",
+                        )
+                    ) {
+                        return "Schema must have at least one column";
+                    }
+
+                    const keys = value.columns
+                        .filter((col) => col.label !== "")
+                        .map((col) => col.key);
+                    keys.sort();
+                    for (let idx = 0; idx < keys.length - 1; idx++) {
+                        if (keys[idx] === keys[idx + 1]) {
+                            return "Duplicate keys exist";
+                        }
+                    }
+
+                    return undefined;
+                },
+            },
+            {
+                triggers: ["change"],
+                run: ({ value, createErrorMap }) => {
+                    const errors = createErrorMap({});
+                    const keys = value.columns
+                        .filter((col) => col.label !== "")
+                        .map((col) => col.key);
+                    for (let idx = 0; idx < keys.length - 1; idx++) {
+                        for (let jdx = idx + 1; jdx < keys.length; jdx++) {
+                            if (keys[idx] === keys[jdx]) {
+                                errors.addFieldError(
+                                    `columns[${idx}].key`,
+                                    "Duplicate key",
+                                );
+                                errors.addFieldError(
+                                    `columns[${jdx}].key`,
+                                    "Duplicate key",
+                                );
+                            }
+                        }
+                    }
+
+                    return errors;
+                },
             },
         ],
         onSubmit: async ({ value, createErrorMap }) => {
@@ -115,6 +202,7 @@ function useDataSchemaForm() {
                 .filter((column) => column.label.trim() !== "")
                 .map((column, index) => ({
                     Label: column.label.trim(),
+                    Key: column.key,
                     DType: column.dtype,
                     Required: false,
                     Nullable: false,
@@ -164,6 +252,7 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
         form.pushFieldValue("columns", {
             id: nextColumnId.current++,
             label: "",
+            key: "",
             dtype: ValueTypeString,
             description: "",
         });
@@ -196,6 +285,7 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
             form.pushFieldValue("columns", {
                 id: nextColumnId.current++,
                 label: "",
+                key: "",
                 dtype: ValueTypeString,
                 description: "",
             });
@@ -223,7 +313,7 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
                                 triggers: ["change"],
                                 run: ({ value }) => {
                                     return common.validateLabel(
-                                        value,
+                                        value.trim(),
                                         dataSchemas.map(
                                             (schema) => schema.Label,
                                         ),
@@ -252,6 +342,7 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
                                             )
                                         }
                                         onBlur={field.handleBlur}
+                                        maxLength={128}
                                     />
                                     <FormInputError errors={field.errors} />
                                 </div>
@@ -336,25 +427,33 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
                             </button>
                         </div>
                     </div>
-                    <div
-                        className={
-                            "grid grid-cols-[repeat(3,min-content)_auto_auto] gap-x-4 gap-y-2"
-                        }
-                    >
-                        <div
-                            className={
-                                "grid col-span-full grid-cols-subgrid \
-                                        py-1 font-semibold bg-gray-200 dark:bg-gray-700 \
-                                        rounded-t"
-                            }
-                        >
-                            <div className="col-1 text-center px-2">#</div>
-                            <div className="col-2">Name</div>
-                            <div className="col-3">Type</div>
-                            <div className="col-4">Description</div>
-                            <div className="col-5 text-center px-2"></div>
-                        </div>
-                        <ol className="contents">
+                    <table className="table-std">
+                        <caption className="sr-only">
+                            Data schema columns
+                        </caption>
+                        <thead>
+                            <tr className="bg-gray-200 font-semibold dark:bg-gray-700">
+                                <th scope="col" className="py-1 text-center">
+                                    #
+                                </th>
+                                <th scope="col" className="py-1">
+                                    Label
+                                </th>
+                                <th scope="col" className="py-1">
+                                    Key
+                                </th>
+                                <th scope="col" className="py-1">
+                                    Type
+                                </th>
+                                <th scope="col" className="py-1">
+                                    Description
+                                </th>
+                                <th scope="col" className="py-1">
+                                    <span className="sr-only">Actions</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
                             <form.ArrayField name="columns">
                                 {(columns) =>
                                     columns.value.map((column, index) => (
@@ -370,8 +469,8 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
                                     ))
                                 }
                             </form.ArrayField>
-                        </ol>
-                    </div>
+                        </tbody>
+                    </table>
                 </div>
             </div>
             <form.Subscribe selector={(state) => state.errors}>
@@ -415,7 +514,7 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
     );
 }
 
-interface ColumnSchemaProps extends ComponentProps<"li"> {
+interface ColumnSchemaProps extends ComponentProps<"tr"> {
     form: DataSchemaForm;
     index: number;
     schema: SchemaColumn;
@@ -440,16 +539,11 @@ function ColumnSchema({
     }
 
     return (
-        <li
-            className={`grid col-span-full grid-cols-subgrid \
-                not-last:border-b border-gray-200 dark:border-gray-600 not-last:pb-2 \
-                ${className}`}
-            {...props}
-        >
-            <div className="col-1 text-center">
-                <span className="align-middle">{index + 1}</span>
-            </div>
-            <div className="col-2">
+        <tr className={className} {...props}>
+            <th scope="row" className="text-center">
+                {index + 1}
+            </th>
+            <td>
                 <form.Field
                     name={`columns[${index}].label`}
                     validators={[
@@ -460,19 +554,33 @@ function ColumnSchema({
                                     .getFieldValue("columns")
                                     .filter((_, idx) => idx !== index)
                                     .map((col) => col.label);
-                                return common.validateLabel(value, others);
+                                return validateColumnLabel(
+                                    value.trimStart(),
+                                    others,
+                                );
+                            },
+                        },
+                    ]}
+                    listeners={[
+                        {
+                            triggers: ["change"],
+                            run: ({ value }) => {
+                                const key = columnLabelToKey(value);
+                                form.setFieldValue(
+                                    `columns[${index}].key`,
+                                    key,
+                                    {
+                                        markAsTouched: false,
+                                        markAsDirty: false,
+                                    },
+                                );
                             },
                         },
                     ]}
                 >
                     {(field) => (
-                        <>
-                            <label
-                                htmlFor={`column[${schema.id}][label]`}
-                                className="sr-only"
-                            >
-                                Column label
-                            </label>
+                        <label>
+                            <span className="sr-only">Column label</span>
                             <input
                                 type="text"
                                 id={`column[${schema.id}][label]`}
@@ -484,26 +592,41 @@ function ColumnSchema({
                                 aria-invalid={!field.meta.isValid}
                                 onChange={(e) => {
                                     const label = e.target.value.trimStart();
-                                    field.handleChange(label);
                                     onChangeLabel(index, label);
+                                    field.handleChange(label);
                                 }}
                                 onBlur={field.handleBlur}
+                                maxLength={128}
                             />
                             <FormInputError errors={field.errors} />
-                        </>
+                        </label>
                     )}
                 </form.Field>
-            </div>
-            <div className="col-3">
+            </td>
+            <td>
+                <form.Field name={`columns[${index}].key`}>
+                    {(field) => {
+                        return (
+                            <label>
+                                <span className="sr-only">Column key</span>
+                                <input
+                                    type="text"
+                                    aria-label={`Key for column ${index + 1}`}
+                                    className="input-basic w-full text-secondary"
+                                    value={field.value}
+                                    readOnly
+                                />
+                                <FormInputError errors={field.errors} />
+                            </label>
+                        );
+                    }}
+                </form.Field>
+            </td>
+            <td>
                 <form.Field name={`columns[${index}].dtype`}>
                     {(field) => (
-                        <>
-                            <label
-                                htmlFor={`column[${schema.id}][dtype]`}
-                                className="sr-only"
-                            >
-                                Data type
-                            </label>
+                        <label>
+                            <span className="sr-only">Data type</span>
                             <select
                                 id={`column[${schema.id}][dtype]`}
                                 name={field.name}
@@ -534,20 +657,15 @@ function ColumnSchema({
                                     Timestamp
                                 </option>
                             </select>
-                        </>
+                        </label>
                     )}
                 </form.Field>
-            </div>
-            <div className="col-4">
+            </td>
+            <td>
                 <form.Field name={`columns[${index}].description`}>
                     {(field) => (
-                        <>
-                            <label
-                                htmlFor={`column[${schema.id}][description]`}
-                                className="sr-only"
-                            >
-                                Field description
-                            </label>
+                        <label>
+                            <span className="sr-only">Field description</span>
                             <textarea
                                 id={`column[${schema.id}][description]`}
                                 name={field.name}
@@ -559,19 +677,20 @@ function ColumnSchema({
                                     field.handleChange(e.target.value)
                                 }
                             ></textarea>
-                        </>
+                        </label>
                     )}
                 </form.Field>
-            </div>
-            <div className="col-5">
+            </td>
+            <td>
                 <button
                     type="button"
                     onMouseDown={remove}
                     className="btn-cmd align-middle"
+                    aria-label={`Remove column ${index + 1}`}
                 >
                     <icon.Trash />
                 </button>
-            </div>
-        </li>
+            </td>
+        </tr>
     );
 }

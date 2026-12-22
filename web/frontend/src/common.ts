@@ -35,21 +35,20 @@ export enum MouseButton {
     Secondary = 2,
 }
 
-export const LABEL_PATTERN = /^[ \w_\-]+$/;
+export const LABEL_PATTERN = /^[ \w\d_\-]+$/;
 export const LABEL_ERROR_INVALID_CHARACTER =
-    "Label can only contain letters, numbers, hyphens (-), and underscores (_)";
+    "Label can only contain letters, numbers, hyphens (-), underscores (_), and spaces";
 export const LABEL_ERROR_EMPTY = "Label can not be empty";
 export const LABEL_ERROR_ALREADY_EXISTS = "Label already exists";
 
 export function validateLabel(label: string, others?: string[]) {
-    const labelNormalized = label.trim();
-    if (labelNormalized.length === 0) {
+    if (label.length === 0) {
         return LABEL_ERROR_EMPTY;
     }
-    if (others && others.some((other) => other.trim() === labelNormalized)) {
+    if (others && others.some((other) => other.trim() === label)) {
         return LABEL_ERROR_ALREADY_EXISTS;
     }
-    if (!LABEL_PATTERN.test(labelNormalized)) {
+    if (!LABEL_PATTERN.test(label)) {
         return LABEL_ERROR_INVALID_CHARACTER;
     }
     return undefined;

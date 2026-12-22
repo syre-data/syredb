@@ -201,18 +201,20 @@ export interface DataSchemaRx {
 }
 export interface DataSchemaFieldRx {
   Id: uuid.UUIDTypes;
-  Label: string;
+  Key: string;
   DType: ValueType;
   Required: boolean;
   Nullable: boolean;
+  Label: string;
   Index: number /* uint */;
   Description: string;
 }
 export interface DataSchemaField {
-  Label: string;
+  Key: string;
   DType: ValueType;
   Required: boolean;
   Nullable: boolean;
+  Label: string;
   Index: number /* uint */;
   Description: string;
 }
@@ -233,6 +235,7 @@ export interface DataSchemaCreate {
   Label: string;
   Description: string;
 }
+export const COL_LABEL_DATA_ID = "_data";
 export interface DataSchemaUpdate {
   Id: uuid.UUIDTypes;
   Label: string;
@@ -251,6 +254,7 @@ export interface IncompatibleDataSizeError {
  * a slice of `DType` if Cardinality is `multiple`.
  */
 export interface SchemaFieldValues {
+  Key: string;
   Label: string;
   DType: ValueType;
   Cardinality: DataSchemaCardinality;
