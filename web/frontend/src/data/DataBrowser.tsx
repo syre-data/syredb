@@ -13,6 +13,8 @@ import {
     type DataScanRecord,
     type DataStats,
     type DataType,
+    type DataTypeTransformCmdRx,
+    type DataTypeTransformRx,
     type Project,
     type User,
 } from "@/types";
@@ -82,6 +84,8 @@ function DataBroswer({}: DataBroswerProps) {
                     origins={resources.Origins}
                     dataTypes={resources.DataTypes}
                     users={resources.Users}
+                    transforms={resources.Transforms}
+                    transformCmds={resources.TransformCmds}
                     projects={resources.Projects}
                     className="pt-8"
                 />
@@ -128,6 +132,8 @@ interface DataBrowserTableProps extends ComponentProps<"div"> {
     origins: DataOriginRx[];
     dataTypes: DataType[];
     users: User[];
+    transforms: DataTypeTransformRx[];
+    transformCmds: DataTypeTransformCmdRx[];
     projects: Project[];
 }
 function DataBrowserTable({
@@ -135,6 +141,8 @@ function DataBrowserTable({
     origins,
     dataTypes,
     users,
+    transforms,
+    transformCmds,
     projects,
     className,
     ...props
@@ -182,6 +190,8 @@ function DataBrowserTable({
                         dataTypes={dataTypes}
                         origins={origins}
                         users={users}
+                        transforms={transforms}
+                        transformCmds={transformCmds}
                         projects={projects}
                         filter={dataFilter}
                     />

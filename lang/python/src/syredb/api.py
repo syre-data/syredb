@@ -150,6 +150,8 @@ class Data(DataBase):
 
 
 class Client:
+    API_PATH = "/api/client/"
+
     def __init__(
         self,
         host: str,
@@ -166,14 +168,14 @@ class Client:
         return self
 
     def __exit__(self, exc_type, exc, tb):
-        url = urllib.parse.urljoin(self.url, "deactivate")
+        url = urllib.parse.urljoin(self.api_url, "deactivate")
         data = {"token": self.__token}
         res = requests.post(url, data=data)
         res.raise_for_status()
 
     @property
-    def url(self) -> str:
-        return f"{self.scheme}{self.host}/api/client/"
+    def api_url(self) -> str:
+        return f"{self.scheme}{self.host}{self.API_PATH}"
 
     def _authenticate_user(
         self,
@@ -181,7 +183,7 @@ class Client:
         password: str,
         expiration: dt.datetime,
     ):
-        url = urllib.parse.urljoin(self.url, "authenticate")
+        url = urllib.parse.urljoin(self.api_url, "authenticate")
         data = {
             "email": email,
             "password": password,
@@ -193,7 +195,7 @@ class Client:
         self.__token = res.text
 
     def _data_type(self, data_type: uuid.UUID | str) -> dict[str, Any]:
-        url = urllib.parse.urljoin(self.url, "data-type")
+        url = urllib.parse.urljoin(self.api_url, "data-type")
         data = {
             "token": self.__token,
             "data_type": data_type,
@@ -209,7 +211,7 @@ class Client:
         if len(data._values) == 0:
             raise ValueError("data values can not be empty")
 
-        url = urllib.parse.urljoin(self.url, "data/create")
+        url = urllib.parse.urljoin(self.api_url, "data")
         fields = {
             "token": self.__token,
             "data": json.dumps(data.to_dict()),

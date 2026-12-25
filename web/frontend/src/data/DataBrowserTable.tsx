@@ -13,6 +13,8 @@ import {
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
 import {
+    DataCreatorTypeTransform,
+    DataCreatorTypeUser,
     DataSchemaCardinalityMultiple,
     DataSchemaCardinalitySingle,
     DataSourceCardinalityMultiple,
@@ -20,11 +22,15 @@ import {
     DataStorageFiles,
     DataStorageTable,
     type DataCreator,
+    type DataCreatorTransformJson,
+    type DataCreatorUserJson,
     type DataOriginRx,
     type DataScanRecord,
     type DataSource,
     type DataStorage,
     type DataType,
+    type DataTypeTransformCmdRx,
+    type DataTypeTransformRx,
     type DataValuesPreviewTable,
     type DataValuesPreviewTableMultiple,
     type Project,
@@ -72,6 +78,8 @@ interface DataBrowserTableMeta {
     users: User[];
     origins: DataOriginRx[];
     parents: Map<UUIDTypes, UUIDTypes>;
+    transforms: DataTypeTransformRx[];
+    transformCmds: DataTypeTransformCmdRx[];
 }
 type DataBroswerColumnMeta = {
     property?: {
@@ -101,6 +109,8 @@ function useTableData(
     types: DataType[],
     origins: DataOriginRx[],
     users: User[],
+    transforms: DataTypeTransformRx[],
+    transformCmds: DataTypeTransformCmdRx[],
 ) {
     async function downloadSelected(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
@@ -109,7 +119,7 @@ function useTableData(
 
         const data = table.getSelectedRowIds();
         await dataService
-            .downloadData(data)
+            .downloadDataMultiple(data)
             .then((blob) => {
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement("a");
@@ -199,51 +209,91 @@ function useTableData(
         header: "Creator",
         cell: ({ getValue, table }) => {
             const creator = getValue() as DataCreator;
-            const createdByUser = !!creator.Origin;
-            if (createdByUser) {
-                console.debug(creator, table.options.meta?.users);
-                const user = table.options.meta!.users.find(
-                    (user: User) => creator.Creator === user.Id,
-                );
-                if (!user) {
-                    console.error(`invalid user ${creator.Id}`);
-                    throw new Error("invalid user creator");
-                }
+            switch (creator._type) {
+                case DataCreatorTypeUser:
+                    const uCreator = creator as DataCreatorUserJson;
+                    const user = table.options.meta!.users.find(
+                        (user: User) => uCreator.id === user.Id,
+                    );
+                    if (!user) {
+                        console.error(`invalid user ${uCreator.id}`);
+                        throw new Error("invalid user creator");
+                    }
 
-                if (user.Name) {
+                    if (user.Name) {
+                        return (
+                            <div>
+                                <Icon.User
+                                    className="inline-block pr-2"
+                                    title="Created by user"
+                                />
+                                <div className="inline-flex gap-2 items-center">
+                                    <span>{user.Name}</span>
+                                    <span>
+                                        <a
+                                            href={`mailto:${user.Email}`}
+                                            target="_blank"
+                                            title={user.Email}
+                                            className="invisible group-hover:visible"
+                                        >
+                                            <Icon.Mail />
+                                        </a>
+                                    </span>
+                                </div>
+                            </div>
+                        );
+                    } else {
+                        return (
+                            <div className="flex gap-2 items-center">
+                                <Icon.User
+                                    className="inline-block pr-2"
+                                    title="Created by user"
+                                />
+                                {user.Email}
+                            </div>
+                        );
+                    }
+                case DataCreatorTypeTransform:
+                    const tCreator = creator as DataCreatorTransformJson;
+                    const transform = table.options.meta!.transforms.find(
+                        (transform) => transform.Id === tCreator.id,
+                    );
+                    if (!transform) {
+                        console.error(`invalid transform ${tCreator.id}`);
+                        throw new Error("invalid transform creator");
+                    }
+                    const cmd = table.options.meta!.transformCmds.find(
+                        (cmd) =>
+                            cmd.Id === tCreator.id &&
+                            cmd.Revision === tCreator.revision,
+                    );
+                    if (!cmd) {
+                        console.error(`invalid transform cmd ${tCreator}`);
+                        throw new Error("invalid transform command");
+                    }
+
                     return (
-                        <div className="flex gap-2 items-center">
-                            <span>{user.Name}</span>
-                            <span>
-                                <a
-                                    href={`mailto:${user.Email}`}
-                                    target="_blank"
-                                    title={user.Email}
-                                    className="invisible group-hover:visible"
-                                >
-                                    <Icon.Mail />
-                                </a>
-                            </span>
+                        <div>
+                            <Icon.Function
+                                className="inline-block pr-2 text-lg"
+                                title="Created by transform"
+                            />
+                            {transform.Label}
                         </div>
                     );
-                } else {
-                    return user.Email;
-                }
-            } else {
-                throw new Error("TODO: created by transform");
             }
         },
     });
-    const colOrigin = colHelper.accessor("Creator.Origin", {
+    const colOrigin = colHelper.accessor("Creator", {
         header: "Origin",
         cell: ({ getValue, table }) => {
-            const originId = getValue();
-            if (!originId) {
+            const creatorId = getValue();
+            if (!creatorId) {
                 return "";
             }
 
             const origins: DataOriginRx[] = table.options.meta!.origins;
-            const origin = origins.find((origin) => origin.Id === originId);
+            const origin = origins.find((origin) => origin.Id === creatorId);
             return origin?.Label;
         },
     });
@@ -371,6 +421,8 @@ function useTableData(
             users,
             origins,
             parents,
+            transforms,
+            transformCmds,
         },
     });
 
@@ -384,6 +436,8 @@ interface DataBroswerTableViewProps extends ComponentProps<"div"> {
     dataTypes: DataType[];
     origins: DataOriginRx[];
     users: User[];
+    transforms: DataTypeTransformRx[];
+    transformCmds: DataTypeTransformCmdRx[];
     projects: Project[];
     filter: UUIDTypes[] | null;
 }
@@ -393,6 +447,8 @@ export default function ({
     dataTypes,
     origins,
     users,
+    transforms,
+    transformCmds,
     projects,
     filter,
     ...props
@@ -431,6 +487,8 @@ export default function ({
         dataTypes,
         origins,
         users,
+        transforms,
+        transformCmds,
     );
 
     if (!filter) {
@@ -1004,7 +1062,6 @@ function DataPreviewFiles({ data, sources }: DataPreviewFilesProps) {
         params.append("data", uuidToString(data));
         params.append("source", source);
         if (index !== undefined) {
-            console.debug(index);
             params.append("index", index.toString());
         }
 

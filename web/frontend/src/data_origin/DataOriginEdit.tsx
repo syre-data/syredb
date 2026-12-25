@@ -1,13 +1,21 @@
-import { MouseButton, QUERY_KEY_DATA_ORIGIN, uuidToString } from "@/common";
+import {
+    MouseButton,
+    QUERY_KEY_DATA_ORIGIN,
+    QUERY_KEY_DATA_TYPES,
+    uuidToString,
+} from "@/common";
 import { Loading, StandardError } from "@/components";
+import { FormInputError } from "@/components/Error";
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
-import type { AppError } from "@/types";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Suspense, useState, type MouseEvent, type SubmitEvent } from "react";
+import { useForm } from "@tanstack/react-form";
+import { Suspense, type MouseEvent, type SubmitEvent } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 import { Navigate, useNavigate, useParams } from "react-router";
+import { toast } from "sonner";
 import { parse, type UUIDTypes } from "uuid";
+import ActiveFormToggle from "@/components/Active";
 
 export default function () {
     const { data_origin_id: origin_id_value } = useParams();
@@ -35,6 +43,43 @@ function DataOriginError({ resetErrorBoundary, error }: FallbackProps) {
     );
 }
 
+function useFormDataOriginEdit(
+    id: UUIDTypes,
+    label: string,
+    description: string,
+    active: boolean,
+    dataTypes: UUIDTypes[],
+) {
+    const navigate = useNavigate();
+    return useForm({
+        defaultValues: {
+            label,
+            description,
+            active,
+            dataTypes,
+        },
+        onSubmit: async ({ value, createErrorMap }) => {
+            try {
+                await dataService.dataOriginUpdate({
+                    Id: uuidToString(id),
+                    Label: value.label.trim(),
+                    Description: value.description.trim(),
+                    Active: value.active,
+                    DataTypes: value.dataTypes,
+                });
+                toast.success("Origin updated");
+                navigate(-1);
+            } catch (error) {
+                console.error(error);
+                return createErrorMap({
+                    form:
+                        error instanceof Error ? error.message : String(error),
+                });
+            }
+        },
+    });
+}
+
 interface DataOriginProps {
     originId: UUIDTypes;
 }
@@ -43,8 +88,18 @@ function DataOrigin({ originId }: DataOriginProps) {
         queryKey: [QUERY_KEY_DATA_ORIGIN, originId],
         queryFn: async () => dataService.dataOriginById(originId),
     });
+    const { data: dataTypes } = useSuspenseQuery({
+        queryKey: [QUERY_KEY_DATA_TYPES],
+        queryFn: dataService.dataTypesGetAll,
+    });
     const navigate = useNavigate();
-    const [pending, setPending] = useState(false);
+    const form = useFormDataOriginEdit(
+        origin.Id,
+        origin.Label,
+        origin.Description,
+        origin.Active,
+        origin.DataTypes,
+    );
 
     function close(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
@@ -54,30 +109,9 @@ function DataOrigin({ originId }: DataOriginProps) {
         navigate(-1);
     }
 
-    async function update(e: SubmitEvent<HTMLFormElement>) {
+    async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
-
-        setPending(true);
-        const data = new FormData(e.target);
-        const label = data.get("label")!.toString().trim();
-        const description = data.get("description")!.toString().trim();
-        const active = data.has("active");
-
-        await dataService
-            .dataOriginUpdate({
-                Id: uuidToString(originId),
-                Label: label,
-                Description: description,
-                Active: active,
-            })
-            .then((res) => {
-                if (res.ok) {
-                    navigate(-1);
-                } else {
-                    setPending(false);
-                    console.error("error", res);
-                }
-            });
+        await form.handleSubmit();
     }
 
     return (
@@ -97,61 +131,140 @@ function DataOrigin({ originId }: DataOriginProps) {
                 </div>
             </div>
             <div className="px-4 pt-2">
-                <form onSubmit={update}>
+                <form onSubmit={onSubmit}>
                     <div className="flex flex-col gap-2">
                         <div className="flex flex-col gap-2">
-                            <div className="flex gap-2 justify-between w-96">
-                                <div>
+                            <form.Field name="active">
+                                {(field) => (
                                     <label>
-                                        <span className="sr-only">Label</span>
-                                        <input
-                                            type="text"
-                                            id="label"
-                                            name="label"
-                                            className="input-basic w-72"
-                                            defaultValue={origin.Label}
-                                            placeholder="Label"
-                                            minLength={1}
-                                            required
+                                        <ActiveFormToggle
+                                            value={field.value}
+                                            onChange={(active) =>
+                                                field.handleChange(active)
+                                            }
                                         />
                                     </label>
-                                </div>
-                                <div>
-                                    <label>
-                                        <input
-                                            type="checkbox"
-                                            id="active"
-                                            name="active"
-                                            className="input-basic"
-                                            defaultChecked={origin.Active}
+                                )}
+                            </form.Field>
+                            <form.Field name="label">
+                                {(field) => (
+                                    <div>
+                                        <label>
+                                            <span className="sr-only">
+                                                Label
+                                            </span>
+                                            <input
+                                                type="text"
+                                                id="label"
+                                                name={field.name}
+                                                className="input-basic w-72"
+                                                value={field.value}
+                                                placeholder="Label"
+                                                minLength={1}
+                                                onChange={(e) =>
+                                                    field.handleChange(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                onBlur={field.handleBlur}
+                                                aria-invalid={
+                                                    field.errors.length > 0
+                                                }
+                                                required
+                                            />
+                                        </label>
+                                        <FormInputError
+                                            errors={field.errors}
+                                            className="pt-1"
                                         />
-                                        <span className="pl-2">Active</span>
+                                    </div>
+                                )}
+                            </form.Field>
+                            <form.Field name="description">
+                                {(field) => (
+                                    <label>
+                                        <span className="sr-only">
+                                            Description
+                                        </span>
+                                        <textarea
+                                            id="description"
+                                            name={field.name}
+                                            className="input-basic w-96"
+                                            value={field.value}
+                                            placeholder="Description"
+                                            rows={5}
+                                            onChange={(e) =>
+                                                field.handleChange(
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
                                     </label>
-                                </div>
-                            </div>
-                            <div>
-                                <label>
-                                    <span className="sr-only">Description</span>
-                                    <textarea
-                                        id="description"
-                                        name="description"
-                                        className="input-basic w-96"
-                                        defaultValue={origin.Description}
-                                        placeholder="Description"
-                                        rows={5}
-                                    />
-                                </label>
-                            </div>
+                                )}
+                            </form.Field>
+                            <form.ArrayField name="dataTypes">
+                                {(field) => (
+                                    <fieldset className="flex gap-4">
+                                        <legend>
+                                            Data types possible from this origin
+                                        </legend>
+                                        {dataTypes.map((dtype) => (
+                                            <label
+                                                title={dtype.Description}
+                                                key={uuidToString(dtype.Id)}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    value={dtype.Id}
+                                                    className="input-basic"
+                                                    checked={field.value.includes(
+                                                        dtype.Id,
+                                                    )}
+                                                    onChange={(e) => {
+                                                        if (e.target.checked) {
+                                                            field.pushValue(
+                                                                dtype.Id,
+                                                            );
+                                                        } else {
+                                                            const idx =
+                                                                field.value.findIndex(
+                                                                    (id) =>
+                                                                        id ===
+                                                                        dtype.Id,
+                                                                );
+                                                            field.removeValue(
+                                                                idx,
+                                                            );
+                                                        }
+                                                    }}
+                                                />
+                                                <span className="pl-1">
+                                                    {dtype.Label}
+                                                </span>
+                                            </label>
+                                        ))}
+                                    </fieldset>
+                                )}
+                            </form.ArrayField>
                         </div>
                         <div>
-                            <button
-                                type="submit"
-                                className="btn-submit"
-                                disabled={pending}
+                            <form.Subscribe
+                                selector={(state) => state.isSubmitting}
                             >
-                                Update
-                            </button>
+                                {(isSubmitting) => (
+                                    <button
+                                        type="submit"
+                                        className="btn-submit"
+                                        disabled={isSubmitting}
+                                    >
+                                        Update
+                                    </button>
+                                )}
+                            </form.Subscribe>
                         </div>
+                        <form.Subscribe selector={(state) => state.errors}>
+                            {(errors) => <FormInputError errors={errors} />}
+                        </form.Subscribe>
                     </div>
                 </form>
             </div>

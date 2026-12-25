@@ -357,7 +357,7 @@ func (h *ApiClientHandler) DataCreate(c *echo.Context) error {
 		})
 	}
 
-	var origin service.DataOriginRx
+	var origin service.DataOrigin
 	origin_id, err := uuid.Parse(data.Origin)
 	if err != nil {
 		orig, valid, err := h.data_service.DataOriginByLabel(data.Origin)

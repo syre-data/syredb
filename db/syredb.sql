@@ -350,13 +350,24 @@ CREATE TABLE IF NOT EXISTS data_origin_ (
     description TEXT,
     active boolean DEFAULT true NOT NULL
 );
-
 INSERT INTO data_origin_ (label, description, active) VALUES
     ('__web_client__', 'SyreDB web client', true);
+
+CREATE TABLE IF NOT EXISTS data_origin_type_ (
+    _id UUID REFERENCES data_origin_(_id),
+    _type UUID REFERENCES data_type_(_id),
+    PRIMARY KEY (_id, _type)
+);
 
 CREATE TABLE IF NOT EXISTS data_creator_user_ (
     _data UUID REFERENCES data_(_id) PRIMARY KEY,
     _creator UUID REFERENCES user_(_id) NOT NULL,
+    _origin UUID REFERENCES data_origin_(_id) NOT NULL
+);
+
+-- origin for data created through the web client
+CREATE TABLE IF NOT EXISTS data_origin_web_client_ (
+    _data UUID references data_(_id) PRIMARY KEY,
     _origin UUID REFERENCES data_origin_(_id) NOT NULL
 );
 

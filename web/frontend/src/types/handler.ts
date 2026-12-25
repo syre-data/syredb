@@ -118,6 +118,8 @@ export interface DataScanResources {
   DataTypes: any /* service.DataType */[];
   Origins: any /* service.DataOriginRx */[];
   Users: any /* service.User */[];
+  Transforms: any /* service.DataTypeTransformRx */[];
+  TransformCmds: any /* service.DataTypeTransformCmdRx */[];
   Projects: any /* service.Project */[];
 }
 

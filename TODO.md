@@ -1,10 +1,12 @@
 [ ] `_web_portal_origin_` table to select origin of data created via the web portal.
-[ ] Boolean data properties are alwasy false.
+[ ] Create data outside project: `DataCreate`.
 [ ] Insert table data when manually adding row breaks.
+[ ] Edit data type.
+[ ] Projet data table properties do not update when new property is added by a new project data.
 [ ] Style data type transform create form.
 [ ] Style project data create form.
 [ ] Save data type transform error message and location.
-[ ] Specific uuid types. e.g. UserId
+[ ] Specific uuid types. e.g. `UserId`, `DataId`, etc.
 [ ] Data type transform environment configuration.
 [ ] Notifications when a transform fails.
 [ ] Ensure new transform doesn't create cycle.
@@ -15,7 +17,8 @@
 [ ] Strict binding of parameters for backend.
 [ ] Project state: `active`, `archived`.
 [ ] Project and data visibility: add `Open` which allows non-registered users to view.
-[ ] Handle race condition on updates
+[ ] Handle race condition on updates.
+[x] Boolean data properties are always false.
 [x] Project page: Select individual data for download.
 [x] Show shape of schema when inserting data (e.g. in data creation).
 [x] External preprocessing script for data.

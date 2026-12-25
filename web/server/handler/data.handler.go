@@ -26,12 +26,13 @@ import (
 )
 
 type DataHandler struct {
-	db              *database.DBConnection
-	data_service    *service.DataService
-	app_service     *service.AppService
-	user_service    *service.UserService
-	project_service *service.ProjectService
-	query_service   *service.QueryService
+	db                *database.DBConnection
+	data_service      *service.DataService
+	app_service       *service.AppService
+	user_service      *service.UserService
+	project_service   *service.ProjectService
+	transform_service *service.TransformService
+	query_service     *service.QueryService
 }
 
 func NewDataHandler(
@@ -40,15 +41,17 @@ func NewDataHandler(
 	app_service *service.AppService,
 	user_service *service.UserService,
 	project_service *service.ProjectService,
+	transform_service *service.TransformService,
 	query_service *service.QueryService,
 ) *DataHandler {
 	return &DataHandler{
-		db:              db,
-		data_service:    data_service,
-		app_service:     app_service,
-		user_service:    user_service,
-		project_service: project_service,
-		query_service:   query_service,
+		db:                db,
+		data_service:      data_service,
+		app_service:       app_service,
+		user_service:      user_service,
+		project_service:   project_service,
+		transform_service: transform_service,
+		query_service:     query_service,
 	}
 }
 
@@ -214,7 +217,7 @@ func (h *DataHandler) DataTypeCreateExternal(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, res)
 }
 
-func (h *DataHandler) DataTypeGet(c *echo.Context) error {
+func (h *DataHandler) DataType(c *echo.Context) error {
 	user_id := userId(c)
 	data_type_id, err := uuid.Parse(c.QueryParam("id"))
 	if err != nil {
@@ -427,7 +430,7 @@ func (h *DataHandler) DataSchemaCreate(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, res)
 }
 
-func (h *DataHandler) DataSchemaResources(c *echo.Context) error {
+func (h *DataHandler) DataSchema(c *echo.Context) error {
 	user_id := userId(c)
 	data_schema_id, err := uuid.Parse(c.QueryParam("id"))
 	if err != nil {
@@ -443,7 +446,7 @@ func (h *DataHandler) DataSchemaResources(c *echo.Context) error {
 		})
 	}
 
-	resources, err := h.data_service.DataSchemaGetResources(data_schema_id)
+	resources, err := h.data_service.DataSchema(data_schema_id)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -2678,22 +2681,6 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 		}
 	}
 
-	origin_web_client, valid, err := h.data_service.DataOriginByLabel(service.DATA_ORIGIN_WEB_CLIENT_LABEL)
-	if err != nil || !valid {
-		// NB: web client data origin should always exist
-		// if not, something has gone wrong with the database state
-		c.Logger().With(
-			"error", err,
-			"user", user_id,
-		).Error("could not get web client data origin")
-		return c.JSON(http.StatusInternalServerError, AppError{
-			RequestId: requestId(c),
-			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get data origin",
-			Payload:   nil,
-		})
-	}
-
 	var info []DataIngest
 	err = json.Unmarshal([]byte(c.FormValue("data")), &info)
 	if err != nil {
@@ -2809,8 +2796,9 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 	for idx, datum := range info {
 		data[idx].Type = datum.Type
 		data[idx].Creator = service.DataCreatorUser{
-			Id:     user_id,
-			Origin: origin_web_client.Id,
+			Id:         user_id,
+			OriginType: service.UserOriginWebClient,
+			Origin:     datum.Origin,
 		}
 		data[idx].Timestamp = datum.Timestamp
 		data[idx].Visibility = datum.Visibility
@@ -3158,7 +3146,7 @@ func (h *DataHandler) OrphanedData(c *echo.Context) error {
 		}
 	}
 
-	origins, err := h.data_service.DataOriginsByIds(origin_ids)
+	origins, err := h.data_service.DataOriginRxsByIds(origin_ids)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -3238,7 +3226,7 @@ type DataResources struct {
 	Users            []service.User
 }
 
-func (h *DataHandler) DataGet(c *echo.Context) error {
+func (h *DataHandler) Data(c *echo.Context) error {
 	user := userId(c)
 	const err_msg = "Could not get data"
 
@@ -4050,7 +4038,7 @@ func (h *DataHandler) DataGetRecent(c *echo.Context) error {
 		}
 	}
 
-	origins, err := h.data_service.DataOriginsByIds(origin_ids)
+	origins, err := h.data_service.DataOriginRxsByIds(origin_ids)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -4266,7 +4254,7 @@ func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, res)
 }
 
-func (h *DataHandler) DataOriginGet(c *echo.Context) error {
+func (h *DataHandler) DataOrigin(c *echo.Context) error {
 	user_id := userId(c)
 	origin_id, err := uuid.Parse(c.QueryParam("id"))
 	if err != nil {
@@ -4283,7 +4271,7 @@ func (h *DataHandler) DataOriginGet(c *echo.Context) error {
 		})
 	}
 
-	origins, valid, err := h.data_service.DataOriginById(origin_id)
+	origin, valid, err := h.data_service.DataOriginById(origin_id)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -4305,7 +4293,7 @@ func (h *DataHandler) DataOriginGet(c *echo.Context) error {
 		return c.NoContent(http.StatusNotFound)
 	}
 
-	return c.JSON(http.StatusOK, origins)
+	return c.JSON(http.StatusOK, origin)
 }
 
 func (h *DataHandler) DataOriginUpdate(c *echo.Context) error {
@@ -4333,7 +4321,7 @@ func (h *DataHandler) DataOriginUpdate(c *echo.Context) error {
 		return c.NoContent(http.StatusForbidden)
 	}
 
-	var update service.DataOriginRx
+	var update service.DataOrigin
 	err = c.Bind(&update)
 	if err != nil {
 		c.Logger().With(
@@ -4656,11 +4644,13 @@ type DataScanRecord struct {
 }
 
 type DataScanResources struct {
-	Data      []DataScanRecord
-	DataTypes []service.DataType
-	Origins   []service.DataOriginRx
-	Users     []service.User
-	Projects  []service.Project
+	Data          []DataScanRecord
+	DataTypes     []service.DataType
+	Origins       []service.DataOriginRx
+	Users         []service.User
+	Transforms    []service.DataTypeTransformRx
+	TransformCmds []service.DataTypeTransformCmdRx
+	Projects      []service.Project
 }
 
 func (h *DataHandler) DataScan(c *echo.Context) error {
@@ -4678,7 +4668,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 	}
 
 	user_id := userId(c)
-	const err_msg = "Could not get data"
+	const msgErr = "Could not get data"
 
 	var params scanQueryParams
 	err := c.Bind(&params)
@@ -4805,7 +4795,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   err_msg,
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
@@ -4819,7 +4809,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   err_msg,
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
@@ -4847,7 +4837,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   err_msg,
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
@@ -4861,11 +4851,12 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   err_msg,
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
 	user_ids := make(uuid.UUIDs, 0)
+	creator_transform_ids := make([]service.DataTypeTransformCmdId, 0)
 	data_origin_ids := make(uuid.UUIDs, 0)
 	for _, creator := range data_creators.Users {
 		idx := slices.IndexFunc(data_rows, func(rx DataScanRecord) bool {
@@ -4875,8 +4866,12 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 			panic("invalid data")
 		}
 
-		data_origin_ids = append(data_origin_ids, creator.Origin)
-		user_ids = append(user_ids, creator.Creator)
+		if !slices.Contains(data_origin_ids, creator.Origin) {
+			data_origin_ids = append(data_origin_ids, creator.Origin)
+		}
+		if !slices.Contains(user_ids, creator.Creator) {
+			user_ids = append(user_ids, creator.Creator)
+		}
 		data_rows[idx].Creator = creator
 	}
 	for _, creator := range data_creators.Transforms {
@@ -4887,10 +4882,19 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 			panic("invalid data")
 		}
 
+		tdx := slices.IndexFunc(creator_transform_ids, func(id service.DataTypeTransformCmdId) bool {
+			return id.Id == creator.Creator && id.Revision == creator.Revision
+		})
+		if tdx < 0 {
+			creator_transform_ids = append(creator_transform_ids, service.DataTypeTransformCmdId{
+				Id:       creator.Creator,
+				Revision: creator.Revision,
+			})
+		}
 		data_rows[idx].Creator = creator
 	}
 
-	origins, err := h.data_service.DataOriginsByIds(data_origin_ids)
+	origins, err := h.data_service.DataOriginRxsByIds(data_origin_ids)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -4899,7 +4903,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   err_msg,
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
@@ -4913,7 +4917,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   err_msg,
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
@@ -4944,7 +4948,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   err_msg,
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
@@ -4958,17 +4962,54 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   err_msg,
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+
+	transform_ids := make(uuid.UUIDs, 0)
+	for _, id := range creator_transform_ids {
+		if !slices.Contains(transform_ids, id.Id) {
+			transform_ids = append(transform_ids, id.Id)
+		}
+	}
+
+	transforms, err := h.transform_service.DataTypeTransformRxs(transform_ids)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"tranforms", transform_ids,
+		).Error("could not get data type transforms")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+
+	transform_cmds, err := h.transform_service.DataTypeTransformCmdRxs(creator_transform_ids)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"tranforms", transform_ids,
+		).Error("could not get data type transform commands")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
 
 	resources := DataScanResources{
-		Data:      data_rows,
-		DataTypes: data_types,
-		Origins:   origins,
-		Users:     users,
-		Projects:  projects,
+		Data:          data_rows,
+		DataTypes:     data_types,
+		Origins:       origins,
+		Users:         users,
+		Transforms:    transforms,
+		TransformCmds: transform_cmds,
+		Projects:      projects,
 	}
 
 	return c.JSON(http.StatusOK, resources)

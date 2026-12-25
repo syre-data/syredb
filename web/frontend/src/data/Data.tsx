@@ -1,6 +1,8 @@
 import {
     MouseButton,
     QUERY_KEY_DATA,
+    QUERY_KEY_DATA_SCHEMA,
+    QUERY_KEY_DATA_SCHEMA_RESOURCES,
     QUERY_KEY_DATA_VALUES,
     QUERY_KEY_USER_PROJECTS,
     timestampToString,
@@ -44,6 +46,8 @@ import {
     type SourceFileInfo,
     type User,
     type Visibility,
+    type DataSchemaField,
+    type DataTypeTable,
 } from "@/types";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import classNames from "classnames";
@@ -93,7 +97,6 @@ function Data({ data_id }: DataProps) {
         queryKey: [QUERY_KEY_DATA, data_id],
         queryFn: async () => await dataService.dataGet(data_id),
     });
-
     const data = resources.Data as DataRx;
     const dataType = resources.DataType as DataType;
     const properties = resources.Properties as Property[];
@@ -724,14 +727,21 @@ function DataValuesInner({ data, dataType, ...props }: DataValuesInnerProps) {
     let icon;
     switch (values.Storage) {
         case DataStorageTable:
+            const dataTypeTable = dataType as DataTypeTable;
+
             title = "Values";
             icon = <Icon.Chart />;
             downloadTitle = "Download as CSV";
             component = (
-                <DataValuesTable
-                    cardinality={values.Values[0].Cardinality}
-                    values={values.Values}
-                />
+                <ErrorBoundary FallbackComponent={DataValuesTableError}>
+                    <Suspense fallback={<Loading />}>
+                        <DataValuesTable
+                            schema={dataTypeTable.Schema}
+                            cardinality={values.Values[0].Cardinality}
+                            values={values.Values}
+                        />
+                    </Suspense>
+                </ErrorBoundary>
             );
             break;
         case DataStorageFiles:
@@ -773,30 +783,69 @@ function DataValuesInner({ data, dataType, ...props }: DataValuesInnerProps) {
     );
 }
 
+function DataValuesTableError({ error, resetErrorBoundary }: FallbackProps) {
+    return (
+        <StandardError
+            title="Could not load data"
+            error={error as Error}
+            resetErrorBoundary={resetErrorBoundary}
+        />
+    );
+}
+
 interface DataValuesTableProps {
+    schema: UUIDTypes;
     cardinality: DataSchemaCardinality;
     values: any;
 }
-function DataValuesTable({ cardinality, values }: DataValuesTableProps) {
+function DataValuesTable({
+    schema,
+    cardinality,
+    values,
+}: DataValuesTableProps) {
+    console.debug(schema);
+    const { data: resources } = useSuspenseQuery({
+        queryKey: [QUERY_KEY_DATA_SCHEMA_RESOURCES, uuidToString(schema)],
+        queryFn: async () => dataService.dataSchemaResourcesGet(schema),
+    });
     switch (cardinality) {
         case DataSchemaCardinalitySingle:
-            return <DataValuesTableSingle values={values} />;
+            return (
+                <DataValuesTableSingle
+                    schema={resources.DataSchema.Fields}
+                    values={values}
+                />
+            );
         case DataSchemaCardinalityMultiple:
-            return <DataValuesTableMultiple values={values} />;
+            return (
+                <DataValuesTableMultiple
+                    schema={resources.DataSchema.Fields}
+                    values={values}
+                />
+            );
     }
 }
 
 interface DataValuesTableSingleProps {
+    schema: DataSchemaField[];
     values: SchemaFieldValues[];
 }
-function DataValuesTableSingle({ values }: DataValuesTableSingleProps) {
+function DataValuesTableSingle({ schema, values }: DataValuesTableSingleProps) {
     return (
         <table className="table-std">
             <tbody>
                 {values.map((field) => {
+                    const schema_field = schema.find(
+                        (sfield) => sfield.Key === field.Key,
+                    );
+                    if (schema_field === undefined) {
+                        throw new Error("invalid data schema field");
+                    }
                     return (
-                        <tr key={field.Label}>
-                            <th>{field.Label}</th>
+                        <tr key={field.Key}>
+                            <th title={schema_field.Description}>
+                                {field.Label}
+                            </th>
                             <td>{field.Values}</td>
                         </tr>
                     );
@@ -807,9 +856,13 @@ function DataValuesTableSingle({ values }: DataValuesTableSingleProps) {
 }
 
 interface DataValuesTableMultipleProps {
+    schema: DataSchemaField[];
     values: SchemaFieldValues[];
 }
-function DataValuesTableMultiple({ values }: DataValuesTableMultipleProps) {
+function DataValuesTableMultiple({
+    schema,
+    values,
+}: DataValuesTableMultipleProps) {
     const rx_cnt = values[0]!.Values.length;
     const col_cnt = values.length;
     const records = new Array<Array<any>>(rx_cnt);
@@ -842,30 +895,28 @@ function DataValuesTableMultiple({ values }: DataValuesTableMultipleProps) {
         <table className="w-full text-left">
             <thead>
                 <tr>
-                    <th
-                        className="px-4 align-middle bg-gray-200 dark:bg-gray-700 rounded-tl-lg"
-                        rowSpan={2}
-                    >
+                    <th className="px-4 align-middle bg-gray-200 dark:bg-gray-700 rounded-tl-lg">
                         #
                     </th>
-                    {values.map((field) => (
-                        <th
-                            key={field.Label}
-                            className="px-4 bg-gray-200 dark:bg-gray-700 last:rounded-tr-lg"
-                        >
-                            {field.Label}
-                        </th>
-                    ))}
-                </tr>
-                <tr>
-                    {values.map((field) => (
-                        <th
-                            key={field.Label}
-                            className="px-4 bg-gray-200 dark:bg-gray-700 text-secondary text-sm text-left font-normal"
-                        >
-                            {field.DType}
-                        </th>
-                    ))}
+                    {values.map((field) => {
+                        const schema_field = schema.find(
+                            (sfield) => sfield.Key === field.Key,
+                        );
+                        if (schema_field === undefined) {
+                            console.debug(field.Key, schema);
+                            throw new Error("invalid data schema field");
+                        }
+
+                        return (
+                            <th
+                                key={field.Key}
+                                className="px-4 bg-gray-200 dark:bg-gray-700 last:rounded-tr-lg"
+                                title={`(${field.DType}) ${schema_field.Description}`}
+                            >
+                                {field.Label}
+                            </th>
+                        );
+                    })}
                 </tr>
             </thead>
             <tbody>

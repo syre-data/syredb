@@ -89,12 +89,12 @@ function DataType({ data_type_id }: DataTypeProps) {
                 dataCount={dataTypeResources.DataCount}
                 className="px-4 pt-4"
             />
-            {dataType.Storage === DataStorageFiles ? (
+            {dataType.Storage === DataStorageFiles && (
                 <StorageFiles
                     dataType={dataType as DataTypeFiles}
                     className="px-4 pt-2"
                 />
-            ) : null}
+            )}
             <DataTable resources={dataTypeResources} />
         </div>
     );
@@ -194,7 +194,7 @@ function OverviewCards({
                     <span className="font-bold select-all">{storageTitle}</span>
                 </div>
             </div>
-            {dataType.Storage === DataStorageTable ? (
+            {dataType.Storage === DataStorageTable && (
                 <div className="card px-4">
                     <div>Schema</div>
                     <div className="pt-2 text-right">
@@ -204,7 +204,7 @@ function OverviewCards({
                         />
                     </div>
                 </div>
-            ) : null}
+            )}
         </div>
     );
 }
@@ -286,7 +286,7 @@ function DataTypeSource({ source, ...props }: DataTypeSourceProps) {
             </div>
             <div className="pt-2 text-sm">
                 <div>Media types</div>
-                <div className="pt-1">
+                <div className="pt-1 flex gap-2">
                     {source.MediaTypes.length > 0 ? (
                         source.MediaTypes.map((media) => {
                             return (

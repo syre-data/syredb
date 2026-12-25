@@ -177,6 +177,22 @@ function downloadDataSingle(data: uuid.UUIDTypes): Promise<null> {
     });
 }
 
+function downloadDataMultiple(data: uuid.UUIDTypes[]): Promise<Blob> {
+    return fetch("/resource/data", {
+        credentials: "same-origin",
+        method: "post",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data }),
+    }).then(async (res) => {
+        if (!res.ok) {
+            const data = (await res.json()) as types.AppError;
+            throw new AppError(res.status, data);
+        }
+
+        return await res.blob();
+    });
+}
+
 function downloadProjectData(
     project: uuid.UUIDTypes,
     data: uuid.UUIDTypes[],
@@ -523,7 +539,7 @@ function dataResourcesUpdate(
     });
 }
 
-function dataOrigins(): Promise<types.DataOriginRx[]> {
+function dataOrigins(): Promise<types.DataOrigin[]> {
     return fetch("/api/data-origins", {
         credentials: "same-origin",
     }).then(async (res) => {
@@ -532,13 +548,13 @@ function dataOrigins(): Promise<types.DataOriginRx[]> {
             throw new AppError(res.status, data);
         }
 
-        return (await res.json()) as types.DataOriginRx[];
+        return (await res.json()) as types.DataOrigin[];
     });
 }
 
 function dataOriginById(
     data_origin_id: uuid.UUIDTypes,
-): Promise<types.DataOriginRx> {
+): Promise<types.DataOrigin> {
     const params = new URLSearchParams();
     params.set("id", uuidToString(data_origin_id));
     return fetch(`/api/data-origin?${params}`, {
@@ -549,11 +565,13 @@ function dataOriginById(
             throw new AppError(res.status, data);
         }
 
-        return (await res.json()) as types.DataOriginRx;
+        return (await res.json()) as types.DataOrigin;
     });
 }
 
-function dataOriginCreate(origin: types.DataOriginCreate): Promise<null> {
+function dataOriginCreate(
+    origin: types.DataOriginCreate,
+): Promise<uuid.UUIDTypes> {
     return fetch("/api/data-origin", {
         credentials: "same-origin",
         method: "post",
@@ -565,11 +583,12 @@ function dataOriginCreate(origin: types.DataOriginCreate): Promise<null> {
             throw new AppError(res.status, data);
         }
 
-        return null;
+        const body = (await res.json()) as types.ResourceCreated;
+        return body.id;
     });
 }
 
-function dataOriginUpdate(update: types.DataOriginRx): Promise<null> {
+function dataOriginUpdate(update: types.DataOrigin): Promise<null> {
     return fetch("/api/data-origin", {
         credentials: "same-origin",
         method: "put",
@@ -759,38 +778,39 @@ function dataScan({
 }
 
 export default {
-    dataTypesGetAll,
-    dataTypeCreateTable,
-    dataTypeCreateFiles,
-    dataTypeGet,
-    dataTypeResources,
-    dataTypeUpdate,
-    dataSchemaCreate,
-    dataSchemaUpdate,
-    dataSchemasGetAll,
-    dataSchemaResourcesGet,
-    downloadProjectDataAll,
-    downloadDataSingle,
-    downloadProjectData,
-    downloadDataSource,
-    downloadDataSourceIndex,
-    parseDataFileToSchema,
-    projectDataCreate,
-    orphanedData,
     dataGet,
-    dataUpdate,
-    dataResourcesUpdate,
-    dataOrigins,
     dataOriginById,
     dataOriginCreate,
+    dataOrigins,
     dataOriginUpdate,
-    dataValues,
     dataPreview,
-    propertiesUpdate,
-    notesCreate,
-    query,
-    projectDataQueryFilter,
-    recentData,
-    dataStats,
+    dataResourcesUpdate,
     dataScan,
+    dataSchemaCreate,
+    dataSchemaResourcesGet,
+    dataSchemasGetAll,
+    dataSchemaUpdate,
+    dataStats,
+    dataTypeCreateFiles,
+    dataTypeCreateTable,
+    dataTypeGet,
+    dataTypeResources,
+    dataTypesGetAll,
+    dataTypeUpdate,
+    dataUpdate,
+    dataValues,
+    downloadDataSingle,
+    downloadDataSource,
+    downloadDataSourceIndex,
+    downloadDataMultiple,
+    downloadProjectData,
+    downloadProjectDataAll,
+    notesCreate,
+    orphanedData,
+    parseDataFileToSchema,
+    projectDataCreate,
+    projectDataQueryFilter,
+    propertiesUpdate,
+    query,
+    recentData,
 };

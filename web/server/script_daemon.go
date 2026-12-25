@@ -404,8 +404,9 @@ type dataTypeSchemaInfo struct {
 
 type dataSchemaFieldRx struct {
 	Id          uuid.UUID         `db:"_id"`
-	Label       string            `db:"_label"`
+	Key         string            `db:"_key"`
 	Dtype       service.ValueType `db:"_dtype"`
+	Label       string            `db:"label"`
 	Index       uint              `db:"index"`
 	Description string            `db:"description"`
 }
@@ -440,7 +441,7 @@ func (d *ScriptDaemon) dataSchemasByTypeId(types uuid.UUIDs) ([]schemaInfo, erro
 	}
 
 	schema_query :=
-		`SELECT _id, _label, _dtype, index, description FROM data_schema_field_
+		`SELECT _id, _key, _dtype, label, index, description FROM data_schema_field_
 		WHERE _id=ANY($1)`
 	rows, _ = d.db.Conn.Query(d.ctx, schema_query, schema_ids)
 	fields, err := pgx.CollectRows(rows, pgx.RowToStructByName[dataSchemaFieldRx])

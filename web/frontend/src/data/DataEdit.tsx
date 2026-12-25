@@ -27,7 +27,6 @@ import {
     type DataProjectResources,
     type DataRx,
     type DataType,
-    type Note,
     type Property,
     type PropertyType,
     type User,
@@ -425,11 +424,11 @@ function DataPropertiesContent({ form }: DataPropertiesContentProps) {
             <div>
                 <table>
                     <tbody>
-                        <form.Field name="properties.properties" mode="array">
+                        <form.ArrayField name="properties.properties">
                             {(properties) => {
                                 return (
                                     <>
-                                        {properties.state.value.map(
+                                        {properties.value.map(
                                             (property, idx) => (
                                                 <DataPropertyItem
                                                     key={property.Key}
@@ -442,47 +441,43 @@ function DataPropertiesContent({ form }: DataPropertiesContentProps) {
                                     </>
                                 );
                             }}
-                        </form.Field>
+                        </form.ArrayField>
                     </tbody>
                 </table>
                 <table>
                     <tbody>
-                        <form.Field name="properties.created" mode="array">
+                        <form.ArrayField name="properties.created">
                             {(properties) => (
                                 <>
-                                    {properties.state.value.map(
-                                        (property, idx) => (
-                                            <DataPropertyCreateItem
-                                                key={idx}
-                                                form={form}
-                                                idx={idx}
-                                                property={property}
-                                            />
-                                        ),
-                                    )}
+                                    {properties.value.map((property, idx) => (
+                                        <DataPropertyCreateItem
+                                            key={idx}
+                                            form={form}
+                                            idx={idx}
+                                            property={property}
+                                        />
+                                    ))}
                                 </>
                             )}
-                        </form.Field>
+                        </form.ArrayField>
                     </tbody>
                 </table>
                 <table>
                     <tbody>
-                        <form.Field name="properties.removed" mode="array">
+                        <form.ArrayField name="properties.removed">
                             {(properties) => (
                                 <>
-                                    {properties.state.value.map(
-                                        (property, idx) => (
-                                            <DataPropertyRemovedItem
-                                                key={property.Key}
-                                                form={form}
-                                                idx={idx}
-                                                property={property}
-                                            />
-                                        ),
-                                    )}
+                                    {properties.value.map((property, idx) => (
+                                        <DataPropertyRemovedItem
+                                            key={property.Key}
+                                            form={form}
+                                            idx={idx}
+                                            property={property}
+                                        />
+                                    ))}
                                 </>
                             )}
-                        </form.Field>
+                        </form.ArrayField>
                     </tbody>
                 </table>
             </div>
@@ -521,7 +516,7 @@ function DataPropertyItem({ form, idx, property }: DataPropertyItemProps) {
             <td className="px-2 py-1">
                 <form.Field name={`properties.properties[${idx}].Value`}>
                     {(pvalue) => {
-                        let value = pvalue.state.value;
+                        let value = pvalue.value;
                         if (typeof value === "string") {
                             value = stringToPropertyValue(value, property.Type);
                         }
@@ -667,7 +662,7 @@ function DataPropertyCreateItem({
                             min="1"
                             className="input-basic invalid:border-syre-red-600 dark:invalid:border-syre-red-500"
                             placeholder="Key"
-                            value={key.state.value}
+                            value={key.value}
                             onChange={(e) =>
                                 key.handleChange(e.target.value.trim())
                             }
@@ -682,7 +677,7 @@ function DataPropertyCreateItem({
                         <SelectPropertyType
                             name={ptype.name}
                             className="input-basic"
-                            value={ptype.state.value}
+                            value={ptype.value}
                             onChange={(e) =>
                                 ptype.handleChange(
                                     typeStringToVariant(e.target.value)!,
@@ -704,7 +699,7 @@ function DataPropertyCreateItem({
                                 name={`properties.created[${idx}].value`}
                             >
                                 {(pvalue) => {
-                                    let value = pvalue.state.value;
+                                    let value = pvalue.value;
                                     if (typeof value === "string") {
                                         value = stringToPropertyValue(
                                             value,
@@ -747,8 +742,8 @@ function DataPropertyCreateItem({
                                                                     e.target
                                                                         .value,
                                                                 ),
-                                                            unit: pvalue.state
-                                                                .value.unit,
+                                                            unit: pvalue.value
+                                                                .unit,
                                                         };
                                                     } else if (
                                                         e.target.name ===
@@ -756,8 +751,7 @@ function DataPropertyCreateItem({
                                                     ) {
                                                         update = {
                                                             magnitude:
-                                                                pvalue.state
-                                                                    .value
+                                                                pvalue.value
                                                                     .magnitude,
                                                             unit: e.target.value.trim(),
                                                         };
@@ -927,11 +921,11 @@ function DataNotesContent({ form, notes, users }: DataNotesContentProps) {
     return (
         <div className="px-4 flex flex-col gap-4">
             <div>
-                <form.Field name="notes" mode="array">
+                <form.ArrayField name="notes">
                     {(notes) => {
                         return (
                             <div className="flex flex-col gap-4 divide-y divide-gray-400 dark:divide-gray-600">
-                                {notes.state.value.map((_, idx) => (
+                                {notes.value.map((_, idx) => (
                                     <DataNoteCreate
                                         key={idx}
                                         form={form}
@@ -942,7 +936,7 @@ function DataNotesContent({ form, notes, users }: DataNotesContentProps) {
                             </div>
                         );
                     }}
-                </form.Field>
+                </form.ArrayField>
             </div>
             <ol>
                 {notes.map((note, idx) => {
@@ -985,9 +979,7 @@ function DataNoteCreate({
                                 <input
                                     type="datetime-local"
                                     name={timestamp.name}
-                                    value={timestampToString(
-                                        timestamp.state.value,
-                                    )}
+                                    value={timestampToString(timestamp.value)}
                                     onChange={(e) =>
                                         timestamp.handleChange(
                                             new Date(e.target.value),
@@ -1002,7 +994,7 @@ function DataNoteCreate({
                         {(field) => (
                             <VisibilityFormToggle
                                 className="text-sm"
-                                defaultValue={field.state.value}
+                                defaultValue={field.value}
                                 onChange={field.handleChange}
                             />
                         )}

@@ -75,7 +75,7 @@ func main() {
 	user_handler := handler.NewUserHandler(db, user_service, app_service)
 	project_handler := handler.NewProjectHandler(db, project_service, user_service)
 	transform_handler := handler.NewTransformHandler(db, transform_service, user_service, data_service)
-	data_handler := handler.NewDataHandler(db, data_service, app_service, user_service, project_service, query_service)
+	data_handler := handler.NewDataHandler(db, data_service, app_service, user_service, project_service, transform_service, query_service)
 	query_handler := handler.NewQueryHandler(db, query_service)
 	api_client_handler := handler.NewApiClientHandler(db, auth_service, data_service)
 
@@ -325,7 +325,7 @@ func register_routes(
 	api.PUT("/logout", auth.Deactivate)
 	api.GET("/app/db-permissions", app.DbPermissions)
 	api.GET("/app/project-permissions", app.ProjectPermissions)
-	api.GET("/user", user.UserGet)
+	api.GET("/user", user.User)
 	api.PUT("/user", user.UserUpdate)
 	api.POST("/user/create", user.UserCreate)
 	api.PUT("/user/deactivate", user.DeactivateUser)
@@ -335,11 +335,11 @@ func register_routes(
 	api.GET("/user/search", user.UserSearch)
 	api.GET("/data-schemas", data.DataSchemasGetAll)
 	api.POST("/data-schema", data.DataSchemaCreate)
-	api.GET("/data-schema", data.DataSchemaResources)
+	api.GET("/data-schema", data.DataSchema)
 	api.PUT("/data-schema", data.DataSchemaUpdate)
 	api.GET("/data-types", data.DataTypesGetAll)
 	api.POST("/data-type", data.DataTypeCreate)
-	api.GET("/data-type", data.DataTypeGet)
+	api.GET("/data-type", data.DataType)
 	api.PUT("/data-type", data.DataTypeUpdate)
 	api.GET("/data-type/resources", data.DataTypeResources)
 	api.GET("/data-type-transforms", transform.DataTypeTransformsAll)
@@ -356,7 +356,7 @@ func register_routes(
 	api.GET("/project/user-permissions", project.ProjectUserPermissionsAll)
 	api.PUT("/project/user-permissions", project.ProjectUserPermissionsUpdate)
 	api.POST("/data", data.DataIngest)
-	api.GET("/data", data.DataGet)
+	api.GET("/data", data.Data)
 	api.PUT("/data", data.DataUpdate)
 	api.PUT("/data/resources", data.DataResourcesUpdate)
 	api.GET("/data/recent", data.DataGetRecent)
@@ -369,7 +369,7 @@ func register_routes(
 	api.GET("/data/stats", data.DataStats)
 	api.GET("/data/scan", data.DataScan)
 	api.GET("/data-origins", data.DataOrigins)
-	api.GET("/data-origin", data.DataOriginGet)
+	api.GET("/data-origin", data.DataOrigin)
 	api.PUT("/data-origin", data.DataOriginUpdate)
 	api.POST("/data-origin", data.DataOriginCreate)
 
@@ -392,7 +392,7 @@ func register_routes(
 
 	client.POST("/deactivate", api_client.Deactivate)
 	client.GET("/data-type", api_client.DataType)
-	client.POST("/data/create", api_client.DataCreate)
+	client.POST("/data", api_client.DataCreate)
 }
 
 func serve_prod(e *echo.Echo) {

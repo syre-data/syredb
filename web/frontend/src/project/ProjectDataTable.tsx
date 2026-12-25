@@ -68,12 +68,13 @@ import {
     type MouseEvent,
 } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
-import { data, Link } from "react-router";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import type { UUIDTypes } from "uuid";
 
 interface ProjectDataTableMeta {
     projectId: UUIDTypes;
+    data: ProjectData[];
     dataTypes: DataType[];
     users: User[];
     origins: DataOriginRx[];
@@ -82,6 +83,7 @@ interface ProjectDataTableMeta {
     transformCmds: DataTypeTransformCmdRx[];
 }
 type ProjectDataColumnMeta = {
+    label?: string;
     property?: {
         key: string;
         kind: ProjectData["Properties"][number]["Type"];
@@ -202,11 +204,18 @@ function useTableData(
 
             return dtype.Label;
         },
+        meta: {
+            label: "Type",
+        },
     });
     const colLabel = colHelper.accessor("Label", {
         header: "Label",
+        meta: {
+            label: "Label",
+        },
     });
     const colCreator = colHelper.accessor("Creator", {
+        id: "creator",
         header: "Creator",
         cell: ({ getValue, table }) => {
             const creator = getValue() as DataCreator;
@@ -284,23 +293,51 @@ function useTableData(
                     );
             }
         },
+        meta: {
+            label: "Creator",
+        },
     });
-    const colOrigin = colHelper.accessor("Creator.Origin", {
+    const colOrigin = colHelper.accessor("Creator", {
+        id: "origin",
         header: "Origin",
-        cell: ({ getValue, table }) => {
-            const originId = getValue();
-            if (!originId) {
+        cell: ({ getValue, table, row }) => {
+            const creator = getValue();
+            if (!creator) {
                 return "";
             }
 
-            const origins: DataOriginRx[] = table.options.meta!.origins;
-            const origin = origins.find((origin) => origin.Id === originId);
-            return origin?.Label;
+            switch (creator._type) {
+                case DataCreatorTypeUser:
+                    const uCreator = creator as DataCreatorUserJson;
+                    const origins = table.options.meta!
+                        .origins as DataOriginRx[];
+                    const origin = origins.find(
+                        (origin) => origin.Id === uCreator.origin,
+                    );
+                    return origin?.Label;
+                case DataCreatorTypeTransform:
+                    const data = table.options.meta!.data;
+                    const parents = table.options.meta!.parents;
+                    const dataId = row.original.Id;
+                    const parentId = parents.get(dataId)!;
+                    const parent = data.find((data) => data.Id === parentId)!;
+                    return (
+                        parent.Label || (
+                            <span className="text-secondary">(no label)</span>
+                        )
+                    );
+            }
+        },
+        meta: {
+            label: "Origin",
         },
     });
     const colTimestamp = colHelper.accessor("Timestamp", {
         header: "Timestamp",
         cell: (cell) => timestampToString(cell.getValue()),
+        meta: {
+            label: "Timestamp",
+        },
     });
     const colProperties = colHelper.group({
         id: "properties",
@@ -419,6 +456,7 @@ function useTableData(
         getRowId: (data) => uuidToString(data.Id),
         meta: {
             projectId: projectId,
+            data,
             dataTypes: types,
             users,
             origins,
@@ -605,10 +643,10 @@ function DataRowActions({ cell }: DataRowActionsProps) {
         setPreviewOpen(true);
     }
 
-    const download_params = new URLSearchParams();
-    download_params.append("id", dataId.toString());
-    download_params.append("project", uuidToString(projectId));
-    const download_path = `/resource/data?${download_params}`;
+    const downloadParams = new URLSearchParams();
+    downloadParams.append("id", dataId.toString());
+    downloadParams.append("project", uuidToString(projectId));
+    const downloadPath = `/resource/data?${downloadParams}`;
     return (
         <div
             className={classNames({
@@ -648,7 +686,7 @@ function DataRowActions({ cell }: DataRowActionsProps) {
             </div>
             <div>
                 <a
-                    href={download_path}
+                    href={downloadPath}
                     target="_blank"
                     title="Download"
                     className="inline-block p-0.5 rounded-sm transition-colors cursor-pointer
@@ -721,7 +759,12 @@ function ProjectDataTableColumnSelector({
                 <div className="flex gap-2">
                     {table
                         .getAllColumns()
-                        .filter((column) => column.id !== "properties")
+                        .filter((column) => {
+                            return (
+                                column.id !== "properties" &&
+                                column.id !== "select"
+                            );
+                        })
                         .map((column) => {
                             if (!column.getCanHide()) {
                                 return null;
@@ -735,7 +778,9 @@ function ProjectDataTableColumnSelector({
                                             onChange={column.getToggleVisibilityHandler()}
                                         />
                                         <div>
-                                            <span>{column.id}</span>
+                                            <span>
+                                                {column.columnDef.meta!.label}
+                                            </span>
                                         </div>
                                     </label>
                                 </div>
@@ -932,9 +977,10 @@ function ProjectDataRow({
     ...props
 }: ProjectDataRowProps) {
     function highlight_parent(_: MouseEvent<HTMLElement>, active: boolean) {
+        // TODO
         const HIGHLIGHT_CLASS = ["bg-gray-200", "dark:bg-gray-800"];
 
-        const parent_elm = document.getElementById(`data-${parent?.Id}`)!;
+        const parent_elm = document.getElementById(parent?.Id)!;
         if (active) {
             for (const st of HIGHLIGHT_CLASS) {
                 parent_elm.classList.add(st);
@@ -951,8 +997,7 @@ function ProjectDataRow({
             return;
         }
 
-        const parent_elm = document.getElementById(`data-${parent?.Id}`)!;
-        parent_elm.scrollIntoView();
+        // TODO
     }
 
     const data = row.original;
@@ -1065,7 +1110,6 @@ function DataPreviewExternal({ data, sources }: DataPreviewExternalProps) {
         params.append("data", uuidToString(data));
         params.append("source", source);
         if (index !== undefined) {
-            console.debug(index);
             params.append("index", index.toString());
         }
 

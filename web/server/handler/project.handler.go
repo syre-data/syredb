@@ -193,7 +193,7 @@ func (h *ProjectHandler) ProjectResources(c *echo.Context) error {
 		return c.NoContent(http.StatusForbidden)
 	}
 
-	resources, err := h.project_service.GetProjectResources(user_id, project_id)
+	resources, err := h.project_service.ProjectResources(user_id, project_id)
 	if err != nil {
 		c.Logger().With(
 			"error", err,

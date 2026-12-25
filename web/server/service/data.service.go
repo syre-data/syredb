@@ -194,6 +194,13 @@ type DataTypeFiles struct {
 	Sources     []DataTypeFilesSourceRx
 }
 
+type UserOriginType string
+
+const (
+	UserOriginWebClient UserOriginType = "web_client"
+	UserOriginOther     UserOriginType = "other"
+)
+
 func (t DataTypeFiles) DataStorage() DataStorage {
 	return DataStorageFiles
 }
@@ -203,8 +210,9 @@ type DataCreator interface {
 }
 
 type DataCreatorUser struct {
-	Id     uuid.UUID
-	Origin uuid.UUID
+	Id         uuid.UUID
+	OriginType UserOriginType
+	Origin     uuid.UUID
 }
 
 func (t DataCreatorUser) Type() DataCreatorType {
@@ -291,8 +299,9 @@ func (t DataCreatorUserRx) Type() DataCreatorType {
 }
 
 type DataCreatorTransformRx struct {
-	Data    uuid.UUID `db:"_data"`
-	Creator uuid.UUID `db:"_creator"`
+	Data     uuid.UUID `db:"_data"`
+	Creator  uuid.UUID `db:"_creator"`
+	Revision int       `db:"_revision"`
 }
 
 func (t DataCreatorTransformRx) Type() DataCreatorType {
@@ -1663,7 +1672,7 @@ type DataSchemaResources struct {
 	Creator    User
 }
 
-func (s *DataService) DataSchemaGetResources(schema_id uuid.UUID) (DataSchemaResources, error) {
+func (s *DataService) DataSchema(schema_id uuid.UUID) (DataSchemaResources, error) {
 	schema_query := `
 		SELECT _id, _creator, _cardinality, label, description
 		FROM data_schema_ WHERE _id=$1 ORDER BY _id DESC`
@@ -1697,8 +1706,9 @@ func (s *DataService) DataSchemaGetResources(schema_id uuid.UUID) (DataSchemaRes
 	fields := make([]DataSchemaField, len(fields_rx))
 	for idx, field := range fields_rx {
 		fields[idx] = DataSchemaField{
-			Label:       field.Label,
+			Key:         field.Key,
 			DType:       field.DType,
+			Label:       field.Label,
 			Index:       field.Index,
 			Description: field.Description,
 		}
@@ -1949,16 +1959,46 @@ type DataOriginRx struct {
 	Active      bool      `db:"active"`
 }
 
-// Get a data origin by label.
+type DataOriginTypeRx struct {
+	Id   uuid.UUID `db:"_id"`
+	Type uuid.UUID `db:"_type"`
+}
+
+type DataOrigin struct {
+	Id          uuid.UUID
+	Label       string
+	Description string
+	Active      bool
+	DataTypes   uuid.UUIDs
+}
+
+func (s *DataService) DataOriginTypes(origin uuid.UUID) (uuid.UUIDs, error) {
+	query :=
+		`SELECT _type FROM data_origin_type_
+		WHERE _id=$1`
+	rows, _ := s.db.Conn.Query(s.ctx, query, origin)
+	types, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"origin", origin,
+		).Error("could not get data origin types")
+		return nil, err
+	}
+
+	return types, nil
+}
+
+// Get a data origin record by label.
 // First return value is the origin, if valid.
 // Second return value is whether the origin is valid. i.e. If it was found.
 // Third return value is an error that ocurred.
-func (s *DataService) DataOriginByLabel(label string) (DataOriginRx, bool, error) {
+func (s *DataService) DataOriginRxByLabel(label string) (DataOriginRx, bool, error) {
 	query :=
 		`SELECT _id, label, description, active FROM data_origin_
 		WHERE label=$1`
 	rows, _ := s.db.Conn.Query(s.ctx, query, label)
-	origin, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[DataOriginRx])
+	rx, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[DataOriginRx])
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return DataOriginRx{}, false, nil
@@ -1970,10 +2010,54 @@ func (s *DataService) DataOriginByLabel(label string) (DataOriginRx, bool, error
 			return DataOriginRx{}, false, err
 		}
 	}
+
+	return rx, true, nil
+}
+
+// Get a data origin by label.
+// First return value is the origin, if valid.
+// Second return value is whether the origin is valid. i.e. If it was found.
+// Third return value is an error that ocurred.
+func (s *DataService) DataOriginByLabel(label string) (DataOrigin, bool, error) {
+	rx, ok, err := s.DataOriginRxByLabel(label)
+	if err != nil || !ok {
+		return DataOrigin{}, ok, err
+	}
+
+	types, err := s.DataOriginTypes(rx.Id)
+	if err != nil {
+		return DataOrigin{}, true, err
+	}
+
+	origin := DataOrigin{
+		Id:          rx.Id,
+		Label:       rx.Label,
+		Description: rx.Description,
+		Active:      rx.Active,
+		DataTypes:   types,
+	}
+
 	return origin, true, nil
 }
 
-func (s *DataService) DataOriginsByIds(ids uuid.UUIDs) ([]DataOriginRx, error) {
+// Get the web client data origin record.
+func (s *DataService) DataOriginWebClient() (DataOriginRx, error) {
+	res, ok, err := s.DataOriginRxByLabel(DATA_ORIGIN_WEB_CLIENT_LABEL)
+	if err != nil {
+		return DataOriginRx{}, err
+	}
+	if !ok {
+		panic("data origin web client is not defined")
+	}
+
+	return res, nil
+}
+
+// Get a data origin records by their ids.
+// First return value is the data origin, if valid.
+// Second return value is whether the data origin is valid. i.e. If it was found.
+// Third return value is any error.
+func (s *DataService) DataOriginRxsByIds(ids uuid.UUIDs) ([]DataOriginRx, error) {
 	query :=
 		`SELECT _id, label, description, active FROM data_origin_
 		WHERE _id=ANY($1)`
@@ -1989,11 +2073,11 @@ func (s *DataService) DataOriginsByIds(ids uuid.UUIDs) ([]DataOriginRx, error) {
 	return origins, nil
 }
 
-// Get a data origin by its id.
+// Get a data origin record by its id.
 // First return value is the data origin, if valid.
 // Second return value is whether the data origin is valid. i.e. If it was found.
 // Third return value is any error.
-func (s *DataService) DataOriginById(id uuid.UUID) (DataOriginRx, bool, error) {
+func (s *DataService) DataOriginRxById(id uuid.UUID) (DataOriginRx, bool, error) {
 	query :=
 		`SELECT _id, label, description, active FROM data_origin_
 		WHERE _id=$1`
@@ -2012,16 +2096,81 @@ func (s *DataService) DataOriginById(id uuid.UUID) (DataOriginRx, bool, error) {
 	return origin, true, nil
 }
 
-func (s *DataService) DataOriginsAll() ([]DataOriginRx, error) {
-	query := "SELECT _id, label, description, active FROM data_origin_"
-	rows, _ := s.db.Conn.Query(s.ctx, query)
-	origins, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataOriginRx])
+// Get a data origin by its id.
+// First return value is the data origin, if valid.
+// Second return value is whether the data origin is valid. i.e. If it was found.
+// Third return value is any error.
+func (s *DataService) DataOriginById(id uuid.UUID) (DataOrigin, bool, error) {
+	rx, ok, err := s.DataOriginRxById(id)
+	if err != nil || !ok {
+		return DataOrigin{}, ok, err
+	}
+
+	types, err := s.DataOriginTypes(rx.Id)
+	if err != nil {
+		return DataOrigin{}, true, err
+	}
+
+	origin := DataOrigin{
+		Id:          rx.Id,
+		Label:       rx.Label,
+		Description: rx.Description,
+		Active:      rx.Active,
+		DataTypes:   types,
+	}
+
+	return origin, true, nil
+}
+
+func (s *DataService) DataOriginsAll() ([]DataOrigin, error) {
+	origin_web_client, err := s.DataOriginWebClient()
+	if err != nil {
+		s.logger.With(
+			"error", err,
+		).Error("could not get web client origin")
+		return nil, err
+	}
+
+	query :=
+		`SELECT _id, label, description, active FROM data_origin_
+		WHERE _id<>$1`
+	rows, _ := s.db.Conn.Query(s.ctx, query, origin_web_client.Id)
+	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataOriginRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,
 		).Error("could not get data origins")
 		return nil, err
 	}
+
+	query_datatypes := "SELECT _id, _type FROM data_origin_type_"
+	rows, _ = s.db.Conn.Query(s.ctx, query_datatypes)
+	dtypes, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataOriginTypeRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+		).Error("could not get data origin types")
+		return nil, err
+	}
+
+	origins := make([]DataOrigin, len(rxs))
+	for idx, rx := range rxs {
+		origin_types := make(uuid.UUIDs, 0)
+		for _, dtype := range dtypes {
+			if dtype.Id == rx.Id {
+				origin_types = append(origin_types, dtype.Type)
+			}
+		}
+
+		origins[idx] = DataOrigin{
+			Id:          rx.Id,
+			Label:       rx.Label,
+			Description: rx.Description,
+			Active:      rx.Active,
+			DataTypes:   origin_types,
+		}
+	}
+
 	return origins, nil
 }
 
@@ -2029,14 +2178,22 @@ type DataOriginCreate struct {
 	Label       string
 	Description string
 	Active      bool
+	DataTypes   uuid.UUIDs
 }
 
 func (s *DataService) DataOriginCreate(origin DataOriginCreate) (uuid.UUID, error) {
+	tx, err := s.db.Conn.Begin(s.ctx)
+	if err != nil {
+		s.logger.With("error", err).Error("could not begin transaction")
+		return uuid.Nil, err
+	}
+	defer tx.Rollback(s.ctx)
+
 	var id uuid.UUID
 	query :=
 		`INSERT INTO data_origin_ (label, description, active)
 		VALUES ($1, $2, $3) RETURNING _id`
-	err := s.db.Conn.QueryRow(s.ctx, query, origin.Label, origin.Description, origin.Active).Scan(&id)
+	err = tx.QueryRow(s.ctx, query, origin.Label, origin.Description, origin.Active).Scan(&id)
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -2044,21 +2201,108 @@ func (s *DataService) DataOriginCreate(origin DataOriginCreate) (uuid.UUID, erro
 		).Error("could not create data origin")
 		return uuid.Nil, err
 	}
+
+	if len(origin.DataTypes) > 0 {
+		var query_dtypes strings.Builder
+		args_dtypes := make([]any, len(origin.DataTypes)+1)
+		query_dtypes.WriteString("INSERT INTO data_origin_type_ (_id, _type) VALUES ")
+		args_dtypes[0] = id
+		for idx, dtype := range origin.DataTypes {
+			if idx > 0 {
+				query_dtypes.WriteString(", ")
+			}
+
+			idx_arg := idx + 1
+			fmt.Fprintf(
+				&query_dtypes,
+				"($1, $%d)",
+				idx_arg+1,
+			)
+			args_dtypes[idx_arg] = dtype
+		}
+		_, err = tx.Exec(s.ctx, query_dtypes.String(), args_dtypes...)
+		if err != nil {
+			s.logger.With(
+				"error", err,
+				"data types", origin.DataTypes,
+			).Error("could not create data origin types")
+			return uuid.Nil, err
+		}
+	}
+
+	err = tx.Commit(s.ctx)
+	if err != nil {
+		s.logger.With("error", err).Error("could not commit transaction")
+		return uuid.Nil, err
+	}
+
 	return id, nil
 }
 
-func (s *DataService) DataOriginUpdate(update DataOriginRx) error {
+func (s *DataService) DataOriginUpdate(update DataOrigin) error {
+	tx, err := s.db.Conn.Begin(s.ctx)
+	if err != nil {
+		s.logger.With("error", err).Error("could not begin transaction")
+		return err
+	}
+	defer tx.Rollback(s.ctx)
+
 	query :=
 		`UPDATE data_origin_ SET label=$2, description=$3, active=$4 
 		WHERE _id=$1`
-	_, err := s.db.Conn.Exec(s.ctx, query, update.Id, update.Label, update.Description, update.Active)
+	_, err = tx.Exec(s.ctx, query, update.Id, update.Label, update.Description, update.Active)
 	if err != nil {
 		s.logger.With(
 			"error", err,
 			"update", update,
-		).Error("could not get update data origin")
+		).Error("could not update data origin")
 		return err
 	}
+
+	query_dtypes_remove := "DELETE FROM data_origin_type_ WHERE _id=$1"
+	_, err = tx.Exec(s.ctx, query_dtypes_remove, update.Id)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"update", update,
+		).Error("could not remove data origin types")
+		return err
+	}
+
+	if len(update.DataTypes) > 0 {
+		var query_dtypes strings.Builder
+		args_dtypes := make([]any, len(update.DataTypes)+1)
+		query_dtypes.WriteString("INSERT INTO data_origin_type_ (_id, _type) VALUES ")
+		args_dtypes[0] = update.Id
+		for idx, dtype := range update.DataTypes {
+			if idx > 0 {
+				query_dtypes.WriteString(", ")
+			}
+
+			idx_arg := idx + 1
+			fmt.Fprintf(
+				&query_dtypes,
+				"($1, $%d)",
+				idx_arg+1,
+			)
+			args_dtypes[idx_arg] = dtype
+		}
+		_, err = tx.Exec(s.ctx, query_dtypes.String(), args_dtypes...)
+		if err != nil {
+			s.logger.With(
+				"error", err,
+				"data types", update.DataTypes,
+			).Error("could not create data origin types")
+			return err
+		}
+	}
+
+	err = tx.Commit(s.ctx)
+	if err != nil {
+		s.logger.With("error", err).Error("could not commit transaction")
+		return err
+	}
+
 	return nil
 }
 
@@ -4099,13 +4343,30 @@ func (s *DataService) dataCreatePermissions(
 	return nil
 }
 
+type WebClientOriginRx struct {
+	Data   uuid.UUID
+	Origin uuid.UUID
+}
+
 func (s *DataService) dataCreateCreatorUser(
 	tx pgx.Tx,
 	data []DataCreate,
 	data_ids uuid.UUIDs,
 ) error {
 	const FIELDS = 3
+	const FIELDS_WEB_CLIENT = 2
 
+	origin_web_client, valid, err := s.DataOriginByLabel(DATA_ORIGIN_WEB_CLIENT_LABEL)
+	if err != nil || !valid {
+		// NB: web client data origin should always exist
+		// if not, something has gone wrong with the database state
+		s.logger.With(
+			"error", err,
+		).Error("could not get web client data origin")
+		return err
+	}
+
+	web_client_origins := make([]WebClientOriginRx, 0)
 	var query strings.Builder
 	args := make([]any, len(data_ids)*FIELDS)
 	query.WriteString(
@@ -4129,9 +4390,22 @@ func (s *DataService) dataCreateCreatorUser(
 
 		args[idx_data] = data_ids[idx]
 		args[idx_creator] = datum.Creator.Id
-		args[idx_origin] = datum.Creator.Origin
+
+		switch datum.Creator.OriginType {
+
+		case UserOriginOther:
+			args[idx_origin] = datum.Creator.Origin
+		case UserOriginWebClient:
+			args[idx_origin] = origin_web_client
+			web_client_origins = append(web_client_origins, WebClientOriginRx{
+				Data:   data_ids[idx],
+				Origin: datum.Creator.Origin,
+			})
+		default:
+			panic("unexpected service.UserOriginType")
+		}
 	}
-	_, err := tx.Exec(
+	_, err = tx.Exec(
 		s.ctx,
 		query.String(),
 		args...,
@@ -4141,6 +4415,41 @@ func (s *DataService) dataCreateCreatorUser(
 			"error", err,
 			"data", data,
 		).Error("could not create data creator user")
+		return err
+	}
+
+	var query_web_client strings.Builder
+	args_web_client := make([]any, len(data_ids)*FIELDS_WEB_CLIENT)
+	query.WriteString(
+		`INSERT INTO data_origin_web_client_ (_data, _origin) VALUES `,
+	)
+	for idx, origin := range web_client_origins {
+		if idx > 0 {
+			query.WriteString(", ")
+		}
+
+		idx_data := idx * FIELDS_WEB_CLIENT
+		idx_origin := idx_data + 1
+		fmt.Fprintf(
+			&query_web_client,
+			"($%d, $%d)",
+			idx_data+1,
+			idx_origin+1,
+		)
+
+		args_web_client[idx_data] = origin.Data
+		args_web_client[idx_origin] = origin.Origin
+	}
+	_, err = tx.Exec(
+		s.ctx,
+		query_web_client.String(),
+		args_web_client...,
+	)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"origins", web_client_origins,
+		).Error("could not create web client origins")
 		return err
 	}
 
@@ -5041,7 +5350,7 @@ func (s *DataService) DataCreator(data uuid.UUID) (DataCreator, error) {
 			).Error("user not found")
 			return nil, fmt.Errorf("user not found")
 		}
-		origin, valid, err := s.DataOriginById(origin_id)
+		origin, valid, err := s.DataOriginRxById(origin_id)
 		if err != nil || !valid {
 			s.logger.With(
 				"error", err,
@@ -5081,7 +5390,7 @@ func (s *DataService) DataCreators(data uuid.UUIDs) (DataCreatorRxs, error) {
 	}
 
 	query_transforms :=
-		`SELECT _data, _creator FROM data_creator_transform_
+		`SELECT _data, _creator, _revision FROM data_creator_transform_
 		WHERE _data=ANY($1)`
 	rows, _ = s.db.Conn.Query(s.ctx, query_transforms, data)
 	creator_transforms, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataCreatorTransformRx])
@@ -5387,7 +5696,12 @@ func (c OrderClause) ToString() string {
 	return fmt.Sprintf("%s %s", c.Column, c.Direction)
 }
 
-func (s *DataService) DataScan(user uuid.UUID, limit int, offset int, orderby []OrderClause) (uuid.UUIDs, error) {
+func (s *DataService) DataScan(
+	user uuid.UUID,
+	limit int,
+	offset int,
+	orderby []OrderClause,
+) (uuid.UUIDs, error) {
 	var query strings.Builder
 	args := make([]any, 3+len(orderby)*2)
 	args[0] = user

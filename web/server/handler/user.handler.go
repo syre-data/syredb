@@ -38,7 +38,7 @@ func NewUserHandler(
 	}
 }
 
-func (h *UserHandler) UserGet(c *echo.Context) error {
+func (h *UserHandler) User(c *echo.Context) error {
 	auth_user_id := userId(c)
 	user_id_str := c.QueryParam("id")
 	var user_id uuid.UUID

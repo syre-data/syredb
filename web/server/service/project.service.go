@@ -524,7 +524,7 @@ type ProjectResources struct {
 	TransformCmds      []DataTypeTransformCmdRx
 }
 
-func (s *ProjectService) GetProjectResources(
+func (s *ProjectService) ProjectResources(
 	user_id uuid.UUID,
 	project_id uuid.UUID,
 ) (ProjectResources, error) {
@@ -606,7 +606,8 @@ func (s *ProjectService) GetProjectResources(
 	query_project_data_membership :=
 		`SELECT _project, _data, _creator, label
 		FROM project_data_membership_ 
-		WHERE _project=$1`
+		WHERE _project=$1
+		ORDER BY _data DESC`
 	rows, _ = s.db.Conn.Query(
 		s.ctx,
 		query_project_data_membership,
@@ -708,7 +709,7 @@ func (s *ProjectService) GetProjectResources(
 		}
 	}
 
-	origins, err := s.data_service.DataOriginsByIds(data_origin_ids)
+	origins, err := s.data_service.DataOriginRxsByIds(data_origin_ids)
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -760,7 +761,7 @@ func (s *ProjectService) GetProjectResources(
 		s.logger.With(
 			"error", err,
 			"tranforms", transform_ids,
-		).Error("could not get data type transforms")
+		).Error("could not get data type transform commands")
 		return ProjectResources{}, err
 	}
 
@@ -925,7 +926,7 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 	data_properties := make(map[uuid.UUID][]Property)
 	query_data_properties :=
 		`SELECT _data, _key, _type, value FROM data_property_
-	WHERE _data=ANY($1)`
+		WHERE _data=ANY($1)`
 	rows, _ = s.db.Conn.Query(s.ctx, query_data_properties, data_ids)
 	data_property_rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[PropertyRx])
 	for _, rx := range data_property_rxs {

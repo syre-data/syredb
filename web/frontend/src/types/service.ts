@@ -136,9 +136,13 @@ export interface DataTypeFiles {
   Active: boolean;
   Sources: DataTypeFilesSourceRx[];
 }
+export type UserOriginType = string;
+export const UserOriginWebClient: UserOriginType = "web_client";
+export const UserOriginOther: UserOriginType = "other";
 export type DataCreator = any;
 export interface DataCreatorUser {
   Id: uuid.UUIDTypes;
+  OriginType: UserOriginType;
   Origin: uuid.UUIDTypes;
 }
 export interface DataCreatorUserJson {
@@ -163,6 +167,7 @@ export interface DataCreatorUserRx {
 export interface DataCreatorTransformRx {
   Data: uuid.UUIDTypes;
   Creator: uuid.UUIDTypes;
+  Revision: number /* int */;
 }
 export interface DataTypeResources {
   DataCount: number /* int */;
@@ -276,10 +281,22 @@ export interface DataOriginRx {
   Description: string;
   Active: boolean;
 }
+export interface DataOriginTypeRx {
+  Id: uuid.UUIDTypes;
+  Type: uuid.UUIDTypes;
+}
+export interface DataOrigin {
+  Id: uuid.UUIDTypes;
+  Label: string;
+  Description: string;
+  Active: boolean;
+  DataTypes: any /* uuid.UUIDs */;
+}
 export interface DataOriginCreate {
   Label: string;
   Description: string;
   Active: boolean;
+  DataTypes: any /* uuid.UUIDs */;
 }
 /**
  * DataValues represents the actual data stored.
@@ -405,7 +422,12 @@ export interface DataCreateValuesSources {
 export const ArgsOffset = 1;
 export const ArgsPerRowSingle = 2;
 export const ArgsPerRowMultiple = 3;
+export interface WebClientOriginRx {
+  Data: uuid.UUIDTypes;
+  Origin: uuid.UUIDTypes;
+}
 export const FIELDS = 3;
+export const FIELDS_WEB_CLIENT = 2;
 export interface DataRxUpdate {
   Visibility: Visibility;
 }

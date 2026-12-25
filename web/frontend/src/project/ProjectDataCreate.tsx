@@ -39,6 +39,7 @@ import {
     ValueTypeUint,
     VisibilityPrivate,
     type DataNoteCreate,
+    type DataOriginRx,
     type DataSchema,
     type DataSchemaField,
     type DataSchemaResources,
@@ -52,7 +53,7 @@ import {
     type Visibility,
 } from "@/types";
 import { useForm, useSelector } from "@tanstack/react-form";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import classNames from "classnames";
 import {
     Suspense,
@@ -100,15 +101,56 @@ interface ProjectDataCreateProps {
     projectId: UUIDTypes;
 }
 function ProjectDataCreate({ projectId }: ProjectDataCreateProps) {
-    const { data: data_types } = useSuspenseQuery({
+    const { data: dataTypes } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DATA_TYPES],
         queryFn: dataService.dataTypesGetAll,
     });
-    const { data: project_resources } = useSuspenseQuery({
+    const { data: projectResources } = useSuspenseQuery({
         queryKey: [QUERY_KEY_PROJECT_RESOURCES, projectId],
         queryFn: async () => await projectService.projectResources(projectId),
     });
     const navigate = useNavigate();
+
+    const [dataTypeSchemas, setDataTypeSchemas] = useState<
+        Map<string, DataSchemaResources>
+    >(new Map());
+    const dataSchemas = new Map<string, DataSchema>();
+    for (const [key, resource] of dataTypeSchemas) {
+        dataSchemas.set(key, resource.DataSchema);
+    }
+    function cacheDataTypeSchema(
+        dtype: UUIDTypes,
+        schema: DataSchemaResources,
+    ) {
+        setDataTypeSchemas(
+            new Map(dataTypeSchemas.set(uuidToString(dtype), schema)),
+        );
+    }
+
+    const form = useFormProjectData(projectId, dataTypes, dataSchemas);
+
+    const projectLabels = projectResources.Data.map(
+        (data) => data.Label,
+    ).filter((label) => label !== undefined && label !== null);
+
+    function createNewDatum(e: MouseEvent<HTMLButtonElement>) {
+        if (e.button !== MouseButton.Primary) {
+            return;
+        }
+
+        form.pushFieldValue("data", {
+            type: undefined,
+            origin: undefined,
+            timestamp: new Date(),
+            visibility: VisibilityPrivate,
+            properties: [],
+            notes: [],
+            valuesSingle: new Array(),
+            valuesMultiple: new Array(),
+            sources: new Array(),
+            projectLabel: undefined,
+        } as DataIngest);
+    }
 
     function cancel(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
@@ -118,13 +160,23 @@ function ProjectDataCreate({ projectId }: ProjectDataCreateProps) {
         navigate(-1);
     }
 
-    const project_labels = project_resources.Data.map(
-        (data) => data.Label,
-    ).filter((label) => label !== undefined && label !== null);
     return (
         <div>
             <div className="px-4 pt-2 flex justify-between">
-                <h2 className="title">Create project data</h2>
+                <div className="flex gap-2 items-center">
+                    <h1 className="title">Create project data</h1>
+                    <div>
+                        <button
+                            type="button"
+                            className="flex gap-1 items-center px-4 rounded-full bg-primary-600 dark:bg-primary-700 cursor-pointer"
+                            title="Add another data"
+                            onMouseDown={createNewDatum}
+                        >
+                            <Icon.Plus className="inline" />
+                            Add another data
+                        </button>
+                    </div>
+                </div>
                 <div>
                     <button
                         type="button"
@@ -136,9 +188,10 @@ function ProjectDataCreate({ projectId }: ProjectDataCreateProps) {
                 </div>
             </div>
             <ProjectData
-                project={projectId}
-                dataTypes={data_types}
-                projectLabels={project_labels}
+                form={form}
+                dataTypes={dataTypes}
+                projectLabels={projectLabels}
+                cacheDataTypeSchema={cacheDataTypeSchema}
             />
         </div>
     );
@@ -158,6 +211,7 @@ interface DataSourceCreate {
 
 interface DataIngest {
     type?: UUIDTypes;
+    origin?: UUIDTypes;
     timestamp: Date;
     visibility: Visibility;
     properties: PropertyCreate[];
@@ -165,7 +219,7 @@ interface DataIngest {
     valuesSingle: any[];
     valuesMultiple: any[][];
     sources: DataSourceCreate[];
-    projectLabel: string;
+    projectLabel?: string;
 }
 
 function prepareData(
@@ -175,7 +229,7 @@ function prepareData(
 ): {
     ingest: DataIngestServer[];
     labels: string[];
-    files: Map<string, File | File[]>;
+    files: Map<string, File | FileList>;
 } {
     const out = {
         ingest: new Array<DataIngestServer>(values.length),
@@ -266,24 +320,6 @@ function prepareDataFiles(
         const key = `data[${idx}].source[${source.id}]`;
         out.sources.set(uuidToString(source.id), key);
         out.files.set(key, source.source);
-        // switch (source.cardinality) {
-        //     case DataSourceCardinalitySingle:
-        //         break;
-        //     case DataSourceCardinalityMultiple:
-        //         const sourceList = source.source as FileList;
-        //         const smap = new Array(sourceList.length);
-        //         for (let sdx = 0; sdx < sourceList.length; sdx++) {
-        //             const skey = key + `[${sdx}]`;
-        //             smap[sdx] = skey;
-        //             out.files.set(skey, sourceList.item(sdx));
-        //         }
-        //         out.sources.set(uuidToString(source.id), smap);
-        //         break;
-        //     default:
-        //         throw new Error(
-        //             `invalid data source cardinality ${source.cardinality}`,
-        //         );
-        // }
     }
 
     return out;
@@ -292,23 +328,42 @@ function prepareDataFiles(
 // @throws Property key or value is empty.
 function prepareDataProperties(properties: PropertyCreate[]): Property[] {
     return properties
-        .filter(
-            (property) => property.key.trim() !== "" && property.value !== "",
-        )
+        .filter((property) => {
+            if (property.key.trim() !== "") {
+                return true;
+            }
+            if (typeof property.value !== "string") {
+                return true;
+            }
+            if (property.value !== "") {
+                return true;
+            }
+
+            return false;
+        })
         .map((property) => {
             const key = property.key.trim();
-            if (!key) {
-                throw new Error("Property does not have key");
-            }
-            if (!property.value) {
+            if (property.value === undefined) {
                 throw new Error("Property does not have value");
             }
 
             let value;
-            try {
-                value = stringToPropertyValue(property.value, property.type);
-            } catch (err) {
-                throw new Error(`property ${property.key}: ${err}`);
+            switch (typeof property.value) {
+                case "string":
+                    try {
+                        value = stringToPropertyValue(
+                            property.value,
+                            property.type,
+                        );
+                    } catch (err) {
+                        throw new Error(`property ${property.key}: ${err}`);
+                    }
+                    break;
+                case "boolean":
+                    value = property.value;
+                    break;
+                default:
+                    throw new Error("Unhandled property value type");
             }
 
             return {
@@ -405,15 +460,17 @@ function prepareDataTableMultiple(
 
 function useFormProjectData(
     project: UUIDTypes,
-    data_types: DataType[],
+    dataTypes: DataType[],
     dataSchemas: Map<string, DataSchema>,
 ) {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     return useForm({
         defaultValues: {
             data: [
                 {
                     type: undefined,
+                    origin: undefined,
                     timestamp: new Date(),
                     visibility: VisibilityPrivate,
                     properties: [],
@@ -421,7 +478,7 @@ function useFormProjectData(
                     valuesSingle: new Array(),
                     valuesMultiple: new Array(),
                     sources: new Array(),
-                    projectLabel: "",
+                    projectLabel: undefined,
                 } as DataIngest,
             ],
         },
@@ -430,12 +487,18 @@ function useFormProjectData(
                 ingest,
                 labels,
                 files: fileMap,
-            } = prepareData(value.data, data_types, dataSchemas);
+            } = prepareData(value.data, dataTypes, dataSchemas);
 
             const files = Array.from(fileMap.entries());
             await dataService
                 .projectDataCreate(project, ingest, labels, files)
                 .then((_) => {
+                    queryClient.invalidateQueries({
+                        queryKey: [
+                            QUERY_KEY_PROJECT_RESOURCES,
+                            uuidToString(project),
+                        ],
+                    });
                     toast.success("Data created");
                     navigate(-1);
                 })
@@ -449,47 +512,20 @@ function useFormProjectData(
 type ProjectDataFormApi = ReturnType<typeof useFormProjectData>;
 
 interface ProjectDataProps {
-    project: UUIDTypes;
+    form: ProjectDataFormApi;
     dataTypes: DataType[];
     projectLabels: string[];
-}
-function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
-    const [dataTypeSchemas, setDataTypeSchemas] = useState<
-        Map<string, DataSchemaResources>
-    >(new Map());
-    const dataSchemas = new Map<string, DataSchema>();
-    for (const [key, resource] of dataTypeSchemas) {
-        dataSchemas.set(key, resource.DataSchema);
-    }
-    const form = useFormProjectData(project, dataTypes, dataSchemas);
-
-    function createNewDatum(e: MouseEvent<HTMLButtonElement>) {
-        if (e.button !== MouseButton.Primary) {
-            return;
-        }
-
-        form.pushFieldValue("data", {
-            type: undefined,
-            timestamp: new Date(),
-            visibility: VisibilityPrivate,
-            properties: [],
-            notes: [],
-            valuesSingle: new Array(),
-            valuesMultiple: new Array(),
-            sources: new Array(),
-            projectLabel: undefined,
-        } as DataIngest);
-    }
-
-    function cacheDataTypeSchema(
+    cacheDataTypeSchema: (
         data_type: UUIDTypes,
         schema: DataSchemaResources,
-    ) {
-        setDataTypeSchemas(
-            new Map(dataTypeSchemas.set(uuidToString(data_type), schema)),
-        );
-    }
-
+    ) => void;
+}
+function ProjectData({
+    form,
+    dataTypes,
+    projectLabels,
+    cacheDataTypeSchema,
+}: ProjectDataProps) {
     async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
         await form.handleSubmit();
@@ -498,7 +534,7 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
     return (
         <form className="pt-2 flex flex-col gap-2" onSubmit={onSubmit}>
             <div className="flex flex-col gap-2">
-                <ol className="list-decimal space-y-8">
+                <ol className="list-decimal space-y-4 divide-y">
                     <form.ArrayField name="data">
                         {(data) => {
                             return data.value.map((_datum, idx) => (
@@ -514,16 +550,6 @@ function ProjectData({ project, dataTypes, projectLabels }: ProjectDataProps) {
                         }}
                     </form.ArrayField>
                 </ol>
-                <div className="px-4">
-                    <button
-                        type="button"
-                        className="btn-cmd"
-                        title="Add another data"
-                        onMouseDown={createNewDatum}
-                    >
-                        <Icon.Plus />
-                    </button>
-                </div>
             </div>
             <div className="px-4">
                 <form.Subscribe selector={(state) => state.canSubmit}>
@@ -588,9 +614,9 @@ function ProjectDataItem({
     );
     const now = timestampToString(new Date());
     return (
-        <li className="px-4 pb-2 group">
+        <li className="px-4 pb-4 group">
             <div className="flex flex-col gap-2">
-                <div className="flex gap-2">
+                <div className="flex gap-2 items-center">
                     <div>
                         <form.Field
                             name={`data[${idx}].projectLabel`}
@@ -657,7 +683,7 @@ function ProjectDataItem({
                             type="button"
                             className="btn-cmd"
                             onMouseDown={remove}
-                            title="Remove"
+                            title="Remove data"
                             disabled={!canRemove}
                         >
                             <Icon.Minus />
@@ -1566,7 +1592,6 @@ interface DatumPropertiesItemProps {
     pdx: number;
 }
 function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
-    const [nativeError, setNativeError] = useState<string>("");
     function remove(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
             return;
@@ -1713,29 +1738,10 @@ function DatumPropertiesItem({ form, idx, pdx }: DatumPropertiesItemProps) {
                                                     }
                                                     field.handleChange(value);
                                                 }}
-                                                onInput={(e) =>
-                                                    setNativeError(
-                                                        e.target
-                                                            .validationMessage,
-                                                    )
-                                                }
                                             />
-                                            {field.meta.isValid ? (
-                                                nativeError === "" ? null : (
-                                                    <div className="text-sm">
-                                                        {nativeError}
-                                                    </div>
-                                                )
-                                            ) : (
-                                                <div className="text-sm">
-                                                    {field.errors
-                                                        .map(
-                                                            (error) =>
-                                                                error.message,
-                                                        )
-                                                        .join(", ")}
-                                                </div>
-                                            )}
+                                            <FormInputError
+                                                errors={field.errors}
+                                            />
                                         </div>
                                     );
                                 }}
