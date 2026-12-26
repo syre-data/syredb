@@ -53,6 +53,7 @@ import { RxText } from "react-icons/rx";
 import { PiNotebookLight, PiTagSimple } from "react-icons/pi";
 import { GoFile, GoShieldCheck } from "react-icons/go";
 import { VscKey } from "react-icons/vsc";
+import { SiLineageos } from "react-icons/si";
 
 export default {
     ArrowBack: IoIosArrowRoundBack,
@@ -85,6 +86,7 @@ export default {
     Home: IoMdHome,
     Key: VscKey,
     LeftArrow: FaArrowLeft,
+    Lineage: SiLineageos,
     LocationPin: FaLocationPin,
     Lock: BiSolidLock,
     Logout: IoIosLogOut,

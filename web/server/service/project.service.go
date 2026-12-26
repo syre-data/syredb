@@ -709,7 +709,7 @@ func (s *ProjectService) ProjectResources(
 		}
 	}
 
-	origins, err := s.data_service.DataOriginRxsByIds(data_origin_ids)
+	origins, err := s.data_service.DataOriginRxsById(data_origin_ids)
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -794,6 +794,16 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 	project_id uuid.UUID,
 	data_ids uuid.UUIDs,
 ) ([]ProjectDataInfo, error) {
+	origin_web_client, valid, err := s.data_service.DataOriginByLabel(DATA_ORIGIN_WEB_CLIENT_LABEL)
+	if err != nil || !valid {
+		// NB: web client data origin should always exist
+		// if not, something has gone wrong with the database state
+		s.logger.With(
+			"error", err,
+		).Error("could not get web client data origin")
+		return nil, err
+	}
+
 	info := make([]ProjectDataInfo, len(data_ids))
 	for idx, data_id := range data_ids {
 		info[idx].Id = data_id
@@ -843,17 +853,24 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 		}
 	}
 
+	// origin_web_client_data := make([]int, 0)
 	query_creator_user :=
-		`SELECT _data, _creator, _origin FROM data_creator_user_ 
-		WHERE _data=ANY($1)`
+		`SELECT c._data, c._creator, c._origin, w._origin
+		FROM data_creator_user_ c 
+		LEFT JOIN data_origin_web_client_ w ON c._data=w._data
+		WHERE c._data=ANY($1)`
 	rows, _ = s.db.Conn.Query(s.ctx, query_creator_user, creator_user_ids)
 	for rows.Next() {
 		var data_id uuid.UUID
 		var creator_id uuid.UUID
 		var origin_id uuid.UUID
-		err := rows.Scan(&data_id, &creator_id, &origin_id)
+		var origin_wc uuid.UUID
+		err := rows.Scan(&data_id, &creator_id, &origin_id, &origin_wc)
 		if err != nil {
-			s.logger.With("error", err).Error("could not get data creator")
+			s.logger.With(
+				"error", err,
+				"data", creator_user_ids,
+			).Error("could not get data creator")
 			return nil, err
 		}
 
@@ -865,7 +882,30 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 			panic("could not find data")
 		}
 
-		info[data_info_idx].Creator = DataCreatorUser{Id: creator_id, Origin: origin_id}
+		if origin_id == origin_web_client.Id {
+			if origin_wc == uuid.Nil {
+				s.logger.With(
+					"data", data_id,
+				).Info("data created via web client does not have addition origin set")
+				info[data_info_idx].Creator = DataCreatorUser{
+					Id:         creator_id,
+					OriginType: UserOriginWebClient,
+					Origin:     origin_id,
+				}
+			} else {
+				info[data_info_idx].Creator = DataCreatorUser{
+					Id:         creator_id,
+					OriginType: UserOriginWebClient,
+					Origin:     origin_wc,
+				}
+			}
+		} else {
+			info[data_info_idx].Creator = DataCreatorUser{
+				Id:         creator_id,
+				OriginType: UserOriginDirect,
+				Origin:     origin_id,
+			}
+		}
 	}
 
 	query_creator_transform :=

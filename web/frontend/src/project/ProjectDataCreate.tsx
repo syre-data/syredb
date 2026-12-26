@@ -1,5 +1,8 @@
+import { Context } from "@/AppStateContext";
 import {
+    hasDbPermission,
     MouseButton,
+    QUERY_KEY_DATA_ORIGINS,
     QUERY_KEY_DATA_SCHEMA_RESOURCES,
     QUERY_KEY_DATA_TYPES,
     QUERY_KEY_PROJECT_RESOURCES,
@@ -31,6 +34,8 @@ import {
     DataSourceCardinalitySingle,
     DataStorageFiles,
     DataStorageTable,
+    DbPermissionDataOriginCreate,
+    DbPermissionDataOriginModify,
     PropertyTypeBool,
     PropertyTypeString,
     ValueTypeBoolean,
@@ -39,7 +44,7 @@ import {
     ValueTypeUint,
     VisibilityPrivate,
     type DataNoteCreate,
-    type DataOriginRx,
+    type DataOrigin,
     type DataSchema,
     type DataSchemaField,
     type DataSchemaResources,
@@ -58,6 +63,7 @@ import classNames from "classnames";
 import {
     Suspense,
     useCallback,
+    useContext,
     useEffect,
     useRef,
     useState,
@@ -67,7 +73,7 @@ import {
     type SubmitEvent,
 } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
-import { redirect, useNavigate, useParams } from "react-router";
+import { Link, redirect, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { type UUIDTypes } from "uuid";
 
@@ -108,6 +114,10 @@ function ProjectDataCreate({ projectId }: ProjectDataCreateProps) {
     const { data: projectResources } = useSuspenseQuery({
         queryKey: [QUERY_KEY_PROJECT_RESOURCES, projectId],
         queryFn: async () => await projectService.projectResources(projectId),
+    });
+    const { data: dataOrigins } = useSuspenseQuery({
+        queryKey: [QUERY_KEY_DATA_ORIGINS],
+        queryFn: dataService.dataOrigins,
     });
     const navigate = useNavigate();
 
@@ -190,6 +200,7 @@ function ProjectDataCreate({ projectId }: ProjectDataCreateProps) {
             <ProjectData
                 form={form}
                 dataTypes={dataTypes}
+                dataOrigins={dataOrigins}
                 projectLabels={projectLabels}
                 cacheDataTypeSchema={cacheDataTypeSchema}
             />
@@ -239,8 +250,11 @@ function prepareData(
 
     for (const idx in values) {
         const data = values[idx]!;
-        if (!data.type) {
+        if (data.type === undefined) {
             continue;
+        }
+        if (data.origin === undefined) {
+            throw new Error("Origin must be defined");
         }
 
         out.labels[idx] = data.projectLabel ? data.projectLabel.trim() : "";
@@ -293,6 +307,7 @@ function prepareData(
 
         out.ingest[idx] = {
             Type: data.type,
+            Origin: data.origin!,
             Timestamp: data.timestamp,
             Visibility: data.visibility,
             Properties: properties,
@@ -514,6 +529,7 @@ type ProjectDataFormApi = ReturnType<typeof useFormProjectData>;
 interface ProjectDataProps {
     form: ProjectDataFormApi;
     dataTypes: DataType[];
+    dataOrigins: DataOrigin[];
     projectLabels: string[];
     cacheDataTypeSchema: (
         data_type: UUIDTypes,
@@ -523,6 +539,7 @@ interface ProjectDataProps {
 function ProjectData({
     form,
     dataTypes,
+    dataOrigins,
     projectLabels,
     cacheDataTypeSchema,
 }: ProjectDataProps) {
@@ -543,6 +560,7 @@ function ProjectData({
                                     form={form}
                                     idx={idx}
                                     dataTypes={dataTypes}
+                                    dataOrigins={dataOrigins}
                                     projectLabels={projectLabels}
                                     cacheDataTypeSchema={cacheDataTypeSchema}
                                 />
@@ -552,14 +570,16 @@ function ProjectData({
                 </ol>
             </div>
             <div className="px-4">
-                <form.Subscribe selector={(state) => state.canSubmit}>
-                    {(canSubmit) => (
+                <form.Subscribe
+                    selector={(state) => [state.canSubmit, state.isSubmitting]}
+                >
+                    {([canSubmit, isSubmitting]) => (
                         <button
                             type="submit"
                             className="btn-submit"
                             disabled={!canSubmit}
                         >
-                            Create data
+                            {isSubmitting ? "Saving" : "Create data"}
                         </button>
                     )}
                 </form.Subscribe>
@@ -572,6 +592,7 @@ interface ProjectDataItemProps {
     form: ProjectDataFormApi;
     idx: number;
     dataTypes: DataType[];
+    dataOrigins: DataOrigin[];
     projectLabels: string[];
     cacheDataTypeSchema: (
         data_type: UUIDTypes,
@@ -582,6 +603,7 @@ function ProjectDataItem({
     form,
     idx,
     dataTypes,
+    dataOrigins,
     projectLabels,
     cacheDataTypeSchema,
 }: ProjectDataItemProps) {
@@ -603,10 +625,13 @@ function ProjectDataItem({
         form.setFieldValue(`data[${idx}].type`, data_type.Id);
     }
 
-    const datumType = useSelector(form.atom, (state) => {
+    const dataType = useSelector(form.atom, (state) => {
         return dataTypes.find(
-            (dtype) => dtype.Id === state.values.data[idx]?.type,
+            (dtype) => dtype.Id === state.values.data[idx]!.type,
         );
+    });
+    const dataOriginSelected = useSelector(form.atom, (state) => {
+        return state.values.data[idx]!.origin !== undefined;
     });
     const canRemove = useSelector(
         form.atom,
@@ -769,20 +794,149 @@ function ProjectDataItem({
                         }}
                     </form.Field>
                 </div>
-                {datumType === undefined ? null : (
+                {dataType !== undefined && (
                     <>
-                        <DatumStorage
+                        <DataOrigin
                             form={form}
                             idx={idx}
-                            dataType={datumType}
-                            cacheDataTypeSchema={cacheDataTypeSchema}
+                            dataType={dataType.Id}
+                            dataOrigins={dataOrigins}
                         />
-                        <DatumProperties form={form} idx={idx} />
-                        <DatumNotes form={form} idx={idx} />
+                        {dataOriginSelected && (
+                            <DatumValues
+                                form={form}
+                                idx={idx}
+                                dataType={dataType}
+                                dataOrigins={dataOrigins}
+                                cacheDataTypeSchema={cacheDataTypeSchema}
+                            />
+                        )}
                     </>
                 )}
             </div>
         </li>
+    );
+}
+
+interface DataOriginProps {
+    form: ProjectDataFormApi;
+    idx: number;
+    dataType: UUIDTypes;
+    dataOrigins: DataOrigin[];
+}
+function DataOrigin({ form, idx, dataType, dataOrigins }: DataOriginProps) {
+    const ctx = useContext(Context);
+    const typeOrigins = dataOrigins.filter(
+        (origin) => origin.Active && origin.DataTypes.includes(dataType),
+    );
+
+    if (typeOrigins.length === 0) {
+        const canCreateOrigins = hasDbPermission(
+            DbPermissionDataOriginCreate,
+            ctx.user.DbPermissions,
+        );
+        const canModifyOrigins = hasDbPermission(
+            DbPermissionDataOriginModify,
+            ctx.user.DbPermissions,
+        );
+        let cta = null;
+        if (canCreateOrigins && canModifyOrigins) {
+            cta = (
+                <p>
+                    You can{" "}
+                    <Link to="/data-origin/create" className="underline">
+                        create a new data origin
+                    </Link>{" "}
+                    for the type or{" "}
+                    <Link to="/data-origins" className="underline">
+                        add it to an existing one
+                    </Link>{" "}
+                    to fix this.
+                </p>
+            );
+        } else if (canCreateOrigins) {
+            cta = (
+                <p>
+                    You can{" "}
+                    <Link to="/data-origin/create" className="underline">
+                        create a new data origin
+                    </Link>{" "}
+                    for the type to fix this.
+                </p>
+            );
+        } else if (canModifyOrigins) {
+            cta = (
+                <p>
+                    You can{" "}
+                    <Link to="/data-origins" className="underline">
+                        add it to an existing data origin
+                    </Link>{" "}
+                    to fix this.
+                </p>
+            );
+        }
+        return (
+            <div>
+                <p>No origins exist for this data type.</p> {cta}
+            </div>
+        );
+    } else {
+        return (
+            <form.Field name={`data[${idx}].origin`}>
+                {(field) => (
+                    <select
+                        className="input-basic dark:text-white"
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        required
+                    >
+                        <option className="text-secondary" disabled selected>
+                            Origin
+                        </option>
+                        {typeOrigins.map((origin) => (
+                            <option
+                                key={uuidToString(origin.Id)}
+                                value={uuidToString(origin.Id)}
+                            >
+                                {origin.Label}
+                            </option>
+                        ))}
+                    </select>
+                )}
+            </form.Field>
+        );
+    }
+}
+
+interface DatumValuesProps {
+    form: ProjectDataFormApi;
+    idx: number;
+    dataType: UUIDTypes;
+    dataOrigins: DataOrigin[];
+    cacheDataTypeSchema: (
+        data_type: UUIDTypes,
+        schema: DataSchemaResources,
+    ) => void;
+}
+function DatumValues({
+    form,
+    idx,
+    dataType,
+    dataOrigins,
+    cacheDataTypeSchema,
+}: DatumValuesProps) {
+    return (
+        <ErrorBoundary FallbackComponent={DatumStorageError}>
+            <Suspense>
+                <DatumStorage
+                    form={form}
+                    idx={idx}
+                    dataType={dataType}
+                    cacheDataTypeSchema={cacheDataTypeSchema}
+                />
+                <DatumProperties form={form} idx={idx} />
+                <DatumNotes form={form} idx={idx} />
+            </Suspense>
+        </ErrorBoundary>
     );
 }
 
@@ -804,16 +958,12 @@ function DatumStorage({
     switch (dataType.Storage) {
         case DataStorageTable:
             return (
-                <ErrorBoundary FallbackComponent={DatumStorageError}>
-                    <Suspense>
-                        <DatumStorageTable
-                            form={form}
-                            idx={idx}
-                            dataType={dataType}
-                            cacheDataTypeSchema={cacheDataTypeSchema}
-                        />
-                    </Suspense>
-                </ErrorBoundary>
+                <DatumStorageTable
+                    form={form}
+                    idx={idx}
+                    dataType={dataType}
+                    cacheDataTypeSchema={cacheDataTypeSchema}
+                />
             );
         case DataStorageFiles:
             return (

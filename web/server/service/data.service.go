@@ -198,7 +198,7 @@ type UserOriginType string
 
 const (
 	UserOriginWebClient UserOriginType = "web_client"
-	UserOriginOther     UserOriginType = "other"
+	UserOriginDirect    UserOriginType = "other"
 )
 
 func (t DataTypeFiles) DataStorage() DataStorage {
@@ -220,16 +220,18 @@ func (t DataCreatorUser) Type() DataCreatorType {
 }
 
 type DataCreatorUserJson struct {
-	Type   DataCreatorType `json:"_type"`
-	Id     uuid.UUID       `json:"id"`
-	Origin uuid.UUID       `json:"origin"`
+	Type       DataCreatorType `json:"_type"`
+	Id         uuid.UUID       `json:"id"`
+	OriginType UserOriginType  `json:"originType"`
+	Origin     uuid.UUID       `json:"origin"`
 }
 
 func (c DataCreatorUser) MarshalJSON() ([]byte, error) {
 	r := DataCreatorUserJson{
-		Type:   c.Type(),
-		Id:     c.Id,
-		Origin: c.Origin,
+		Type:       c.Type(),
+		Id:         c.Id,
+		OriginType: c.OriginType,
+		Origin:     c.Origin,
 	}
 
 	return json.Marshal(r)
@@ -245,7 +247,7 @@ func (c *DataCreatorUser) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("invalid data creator type %q: expected %q", r.Type, c.Type())
 	}
 
-	*c = DataCreatorUser{Id: r.Id, Origin: r.Origin}
+	*c = DataCreatorUser{Id: r.Id, OriginType: r.OriginType, Origin: r.Origin}
 	return nil
 }
 
@@ -2057,7 +2059,7 @@ func (s *DataService) DataOriginWebClient() (DataOriginRx, error) {
 // First return value is the data origin, if valid.
 // Second return value is whether the data origin is valid. i.e. If it was found.
 // Third return value is any error.
-func (s *DataService) DataOriginRxsByIds(ids uuid.UUIDs) ([]DataOriginRx, error) {
+func (s *DataService) DataOriginRxsById(ids uuid.UUIDs) ([]DataOriginRx, error) {
 	query :=
 		`SELECT _id, label, description, active FROM data_origin_
 		WHERE _id=ANY($1)`
@@ -4343,7 +4345,7 @@ func (s *DataService) dataCreatePermissions(
 	return nil
 }
 
-type WebClientOriginRx struct {
+type DataOriginWebClientRx struct {
 	Data   uuid.UUID
 	Origin uuid.UUID
 }
@@ -4366,7 +4368,7 @@ func (s *DataService) dataCreateCreatorUser(
 		return err
 	}
 
-	web_client_origins := make([]WebClientOriginRx, 0)
+	web_client_origins := make([]DataOriginWebClientRx, 0)
 	var query strings.Builder
 	args := make([]any, len(data_ids)*FIELDS)
 	query.WriteString(
@@ -4390,14 +4392,12 @@ func (s *DataService) dataCreateCreatorUser(
 
 		args[idx_data] = data_ids[idx]
 		args[idx_creator] = datum.Creator.Id
-
 		switch datum.Creator.OriginType {
-
-		case UserOriginOther:
+		case UserOriginDirect:
 			args[idx_origin] = datum.Creator.Origin
 		case UserOriginWebClient:
-			args[idx_origin] = origin_web_client
-			web_client_origins = append(web_client_origins, WebClientOriginRx{
+			args[idx_origin] = origin_web_client.Id
+			web_client_origins = append(web_client_origins, DataOriginWebClientRx{
 				Data:   data_ids[idx],
 				Origin: datum.Creator.Origin,
 			})
@@ -4420,7 +4420,7 @@ func (s *DataService) dataCreateCreatorUser(
 
 	var query_web_client strings.Builder
 	args_web_client := make([]any, len(data_ids)*FIELDS_WEB_CLIENT)
-	query.WriteString(
+	query_web_client.WriteString(
 		`INSERT INTO data_origin_web_client_ (_data, _origin) VALUES `,
 	)
 	for idx, origin := range web_client_origins {

@@ -3146,7 +3146,7 @@ func (h *DataHandler) OrphanedData(c *echo.Context) error {
 		}
 	}
 
-	origins, err := h.data_service.DataOriginRxsByIds(origin_ids)
+	origins, err := h.data_service.DataOriginRxsById(origin_ids)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -4038,7 +4038,7 @@ func (h *DataHandler) DataGetRecent(c *echo.Context) error {
 		}
 	}
 
-	origins, err := h.data_service.DataOriginRxsByIds(origin_ids)
+	origins, err := h.data_service.DataOriginRxsById(origin_ids)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -4894,7 +4894,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		data_rows[idx].Creator = creator
 	}
 
-	origins, err := h.data_service.DataOriginRxsByIds(data_origin_ids)
+	origins, err := h.data_service.DataOriginRxsById(data_origin_ids)
 	if err != nil {
 		c.Logger().With(
 			"error", err,

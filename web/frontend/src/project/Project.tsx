@@ -31,6 +31,7 @@ import classNames from "classnames";
 import React, {
     Suspense,
     useContext,
+    useEffect,
     useState,
     type ComponentProps,
     type MouseEvent,
@@ -321,6 +322,42 @@ function ProjectData({
 }: ProjectDataProps) {
     const ctx = useContext(Context);
     const [dataFilter, setDataFilter] = useState<null | uuid.UUIDTypes[]>(null);
+    const [highlightedData, setHighlightedData] = useState<{
+        id: uuid.UUIDTypes;
+    } | null>(null);
+
+    useEffect(() => {
+        if (!highlightedData) {
+            return;
+        }
+
+        const timeout = window.setTimeout(
+            () => setHighlightedData(null),
+            2500,
+        );
+        return () => window.clearTimeout(timeout);
+    }, [highlightedData]);
+
+    function navigateToData(id: uuid.UUIDTypes) {
+        setHighlightedData({ id });
+        const rowId = `data-${uuidToString(id)}`;
+        const row = document.getElementById(rowId);
+        if (row) {
+            row.scrollIntoView({ behavior: "smooth", block: "center" });
+            return;
+        }
+
+        setDataFilter(null);
+        window.requestAnimationFrame(() => {
+            const target = document.getElementById(rowId);
+            if (!target) {
+                toast.error("Could not find data row");
+                return;
+            }
+            target.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+    }
+
     const params = new URLSearchParams();
     params.append("project", uuidToString(projectId));
     const download = `/resource/project/data?${params}`;
@@ -397,6 +434,8 @@ function ProjectData({
                         transforms={transforms}
                         transformCmds={transformCmds}
                         filter={dataFilter}
+                        onNavigateToData={navigateToData}
+                        highlightedDataId={highlightedData?.id ?? null}
                     />
                 </div>
             )}

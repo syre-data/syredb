@@ -425,6 +425,7 @@ function dataSchemaResourcesGet(
 // + `Sources` keys should be UUIDs
 export interface DataIngest {
     Type: uuid.UUIDTypes;
+    Origin: uuid.UUIDTypes;
     Timestamp: Date;
     Visibility: types.Visibility;
     Properties: types.Property[];

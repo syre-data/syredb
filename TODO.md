@@ -1,6 +1,5 @@
-[ ] `_web_portal_origin_` table to select origin of data created via the web portal.
 [ ] Create data outside project: `DataCreate`.
-[ ] Insert table data when manually adding row breaks.
+[ ] Insert project data when manually adding row breaks.
 [ ] Edit data type.
 [ ] Projet data table properties do not update when new property is added by a new project data.
 [ ] Style data type transform create form.
@@ -18,6 +17,7 @@
 [ ] Project state: `active`, `archived`.
 [ ] Project and data visibility: add `Open` which allows non-registered users to view.
 [ ] Handle race condition on updates.
+[x] `_web_portal_origin_` table to select origin of data created via the web portal.
 [x] Boolean data properties are always false.
 [x] Project page: Select individual data for download.
 [x] Show shape of schema when inserting data (e.g. in data creation).

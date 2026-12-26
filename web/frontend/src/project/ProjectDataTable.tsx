@@ -13,6 +13,7 @@ import {
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
 import {
+    DATA_ORIGIN_WEB_CLIENT_LABEL,
     DataCreatorTypeTransform,
     DataCreatorTypeUser,
     DataSchemaCardinalityMultiple,
@@ -21,6 +22,8 @@ import {
     DataSourceCardinalitySingle,
     DataStorageFiles,
     DataStorageTable,
+    UserOriginDirect,
+    UserOriginWebClient,
     type DataCreator,
     type DataCreatorTransformJson,
     type DataCreatorUserJson,
@@ -39,6 +42,8 @@ import {
     type User,
 } from "@/types";
 import {
+    FloatingFocusManager,
+    FloatingPortal,
     flip,
     offset,
     shift,
@@ -78,7 +83,10 @@ interface ProjectDataTableMeta {
     dataTypes: DataType[];
     users: User[];
     origins: DataOriginRx[];
+    children: { [key: string]: UUIDTypes[] };
     parents: Map<UUIDTypes, UUIDTypes>;
+    navigateToData: (id: UUIDTypes) => void;
+    highlightedDataId: UUIDTypes | null;
     transforms: DataTypeTransformRx[];
     transformCmds: DataTypeTransformCmdRx[];
 }
@@ -108,10 +116,12 @@ function useTableData(
         key: string;
         kind: PropertyType;
     }[],
-    relations: { [key: string]: UUIDTypes[] },
+    children: { [key: string]: UUIDTypes[] },
     types: DataType[],
     origins: DataOriginRx[],
     users: User[],
+    navigateToData: (id: UUIDTypes) => void,
+    highlightedDataId: UUIDTypes | null,
     transforms: DataTypeTransformRx[],
     transformCmds: DataTypeTransformCmdRx[],
 ) {
@@ -313,18 +323,121 @@ function useTableData(
                         .origins as DataOriginRx[];
                     const origin = origins.find(
                         (origin) => origin.Id === uCreator.origin,
+                    )!;
+                    const originLabel = (() => {
+                        switch (uCreator.originType) {
+                            case UserOriginDirect:
+                                return origin.Label;
+                            case UserOriginWebClient:
+                                if (
+                                    origin.Label ===
+                                    DATA_ORIGIN_WEB_CLIENT_LABEL
+                                ) {
+                                    return (
+                                        <span className="text-secondary">
+                                            (web client)
+                                        </span>
+                                    );
+                                }
+                                return (
+                                    <span
+                                        title={`${origin.Label} (via the web client)`}
+                                    >
+                                        {origin.Label} *
+                                    </span>
+                                );
+                            default:
+                                console.error(uCreator);
+                                throw new Error("invalid user origin type");
+                        }
+                    })();
+                    const userData = table.options.meta!.data;
+                    const userDataById = new Map(
+                        userData.map(
+                            (item) => [uuidToString(item.Id), item] as const,
+                        ),
                     );
-                    return origin?.Label;
+                    const userChildrenByParent = table.options.meta!.children;
+                    const userChildren = (
+                        userChildrenByParent[uuidToString(row.original.Id)] ??
+                        []
+                    ).map((childId) => {
+                        const child = userDataById.get(uuidToString(childId));
+                        if (!child) {
+                            throw new Error(`invalid child ${childId}`);
+                        }
+                        return child;
+                    });
+                    return (
+                        <div className="flex gap-2 justify-between items-center">
+                            <span>{originLabel}</span>
+                            <DataLineagePopover
+                                ancestors={[]}
+                                children={userChildren}
+                                dataTypes={table.options.meta!.dataTypes}
+                                showAncestors={false}
+                                onNavigate={navigateToData}
+                            />
+                        </div>
+                    );
                 case DataCreatorTypeTransform:
                     const data = table.options.meta!.data;
+                    const childrenByParent = table.options.meta!.children;
                     const parents = table.options.meta!.parents;
                     const dataId = row.original.Id;
-                    const parentId = parents.get(dataId)!;
-                    const parent = data.find((data) => data.Id === parentId)!;
+                    const parentId = parents.get(dataId);
+                    const parent = data.find((item) => item.Id === parentId);
+                    if (parentId !== undefined && parent === undefined) {
+                        throw new Error(`invalid parent ${parentId}`);
+                    }
+                    const dataById = new Map(
+                        data.map(
+                            (item) => [uuidToString(item.Id), item] as const,
+                        ),
+                    );
+                    const ancestors: ProjectData[] = [];
+                    const visited = new Set([uuidToString(dataId)]);
+                    let ancestorId = parentId;
+                    while (ancestorId !== undefined) {
+                        const ancestorKey = uuidToString(ancestorId);
+                        if (visited.has(ancestorKey)) {
+                            throw new Error(
+                                `cycle in data lineage at ${ancestorId}`,
+                            );
+                        }
+                        visited.add(ancestorKey);
+                        const ancestorData = dataById.get(ancestorKey);
+                        if (!ancestorData) {
+                            throw new Error(`invalid ancestor ${ancestorId}`);
+                        }
+                        ancestors.push(ancestorData);
+                        ancestorId = parents.get(ancestorId);
+                    }
+                    const children = (
+                        childrenByParent[uuidToString(dataId)] ?? []
+                    ).map((childId) => {
+                        const child = dataById.get(uuidToString(childId));
+                        if (!child) {
+                            throw new Error(`invalid child ${childId}`);
+                        }
+                        return child;
+                    });
                     return (
-                        parent.Label || (
-                            <span className="text-secondary">(no label)</span>
-                        )
+                        <div className="flex justify-between items-center">
+                            <span
+                                className={classNames("block", {
+                                    "text-secondary": !parent?.Label,
+                                })}
+                            >
+                                {parent?.Label || "(no label)"}
+                            </span>
+                            <DataLineagePopover
+                                ancestors={ancestors}
+                                children={children}
+                                dataTypes={table.options.meta!.dataTypes}
+                                onNavigate={navigateToData}
+                            />
+                        </div>
                     );
             }
         },
@@ -429,9 +542,9 @@ function useTableData(
     );
 
     const parents = new Map<UUIDTypes, UUIDTypes>();
-    for (const parent in relations) {
-        const children = relations[parent]!;
-        for (const child of children) {
+    for (const parent in children) {
+        const childs = children[parent]!;
+        for (const child of childs) {
             parents.set(child, parent);
         }
     }
@@ -460,7 +573,10 @@ function useTableData(
             dataTypes: types,
             users,
             origins,
+            children,
             parents,
+            navigateToData,
+            highlightedDataId,
             transforms,
             transformCmds,
         },
@@ -468,6 +584,128 @@ function useTableData(
 
     return table;
 }
+
+interface DataLineagePopoverProps {
+    ancestors: ProjectData[];
+    children: ProjectData[];
+    dataTypes: DataType[];
+    showAncestors?: boolean;
+    onNavigate: (id: UUIDTypes) => void;
+}
+function DataLineagePopover({
+    ancestors,
+    children,
+    dataTypes,
+    showAncestors = true,
+    onNavigate,
+}: DataLineagePopoverProps) {
+    const [open, setOpen] = useState(false);
+    const { refs, floatingStyles, context } = useFloating({
+        placement: "bottom-end",
+        open,
+        onOpenChange: setOpen,
+        middleware: [offset(4), flip(), shift()],
+    });
+    const dismiss = useDismiss(context);
+    const { getReferenceProps, getFloatingProps } = useInteractions([dismiss]);
+
+    function toggle(e: MouseEvent<HTMLButtonElement>) {
+        if (e.button !== MouseButton.Primary) {
+            return;
+        }
+        setOpen((current) => !current);
+    }
+
+    function navigateToRow(e: MouseEvent<HTMLButtonElement>, id: UUIDTypes) {
+        if (e.button !== MouseButton.Primary) {
+            return;
+        }
+        onNavigate(id);
+        setOpen(false);
+    }
+
+    function renderItems(items: ProjectData[], emptyLabel: string) {
+        if (items.length === 0) {
+            return <li className="px-2 py-1 text-secondary">{emptyLabel}</li>;
+        }
+        return items.map((item) => {
+            let label = item.Label;
+            if (!label) {
+                const dataType = dataTypes.find(
+                    (type) => type.Id === item.Type,
+                );
+                if (!dataType) {
+                    throw new Error(`invalid data type ${item.Type}`);
+                }
+                label = `${dataType.Label} (${timestampToString(item.Timestamp)})`;
+            }
+
+            return (
+                <li key={uuidToString(item.Id)}>
+                    <button
+                        type="button"
+                        className="w-full rounded px-2 py-1 text-left hover:bg-primary-100 dark:hover:bg-primary-800"
+                        onClick={(e) => navigateToRow(e, item.Id)}
+                    >
+                        {label}
+                    </button>
+                </li>
+            );
+        });
+    }
+
+    return (
+        <>
+            <button
+                ref={refs.setReference}
+                type="button"
+                className={classNames(
+                    "btn-cmd invisible group-hover:visible group-focus-within:visible",
+                    { visible: open },
+                )}
+                title="Show lineage"
+                aria-label="Show data lineage"
+                aria-expanded={open}
+                {...getReferenceProps()}
+                onClick={toggle}
+            >
+                <Icon.Lineage />
+            </button>
+            {open && (
+                <FloatingPortal>
+                    <FloatingFocusManager context={context} modal={false}>
+                        <div
+                            ref={refs.setFloating}
+                            style={floatingStyles}
+                            role="dialog"
+                            aria-label="Data lineage"
+                            className="z-50 max-h-80 min-w-56 overflow-y-auto rounded border bg-white p-2 shadow-lg dark:bg-gray-800"
+                            {...getFloatingProps()}
+                        >
+                            {showAncestors && (
+                                <section>
+                                    <h3 className="px-2 py-1 font-semibold">
+                                        Ancestors
+                                    </h3>
+                                    <ul>
+                                        {renderItems(ancestors, "No ancestors")}
+                                    </ul>
+                                </section>
+                            )}
+                            <section className="mt-2">
+                                <h3 className="px-2 py-1 font-semibold">
+                                    Children
+                                </h3>
+                                <ul>{renderItems(children, "No children")}</ul>
+                            </section>
+                        </div>
+                    </FloatingFocusManager>
+                </FloatingPortal>
+            )}
+        </>
+    );
+}
+
 type useTableDataApi = ReturnType<typeof useTableData>;
 
 interface ProjectDataTableViewProps extends ComponentProps<"div"> {
@@ -480,6 +718,8 @@ interface ProjectDataTableViewProps extends ComponentProps<"div"> {
     transforms: DataTypeTransformRx[];
     transformCmds: DataTypeTransformCmdRx[];
     filter: UUIDTypes[] | null;
+    onNavigateToData: (id: UUIDTypes) => void;
+    highlightedDataId: UUIDTypes | null;
 }
 export default function ({
     projectId,
@@ -491,6 +731,8 @@ export default function ({
     transforms,
     transformCmds,
     filter,
+    onNavigateToData,
+    highlightedDataId,
     ...props
 }: ProjectDataTableViewProps) {
     const propertiesAll = data.flatMap((datum) =>
@@ -528,6 +770,8 @@ export default function ({
         types,
         origins,
         users,
+        onNavigateToData,
+        highlightedDataId,
         transforms,
         transformCmds,
     );
@@ -976,36 +1220,24 @@ function ProjectDataRow({
     className,
     ...props
 }: ProjectDataRowProps) {
-    function highlight_parent(_: MouseEvent<HTMLElement>, active: boolean) {
-        // TODO
-        const HIGHLIGHT_CLASS = ["bg-gray-200", "dark:bg-gray-800"];
-
-        const parent_elm = document.getElementById(parent?.Id)!;
-        if (active) {
-            for (const st of HIGHLIGHT_CLASS) {
-                parent_elm.classList.add(st);
-            }
-        } else {
-            for (const st of HIGHLIGHT_CLASS) {
-                parent_elm.classList.remove(st);
-            }
-        }
-    }
-
-    function goto_parent(e: MouseEvent<HTMLElement>) {
-        if (e.button !== MouseButton.Primary) {
-            return;
-        }
-
-        // TODO
-    }
-
     const data = row.original;
+    const highlightedDataId = row.table.options.meta!.highlightedDataId;
+    const isHighlighted =
+        highlightedDataId !== null &&
+        uuidToString(highlightedDataId) === uuidToString(data.Id);
     return (
         <tr
             id={`data-${data.Id}`}
             data-id={data.Id}
-            className={`group hover:bg-primary-600 ${className}`}
+            className={classNames(
+                "group transition-colors duration-300",
+                className,
+                {
+                    "bg-primary-200 dark:bg-primary-700 outline outline-primary-600 dark:outline-primary-300":
+                        isHighlighted,
+                    "hover:bg-primary-800": !isHighlighted,
+                },
+            )}
             {...props}
         >
             {row.getVisibleCells().map((cell) => {
