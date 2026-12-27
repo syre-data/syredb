@@ -53,6 +53,30 @@ const (
 	SaveDataHierarchyDataSchemaSample SaveDataHierarchy = "data_schema-sample"
 )
 
+type OrderByDataColumn string
+
+const (
+	OrderByDataColumnTimestamp  = "timestamp"
+	OrderByDataColumnDataType   = "data_type"
+	OrderByDataColumnCreator    = "creator"
+	OrderByDataColumnVisibility = "visibility"
+)
+
+func orderByDataColumnToField(col OrderByDataColumn) string {
+	switch col {
+	case OrderByDataColumnTimestamp:
+		return "timestamp"
+	case OrderByDataColumnDataType:
+		return "_type"
+	case OrderByDataColumnCreator:
+		panic("TODO: data in other table")
+	case OrderByDataColumnVisibility:
+		return "visibility"
+	default:
+		panic("invalid column key")
+	}
+}
+
 // Primary key for entities with both an id and a revision.
 type IdRevision struct {
 	Id       uuid.UUID `db:"_id"`
@@ -5665,7 +5689,7 @@ const (
 )
 
 type OrderClause struct {
-	Column    string
+	Column    OrderByDataColumn
 	Direction OrderDirection
 }
 
@@ -5680,11 +5704,7 @@ func (s *DataService) DataScan(
 	orderby []OrderClause,
 ) (uuid.UUIDs, error) {
 	var query strings.Builder
-	args := make([]any, 3+len(orderby)*2)
-	args[0] = user
-	args[1] = limit
-	args[2] = offset
-	idx_args := 3
+	args := []any{user, limit, offset}
 
 	fmt.Fprintf(
 		&query,
@@ -5702,15 +5722,18 @@ func (s *DataService) DataScan(
 				query.WriteString(", ")
 			}
 
+			direction := string(clause.Direction)
+			if direction != string(OrderDirectionAscending) &&
+				direction != string(OrderDirectionDescending) {
+				return nil, fmt.Errorf("invalid order direction %q", clause.Direction)
+			}
+
 			fmt.Fprintf(
 				&query,
-				"$%d $%d",
-				idx_args+1,
-				idx_args+2,
+				"%s %s",
+				orderByDataColumnToField(clause.Column),
+				direction,
 			)
-			args[idx_args] = clause.Column
-			args[idx_args+1] = clause.Direction
-			idx_args += 2
 		}
 	}
 	query.WriteString(" LIMIT $2 OFFSET $3")

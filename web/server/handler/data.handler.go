@@ -4691,16 +4691,17 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		OrderBy: make([]service.OrderClause, 0, 1),
 		Query:   params.Query,
 	}
+	orderbyTimestamp := false
 	for _, clause := range params.OrderBy {
 		cparams := strings.Split(clause, ":")
-		var col string
+		var col_str string
 		var dir service.OrderDirection
 		switch len(cparams) {
 		case 1:
-			col = cparams[0]
+			col_str = cparams[0]
 			dir = service.OrderDirectionAscending
 		case 2:
-			col = cparams[0]
+			col_str = cparams[0]
 			switch strings.ToLower(cparams[1]) {
 			case "asc":
 				dir = service.OrderDirectionAscending
@@ -4733,9 +4734,37 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 			})
 		}
 
+		var col service.OrderByDataColumn
+		switch col_str {
+		case service.OrderByDataColumnTimestamp:
+			col = service.OrderByDataColumnTimestamp
+		case service.OrderByDataColumnDataType:
+			col = service.OrderByDataColumnDataType
+		case service.OrderByDataColumnCreator:
+			col = service.OrderByDataColumnCreator
+		case service.OrderByDataColumnVisibility:
+			col = service.OrderByDataColumnVisibility
+		default:
+			return c.JSON(http.StatusUnprocessableEntity, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_INVALID_PAYLOAD,
+				Message:   "Invalid orderby query param",
+				Payload:   nil,
+			})
+		}
+
+		if col == service.OrderByDataColumnTimestamp {
+			orderbyTimestamp = true
+		}
 		req.OrderBy = append(req.OrderBy, service.OrderClause{
 			Column:    col,
 			Direction: dir,
+		})
+	}
+	if !orderbyTimestamp {
+		req.OrderBy = append(req.OrderBy, service.OrderClause{
+			Column:    "timestamp",
+			Direction: service.OrderDirectionDescending,
 		})
 	}
 
@@ -4771,7 +4800,13 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 				Payload:   fmt.Sprintf("{details: %v}", err),
 			})
 		}
-		data_ids, err = h.query_service.QueryDataScan(user_id, exprs, req.Limit, req.Offset, req.OrderBy)
+		data_ids, err = h.query_service.QueryDataScan(
+			user_id,
+			exprs,
+			req.Limit,
+			req.Offset,
+			req.OrderBy,
+		)
 		if err != nil {
 			c.Logger().With(
 				"error", err,
@@ -4815,8 +4850,16 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		})
 	}
 
-	data_rows := make([]DataScanRecord, len(data))
-	for idx, data_rx := range data {
+	data_rows := make([]DataScanRecord, len(data_ids))
+	for idx, id := range data_ids {
+		idx_data := slices.IndexFunc(data, func(datum service.DataRx) bool {
+			return datum.Id == id
+		})
+		if idx_data < 0 {
+			panic("invalid data")
+		}
+
+		data_rx := data[idx_data]
 		data_rows[idx] = DataScanRecord{
 			Data:       data_rx,
 			Properties: data_properties[data_rx.Id],

@@ -26,7 +26,6 @@ import {
     UserOriginWebClient,
     type DataCreator,
     type DataCreatorTransformJson,
-    type DataCreatorUser,
     type DataCreatorUserJson,
     type DataOriginRx,
     type DataScanRecord,
@@ -38,6 +37,7 @@ import {
     type DataValuesPreviewTable,
     type DataValuesPreviewTableMultiple,
     type Project,
+    type Property,
     type PropertyType,
     type SchemaFieldValues,
     type SourceFileInfo,
@@ -369,7 +369,7 @@ function useTableData(
                     {
                         id: `property.${property.key}.${property.kind}`,
                         cell: (cell) => {
-                            const property = cell.getValue();
+                            const property = cell.getValue() as Property;
                             if (!property) {
                                 return (
                                     <span className="inline-block w-full text-secondary text-center">

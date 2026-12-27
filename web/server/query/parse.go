@@ -339,7 +339,7 @@ func (p *Parser) parseNoteQuery() (Expr, error) {
 
 func parseTokens(tokens []Token) ([]Expr, error) {
 	parser := NewParser(tokens)
-	var exprs []Expr
+	exprs := make([]Expr, 0)
 	for {
 		expr, err := parser.NextExpr()
 		if err != nil {

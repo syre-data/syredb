@@ -63,6 +63,11 @@ export const SaveDataHierarchySample = "sample";
 export const SaveDataHierarchySampleDataSchema = "sample-data_scmeha";
 export const SaveDataHierarchyDataSchemaSample = "data_schema-sample";
 export type SaveDataHierarchy = typeof SaveDataHierarchyFlat | typeof SaveDataHierarchyDataSchema | typeof SaveDataHierarchySample | typeof SaveDataHierarchySampleDataSchema | typeof SaveDataHierarchyDataSchemaSample;
+export const OrderByDataColumnTimestamp = "timestamp";
+export const OrderByDataColumnDataType = "data_type";
+export const OrderByDataColumnCreator = "creator";
+export const OrderByDataColumnVisibility = "visibility";
+export type OrderByDataColumn = typeof OrderByDataColumnTimestamp | typeof OrderByDataColumnDataType | typeof OrderByDataColumnCreator | typeof OrderByDataColumnVisibility;
 /**
  * Primary key for entities with both an id and a revision.
  */
@@ -500,7 +505,7 @@ export const OrderDirectionAscending = "ASC";
 export const OrderDirectionDescending = "DESC";
 export type OrderDirection = typeof OrderDirectionAscending | typeof OrderDirectionDescending;
 export interface OrderClause {
-  Column: string;
+  Column: OrderByDataColumn;
   Direction: OrderDirection;
 }
 

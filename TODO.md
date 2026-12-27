@@ -1,5 +1,4 @@
 [ ] Label project data after creation.
-[ ] Order data browser data by timestamp by default.
 [ ] Create data outside project: `DataCreate`.
 [ ] Insert project data when manually adding row breaks.
 [ ] Edit data type.
@@ -19,6 +18,7 @@
 [ ] Project state: `active`, `archived`.
 [ ] Project and data visibility: add `Open` which allows non-registered users to view.
 [ ] Handle race condition on updates.
+[x] Order data browser data by timestamp by default.
 [x] `_web_portal_origin_` table to select origin of data created via the web portal.
 [x] Boolean data properties are always false.
 [x] Project page: Select individual data for download.
