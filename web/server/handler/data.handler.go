@@ -27,6 +27,7 @@ import (
 
 type DataHandler struct {
 	db                *database.DBConnection
+	app_ctx           *service.AppContext
 	data_service      *service.DataService
 	app_service       *service.AppService
 	user_service      *service.UserService
@@ -37,6 +38,7 @@ type DataHandler struct {
 
 func NewDataHandler(
 	db *database.DBConnection,
+	app_ctx *service.AppContext,
 	data_service *service.DataService,
 	app_service *service.AppService,
 	user_service *service.UserService,
@@ -46,6 +48,7 @@ func NewDataHandler(
 ) *DataHandler {
 	return &DataHandler{
 		db:                db,
+		app_ctx:           app_ctx,
 		data_service:      data_service,
 		app_service:       app_service,
 		user_service:      user_service,
@@ -4870,7 +4873,12 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		if !slices.Contains(user_ids, creator.Creator) {
 			user_ids = append(user_ids, creator.Creator)
 		}
-		data_rows[idx].Creator = creator
+
+		data_rows[idx].Creator = service.DataCreatorUser{
+			Id:         creator.Creator,
+			OriginType: creator.OriginType,
+			Origin:     creator.Origin,
+		}
 	}
 	for _, creator := range data_creators.Transforms {
 		idx := slices.IndexFunc(data_rows, func(rx DataScanRecord) bool {
@@ -4889,7 +4897,10 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 				Revision: creator.Revision,
 			})
 		}
-		data_rows[idx].Creator = creator
+		data_rows[idx].Creator = service.DataCreatorTransform{
+			Id:       creator.Creator,
+			Revision: creator.Revision,
+		}
 	}
 
 	origins, err := h.data_service.DataOriginRxsById(data_origin_ids)

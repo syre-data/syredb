@@ -341,9 +341,7 @@ function useTableData(
                                     );
                                 }
                                 return (
-                                    <span
-                                        title={`${origin.Label} (via the web client)`}
-                                    >
+                                    <span title="created via the web client">
                                         {origin.Label} *
                                     </span>
                                 );

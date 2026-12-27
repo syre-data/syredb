@@ -392,6 +392,7 @@ function RecentDataTable({ data: resources }: RecentDataTableProps) {
                             data={datum}
                             creator={creator}
                             dataType={dtype}
+                            originType={datum.Creator.originType}
                             origin={origin}
                             projects={projects}
                         />
@@ -406,6 +407,7 @@ interface RecentDataListItemProps extends ComponentProps<"tr"> {
     data: types.RecentDataRx;
     creator: types.User;
     dataType: types.DataType;
+    originType: types.UserOriginType;
     origin?: types.DataOriginRx;
     projects: types.Project[];
 }
@@ -413,6 +415,7 @@ function RecentDataListItem({
     data,
     creator,
     dataType,
+    originType,
     origin,
     projects,
     className,
@@ -426,6 +429,19 @@ function RecentDataListItem({
         originLabel = (
             <span className="text-secondary">({common.LABEL_WEB_CLIENT})</span>
         );
+    } else {
+        switch (originType) {
+            case types.UserOriginDirect:
+                originLabel = origin.Label;
+                break;
+            case types.UserOriginWebClient:
+                originLabel = (
+                    <span title="created via web client">{origin.Label} *</span>
+                );
+                break;
+            default:
+                throw new Error(`invalid user origin type ${originType}`);
+        }
     }
 
     return (

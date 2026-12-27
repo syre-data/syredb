@@ -141,7 +141,7 @@ export interface DataTypeFiles {
 }
 export type UserOriginType = string;
 export const UserOriginWebClient: UserOriginType = "web_client";
-export const UserOriginDirect: UserOriginType = "other";
+export const UserOriginDirect: UserOriginType = "direct";
 export type DataCreator = any;
 export interface DataCreatorUser {
   Id: uuid.UUIDTypes;
@@ -166,6 +166,15 @@ export interface DataCreatorTransformJson {
 export interface DataCreatorUserRx {
   Data: uuid.UUIDTypes;
   Creator: uuid.UUIDTypes;
+  Origin: uuid.UUIDTypes;
+}
+/**
+ * Data user creator with data id
+ */
+export interface DataCreatorUserWithId {
+  Data: uuid.UUIDTypes;
+  Creator: uuid.UUIDTypes;
+  OriginType: UserOriginType;
   Origin: uuid.UUIDTypes;
 }
 export interface DataCreatorTransformRx {
@@ -466,7 +475,7 @@ export interface DataCreatorUserInfo {
   Origin: DataOriginRx;
 }
 export interface DataCreatorRxs {
-  Users: DataCreatorUserRx[];
+  Users: DataCreatorUserWithId[];
   Transforms: DataCreatorTransformRx[];
 }
 export interface DataProjectMembership {

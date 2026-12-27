@@ -91,7 +91,7 @@ func main() {
 	user_handler := handler.NewUserHandler(db, user_service, app_service)
 	project_handler := handler.NewProjectHandler(db, project_service, user_service)
 	transform_handler := handler.NewTransformHandler(db, transform_service, user_service, data_service)
-	data_handler := handler.NewDataHandler(db, data_service, app_service, user_service, project_service, transform_service, query_service)
+	data_handler := handler.NewDataHandler(db, app_ctx, data_service, app_service, user_service, project_service, transform_service, query_service)
 	query_handler := handler.NewQueryHandler(db, query_service)
 	api_client_handler := handler.NewApiClientHandler(db, auth_service, data_service)
 

@@ -1,4 +1,5 @@
 import {
+    LABEL_WEB_CLIENT,
     MouseButton,
     QUERY_KEY_DATA_PREVIEW,
     timestampToString,
@@ -21,8 +22,11 @@ import {
     DataSourceCardinalitySingle,
     DataStorageFiles,
     DataStorageTable,
+    UserOriginDirect,
+    UserOriginWebClient,
     type DataCreator,
     type DataCreatorTransformJson,
+    type DataCreatorUser,
     type DataCreatorUserJson,
     type DataOriginRx,
     type DataScanRecord,
@@ -71,7 +75,7 @@ import {
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 import { data, Link } from "react-router";
 import { toast } from "sonner";
-import type { UUIDTypes } from "uuid";
+import { NIL, type UUIDTypes } from "uuid";
 
 interface DataBrowserTableMeta {
     dataTypes: DataType[];
@@ -202,9 +206,6 @@ function useTableData(
             return dtype.Label;
         },
     });
-    const colLabel = colHelper.accessor("Data.Label", {
-        header: "Label",
-    });
     const colCreator = colHelper.accessor("Creator", {
         header: "Creator",
         cell: ({ getValue, table }) => {
@@ -285,16 +286,67 @@ function useTableData(
         },
     });
     const colOrigin = colHelper.accessor("Creator", {
+        id: "origin",
         header: "Origin",
         cell: ({ getValue, table }) => {
-            const creatorId = getValue();
-            if (!creatorId) {
-                return "";
+            const creator = getValue();
+            if (!creator) {
+                throw new Error("data creator is undefined");
             }
 
-            const origins: DataOriginRx[] = table.options.meta!.origins;
-            const origin = origins.find((origin) => origin.Id === creatorId);
-            return origin?.Label;
+            switch (creator._type) {
+                case DataCreatorTypeTransform:
+                    return (
+                        <span className="inline-block w-full text-secondary text-center">
+                            -
+                        </span>
+                    );
+                case DataCreatorTypeUser:
+                    const uCreator = creator as DataCreatorUserJson;
+                    const origins: DataOriginRx[] = table.options.meta!.origins;
+                    switch (uCreator.originType) {
+                        case UserOriginWebClient:
+                            if (uCreator.origin === NIL) {
+                                return (
+                                    <span className="text-secondary">
+                                        ({LABEL_WEB_CLIENT})
+                                    </span>
+                                );
+                            } else {
+                                const origin = origins.find(
+                                    (origin) => origin.Id === uCreator.origin,
+                                );
+                                if (origin === undefined) {
+                                    throw new Error("invalid origin");
+                                }
+
+                                return (
+                                    <span title="created via web client">
+                                        {origin.Label} *
+                                    </span>
+                                );
+                            }
+                        case UserOriginDirect:
+                            const origin = origins.find(
+                                (origin) => origin.Id === uCreator.origin,
+                            );
+                            if (origin === undefined) {
+                                throw new Error("invalid origin");
+                            }
+
+                            return origin.Label;
+
+                        default:
+                            throw new Error(
+                                `invalid user data origin type ${uCreator.originType}`,
+                            );
+                    }
+
+                default:
+                    throw new Error(
+                        `unknown data creator type ${creator._type}`,
+                    );
+            }
         },
     });
     const colTimestamp = colHelper.accessor("Data.Timestamp", {
@@ -380,7 +432,6 @@ function useTableData(
             colHelper.columns([
                 colSelect,
                 colDataType,
-                colLabel,
                 colCreator,
                 colOrigin,
                 colTimestamp,
@@ -928,36 +979,12 @@ function DataBrowserRow({
     className,
     ...props
 }: DataBrowserRowProps) {
-    function highlight_parent(_: MouseEvent<HTMLElement>, active: boolean) {
-        const HIGHLIGHT_CLASS = ["bg-gray-200", "dark:bg-gray-800"];
-
-        const parent_elm = document.getElementById(`data-${parent?.Data.Id}`)!;
-        if (active) {
-            for (const st of HIGHLIGHT_CLASS) {
-                parent_elm.classList.add(st);
-            }
-        } else {
-            for (const st of HIGHLIGHT_CLASS) {
-                parent_elm.classList.remove(st);
-            }
-        }
-    }
-
-    function goto_parent(e: MouseEvent<HTMLElement>) {
-        if (e.button !== MouseButton.Primary) {
-            return;
-        }
-
-        const parent_elm = document.getElementById(`data-${parent?.Data.Id}`)!;
-        parent_elm.scrollIntoView();
-    }
-
     const data = row.original;
     return (
         <tr
             id={`data-${data.Data.Id}`}
             data-id={data.Data.Id}
-            className={`group hover:bg-primary-600 ${className}`}
+            className={`group hover:bg-primary-800 ${className}`}
             {...props}
         >
             {row.getVisibleCells().map((cell) => {

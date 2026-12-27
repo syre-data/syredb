@@ -1,3 +1,5 @@
+[ ] Label project data after creation.
+[ ] Order data browser data by timestamp by default.
 [ ] Create data outside project: `DataCreate`.
 [ ] Insert project data when manually adding row breaks.
 [ ] Edit data type.

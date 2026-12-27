@@ -201,7 +201,7 @@ type UserOriginType string
 
 const (
 	UserOriginWebClient UserOriginType = "web_client"
-	UserOriginDirect    UserOriginType = "other"
+	UserOriginDirect    UserOriginType = "direct"
 )
 
 func UserOriginTypeFromId(id uuid.UUID, origin_web_client uuid.UUID) UserOriginType {
@@ -258,7 +258,11 @@ func (c *DataCreatorUser) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("invalid data creator type %q: expected %q", r.Type, c.Type())
 	}
 
-	*c = DataCreatorUser{Id: r.Id, OriginType: r.OriginType, Origin: r.Origin}
+	*c = DataCreatorUser{
+		Id:         r.Id,
+		OriginType: r.OriginType,
+		Origin:     r.Origin,
+	}
 	return nil
 }
 
@@ -308,6 +312,18 @@ type DataCreatorUserRx struct {
 }
 
 func (t DataCreatorUserRx) Type() DataCreatorType {
+	return DataCreatorTypeUser
+}
+
+// Data user creator with data id
+type DataCreatorUserWithId struct {
+	Data       uuid.UUID
+	Creator    uuid.UUID
+	OriginType UserOriginType
+	Origin     uuid.UUID
+}
+
+func (t DataCreatorUserWithId) Type() DataCreatorType {
 	return DataCreatorTypeUser
 }
 
@@ -783,13 +799,13 @@ func (s *DataService) DataTypeResources(
 		origin := uuid.Nil
 		switch datum.CreatorType {
 		case DataCreatorTypeTransform:
-			idx_created_by := slices.IndexFunc(creator_transforms, func(transform DataCreatorTransformRx) bool {
-				return transform.Data == datum.Id
+			idx_created_by := slices.IndexFunc(creator_transforms, func(rx DataCreatorTransformRx) bool {
+				return rx.Data == datum.Id
 			})
 			creator = creator_transforms[idx_created_by].Creator
 		case DataCreatorTypeUser:
-			idx_created_by := slices.IndexFunc(creator_users, func(transform DataCreatorUserRx) bool {
-				return transform.Data == datum.Id
+			idx_created_by := slices.IndexFunc(creator_users, func(rx DataCreatorUserRx) bool {
+				return rx.Data == datum.Id
 			})
 			creator = creator_users[idx_created_by].Creator
 			origin = creator_users[idx_created_by].Origin
@@ -2052,19 +2068,6 @@ func (s *DataService) DataOriginByLabel(label string) (DataOrigin, bool, error) 
 
 	return origin, true, nil
 }
-
-// Get the web client data origin record.
-// func (s *DataService) DataOriginWebClient() (DataOriginRx, error) {
-// 	res, ok, err := s.DataOriginRxByLabel(DATA_ORIGIN_WEB_CLIENT_LABEL)
-// 	if err != nil {
-// 		return DataOriginRx{}, err
-// 	}
-// 	if !ok {
-// 		panic("data origin web client is not defined")
-// 	}
-
-// 	return res, nil
-// }
 
 // Get a data origin records by their ids.
 // First return value is the data origin, if valid.
@@ -5413,22 +5416,53 @@ func (s *DataService) DataCreator(data uuid.UUID) (DataCreator, error) {
 }
 
 type DataCreatorRxs struct {
-	Users      []DataCreatorUserRx
+	Users      []DataCreatorUserWithId
 	Transforms []DataCreatorTransformRx
 }
 
 func (s *DataService) DataCreators(data uuid.UUIDs) (DataCreatorRxs, error) {
+	type userCreator struct {
+		Data            uuid.UUID `db:"_data"`
+		Creator         uuid.UUID `db:"_creator"`
+		Origin          uuid.UUID `db:"_origin"`
+		OriginWebClient uuid.UUID `db:"_origin_webclient"`
+	}
 	query_user :=
-		`SELECT _data, _creator, _origin FROM data_creator_user_
-		WHERE _data=ANY($1)`
+		`SELECT c._data as _data, c._creator as _creator, c._origin as _origin, w._origin as _origin_webclient
+		FROM data_creator_user_ AS c
+		LEFT JOIN data_origin_web_client_ AS w ON w._data=c._data
+		WHERE c._data=ANY($1)`
 	rows, _ := s.db.Conn.Query(s.ctx, query_user, data)
-	creator_users, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataCreatorUserRx])
+	creator_users_rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[userCreator])
 	if err != nil {
 		s.logger.With(
 			"error", err,
 			"data", data,
 		).Error("could not get data creator users")
 		return DataCreatorRxs{}, err
+	}
+
+	creator_users := make([]DataCreatorUserWithId, len(creator_users_rxs))
+	for idx, rx := range creator_users_rxs {
+		origin_type := UserOriginTypeFromId(rx.Origin, s.app_ctx.OriginWebClient)
+		var origin uuid.UUID
+		switch origin_type {
+		case UserOriginDirect:
+			if rx.OriginWebClient != uuid.Nil {
+				panic("user created data has multiple origins")
+			}
+			origin = rx.Origin
+		case UserOriginWebClient:
+			origin = rx.OriginWebClient
+		default:
+			panic(fmt.Sprintf("unexpected service.UserOriginType: %#v", origin_type))
+		}
+		creator_users[idx] = DataCreatorUserWithId{
+			Data:       rx.Data,
+			Creator:    rx.Creator,
+			OriginType: origin_type,
+			Origin:     origin,
+		}
 	}
 
 	query_transforms :=
@@ -5546,62 +5580,6 @@ func (s *DataService) dataProjectTags(data uuid.UUID) ([]projectTags, error) {
 	return tags, nil
 }
 
-// type projectProperties struct {
-// 	Project    uuid.UUID
-// 	Properties []Property
-// }
-
-// func (s *DataService) dataProjectProperties(data uuid.UUID) ([]projectProperties, error) {
-// 	type rx struct {
-// 		Project uuid.UUID    `db:"_project"`
-// 		Key     string       `db:"_key"`
-// 		Type    PropertyType `db:"_type"`
-// 		Value   any          `db:"value"`
-// 	}
-
-// 	query :=
-// 		`SELECT _project, _key, _type, value FROM project_data_property_
-// 		WHERE _data=$1`
-// 	rows, _ := s.db.Conn.Query(s.ctx, query, data)
-// 	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[rx])
-// 	if err != nil {
-// 		s.logger.With(
-// 			"error", err,
-// 			"data", data,
-// 		).Error("could not get data project properties")
-// 		return nil, err
-// 	}
-
-// 	var properties []projectProperties
-// 	for _, r := range rxs {
-// 		prop := Property{
-// 			Key:   r.Key,
-// 			Type:  r.Type,
-// 			Value: r.Value,
-// 		}
-
-// 		idx := slices.IndexFunc(properties, func(prop projectProperties) bool {
-// 			return prop.Project == r.Project
-// 		})
-// 		if idx < 0 {
-// 			properties = append(
-// 				properties,
-// 				projectProperties{
-// 					Project:    r.Project,
-// 					Properties: []Property{prop},
-// 				},
-// 			)
-// 		} else {
-// 			properties[idx].Properties = append(
-// 				properties[idx].Properties,
-// 				prop,
-// 			)
-// 		}
-// 	}
-
-// 	return properties, nil
-// }
-
 type ProjectDataNote struct {
 	Id         uuid.UUID  `db:"_id"`
 	Project    uuid.UUID  `db:"_project"`
@@ -5611,49 +5589,6 @@ type ProjectDataNote struct {
 	Visibility Visibility `db:"visibility"`
 	Content    string     `db:"content"`
 }
-
-// type projectNotes struct {
-// 	Project uuid.UUID
-// 	Notes   []ProjectDataNote
-// }
-
-// func (s *DataService) dataProjectNotes(data uuid.UUID) ([]projectNotes, error) {
-// 	query :=
-// 		`SELECT _id, _project, _data, _creator, timestamp, visibility, content
-// 		FROM project_data_note_ WHERE _data=$1`
-// 	rows, _ := s.db.Conn.Query(s.ctx, query, data)
-// 	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[ProjectDataNote])
-// 	if err != nil {
-// 		s.logger.With(
-// 			"error", err,
-// 			"data", data,
-// 		).Error("could not get data project notes")
-// 		return nil, err
-// 	}
-
-// 	var notes []projectNotes
-// 	for _, r := range rxs {
-// 		idx := slices.IndexFunc(notes, func(note projectNotes) bool {
-// 			return note.Project == r.Project
-// 		})
-// 		if idx < 0 {
-// 			notes = append(
-// 				notes,
-// 				projectNotes{
-// 					Project: r.Project,
-// 					Notes:   []ProjectDataNote{r},
-// 				},
-// 			)
-// 		} else {
-// 			notes[idx].Notes = append(
-// 				notes[idx].Notes,
-// 				r,
-// 			)
-// 		}
-// 	}
-
-// 	return notes, nil
-// }
 
 // Return ids of all data the given user `read` or `ownership` permissions on.
 func (s *DataService) UserDataAllRead(user uuid.UUID) (uuid.UUIDs, error) {
