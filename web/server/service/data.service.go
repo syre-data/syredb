@@ -4487,39 +4487,41 @@ func (s *DataService) dataCreateCreatorUser(
 		return err
 	}
 
-	var query_web_client strings.Builder
-	args_web_client := make([]any, len(data_ids)*FIELDS_WEB_CLIENT)
-	query_web_client.WriteString(
-		`INSERT INTO data_origin_web_client_ (_data, _origin) VALUES `,
-	)
-	for idx, origin := range web_client_origins {
-		if idx > 0 {
-			query.WriteString(", ")
-		}
-
-		idx_data := idx * FIELDS_WEB_CLIENT
-		idx_origin := idx_data + 1
-		fmt.Fprintf(
-			&query_web_client,
-			"($%d, $%d)",
-			idx_data+1,
-			idx_origin+1,
+	if len(web_client_origins) > 0 {
+		var query_web_client strings.Builder
+		args_web_client := make([]any, len(data_ids)*FIELDS_WEB_CLIENT)
+		query_web_client.WriteString(
+			`INSERT INTO data_origin_web_client_ (_data, _origin) VALUES `,
 		)
+		for idx, origin := range web_client_origins {
+			if idx > 0 {
+				query.WriteString(", ")
+			}
 
-		args_web_client[idx_data] = origin.Data
-		args_web_client[idx_origin] = origin.Origin
-	}
-	_, err = tx.Exec(
-		s.ctx,
-		query_web_client.String(),
-		args_web_client...,
-	)
-	if err != nil {
-		s.logger.With(
-			"error", err,
-			"origins", web_client_origins,
-		).Error("could not create web client origins")
-		return err
+			idx_data := idx * FIELDS_WEB_CLIENT
+			idx_origin := idx_data + 1
+			fmt.Fprintf(
+				&query_web_client,
+				"($%d, $%d)",
+				idx_data+1,
+				idx_origin+1,
+			)
+
+			args_web_client[idx_data] = origin.Data
+			args_web_client[idx_origin] = origin.Origin
+		}
+		_, err = tx.Exec(
+			s.ctx,
+			query_web_client.String(),
+			args_web_client...,
+		)
+		if err != nil {
+			s.logger.With(
+				"error", err,
+				"origins", web_client_origins,
+			).Error("could not create web client origins")
+			return err
+		}
 	}
 
 	return nil

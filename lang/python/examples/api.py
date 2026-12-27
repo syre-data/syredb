@@ -6,7 +6,9 @@ from syredb import api
 
 # %%
 expiration = dt.datetime.now(tz=dt.UTC) + dt.timedelta(hours=1)
-c = api.Client("127.0.0.1:3000", "owner@t.com", "root", expiration, scheme=api.HTTP)
+c = api.Client(
+    "127.0.0.1:3000", "user@mylab.edu", "password", expiration, scheme=api.HTTP
+)
 
 # %%
 data = api.Data(c, "PL", "pl_setup")

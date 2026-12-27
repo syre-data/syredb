@@ -427,9 +427,9 @@ func (h *ApiClientHandler) DataCreate(c *echo.Context) error {
 
 	switch data.Storage {
 	case service.DataStorageFiles:
-		return h.dataCreateExternal(c, user, origin.Id, data)
+		return h.dataCreateFilesStorage(c, user, origin.Id, data)
 	case service.DataStorageTable:
-		return h.dataCreateInternal(c, user, origin.Id, data)
+		return h.dataCreateTableStorage(c, user, origin.Id, data)
 	default:
 		c.Logger().With("data", data).Info("invalid data storage")
 		return c.JSON(http.StatusBadRequest, AppError{
@@ -441,7 +441,7 @@ func (h *ApiClientHandler) DataCreate(c *echo.Context) error {
 	}
 }
 
-func (h *ApiClientHandler) dataCreateExternal(
+func (h *ApiClientHandler) dataCreateFilesStorage(
 	c *echo.Context,
 	user uuid.UUID,
 	origin uuid.UUID,
@@ -450,15 +450,16 @@ func (h *ApiClientHandler) dataCreateExternal(
 	panic("TODO: dataCreateExternal")
 }
 
-func (h *ApiClientHandler) dataCreateInternal(
+func (h *ApiClientHandler) dataCreateTableStorage(
 	c *echo.Context,
 	user uuid.UUID,
 	origin uuid.UUID,
 	data dataCreate,
 ) error {
 	creator := service.DataCreatorUser{
-		Id:     user,
-		Origin: origin,
+		Id:         user,
+		OriginType: service.UserOriginDirect,
+		Origin:     origin,
 	}
 
 	properties := make([]service.Property, len(data.Properties))
@@ -502,7 +503,7 @@ func (h *ApiClientHandler) dataCreateInternal(
 			"error", err,
 			"user", user,
 		).Error("could not create data")
-		c.JSON(http.StatusInternalServerError, AppError{
+		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
 			Message:   "Could not create data",
