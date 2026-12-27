@@ -362,18 +362,21 @@ function RecentDataTable({ data: resources }: RecentDataTableProps) {
             </thead>
             <tbody>
                 {resources.Data.map((datum) => {
+                    if (datum.Creator._type !== types.DataCreatorTypeUser) {
+                        throw new Error("Recent data should only be user data");
+                    }
                     const creator = resources.Users.find(
-                        (user) => user.Id === datum.Creator,
+                        (user) => user.Id === datum.Creator.id,
                     );
                     const dtype = resources.DataTypes.find(
-                        (dtype) => dtype.Id === datum.Data.Type,
+                        (dtype) => dtype.Id === datum.Type,
                     );
                     const origin = resources.Origins.find(
-                        (origin) => origin.Id === datum.Origin,
+                        (origin) => origin.Id === datum.Creator.origin,
                     );
                     const project_memberships =
                         resources.ProjectMemberships.filter((membership) => {
-                            return membership.Data === datum.Data.Id;
+                            return membership.Data === datum.Id;
                         });
                     const projects = resources.Projects.filter(
                         (project) =>
@@ -385,8 +388,8 @@ function RecentDataTable({ data: resources }: RecentDataTableProps) {
 
                     return (
                         <RecentDataListItem
-                            key={common.uuidToString(datum.Data.Id)}
-                            data={datum.Data}
+                            key={common.uuidToString(datum.Id)}
+                            data={datum}
                             creator={creator}
                             dataType={dtype}
                             origin={origin}
@@ -400,10 +403,10 @@ function RecentDataTable({ data: resources }: RecentDataTableProps) {
 }
 
 interface RecentDataListItemProps extends ComponentProps<"tr"> {
-    data: types.DataRx;
+    data: types.RecentDataRx;
     creator: types.User;
     dataType: types.DataType;
-    origin: types.DataOriginRx;
+    origin?: types.DataOriginRx;
     projects: types.Project[];
 }
 function RecentDataListItem({
@@ -415,17 +418,27 @@ function RecentDataListItem({
     className,
     ...props
 }: RecentDataListItemProps) {
+    let originLabel = origin?.Label as undefined | string | React.ReactElement;
+    if (
+        origin === undefined ||
+        origin.Label === types.DATA_ORIGIN_WEB_CLIENT_LABEL
+    ) {
+        originLabel = (
+            <span className="text-secondary">({common.LABEL_WEB_CLIENT})</span>
+        );
+    }
+
     return (
         <tr
             className={`group even:bg-gray-200 dark:even:bg-gray-700 \
-                hover:bg-primary-400 dark:hover:bg-primary-700 ${className}`}
+                hover:bg-primary-400 dark:hover:bg-primary-800 ${className}`}
             {...props}
         >
             <td>
                 <span className="select-all">{dataType.Label}</span>
             </td>
             <td>
-                <span className="select-all">{origin.Label}</span>
+                <span className="select-all">{originLabel}</span>
             </td>
             <td>
                 <span className="select-all">

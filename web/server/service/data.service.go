@@ -105,6 +105,7 @@ type DataService struct {
 	ctx               context.Context
 	logger            *slog.Logger
 	db                *database.DBConnection
+	app_ctx           *AppContext
 	app_service       *AppService
 	user_service      *UserService
 	transform_service *TransformService
@@ -114,6 +115,7 @@ func NewDataService(
 	ctx context.Context,
 	logger *slog.Logger,
 	db *database.DBConnection,
+	app_ctx *AppContext,
 	app_service *AppService,
 	user_service *UserService,
 	data_type_transform_service *TransformService,
@@ -122,6 +124,7 @@ func NewDataService(
 		ctx:               ctx,
 		logger:            logger,
 		db:                db,
+		app_ctx:           app_ctx,
 		app_service:       app_service,
 		user_service:      user_service,
 		transform_service: data_type_transform_service,
@@ -200,6 +203,14 @@ const (
 	UserOriginWebClient UserOriginType = "web_client"
 	UserOriginDirect    UserOriginType = "other"
 )
+
+func UserOriginTypeFromId(id uuid.UUID, origin_web_client uuid.UUID) UserOriginType {
+	if id == origin_web_client {
+		return UserOriginWebClient
+	} else {
+		return UserOriginDirect
+	}
+}
 
 func (t DataTypeFiles) DataStorage() DataStorage {
 	return DataStorageFiles
@@ -2043,17 +2054,17 @@ func (s *DataService) DataOriginByLabel(label string) (DataOrigin, bool, error) 
 }
 
 // Get the web client data origin record.
-func (s *DataService) DataOriginWebClient() (DataOriginRx, error) {
-	res, ok, err := s.DataOriginRxByLabel(DATA_ORIGIN_WEB_CLIENT_LABEL)
-	if err != nil {
-		return DataOriginRx{}, err
-	}
-	if !ok {
-		panic("data origin web client is not defined")
-	}
+// func (s *DataService) DataOriginWebClient() (DataOriginRx, error) {
+// 	res, ok, err := s.DataOriginRxByLabel(DATA_ORIGIN_WEB_CLIENT_LABEL)
+// 	if err != nil {
+// 		return DataOriginRx{}, err
+// 	}
+// 	if !ok {
+// 		panic("data origin web client is not defined")
+// 	}
 
-	return res, nil
-}
+// 	return res, nil
+// }
 
 // Get a data origin records by their ids.
 // First return value is the data origin, if valid.
@@ -2125,18 +2136,10 @@ func (s *DataService) DataOriginById(id uuid.UUID) (DataOrigin, bool, error) {
 }
 
 func (s *DataService) DataOriginsAll() ([]DataOrigin, error) {
-	origin_web_client, err := s.DataOriginWebClient()
-	if err != nil {
-		s.logger.With(
-			"error", err,
-		).Error("could not get web client origin")
-		return nil, err
-	}
-
 	query :=
 		`SELECT _id, label, description, active FROM data_origin_
 		WHERE _id<>$1`
-	rows, _ := s.db.Conn.Query(s.ctx, query, origin_web_client.Id)
+	rows, _ := s.db.Conn.Query(s.ctx, query, s.app_ctx.OriginWebClient)
 	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataOriginRx])
 	if err != nil {
 		s.logger.With(
@@ -2967,19 +2970,27 @@ func (s *DataService) DataChildrenRxMap(data uuid.UUIDs) (map[uuid.UUID][]DataRx
 }
 
 type RecentDataRx struct {
-	Id          uuid.UUID       `db:"id"`
-	Type        uuid.UUID       `db:"type"`
-	CreatorType DataCreatorType `db:"creator_type"`
-	Timestamp   time.Time       `db:"timestamp"`
-	Visibility  Visibility      `db:"visibility"`
-	Origin      uuid.UUID       `db:"origin"`
-	Creator     uuid.UUID       `db:"creator"`
+	Id         uuid.UUID
+	Type       uuid.UUID
+	Timestamp  time.Time
+	Visibility Visibility
+	Creator    DataCreator
 }
 
 // Get most recently created data the user has permissions for,
 // ordered from most to least recent.
 // Set limit to -1 for no limit.
 func (s *DataService) DataRecentOfUser(user uuid.UUID, limit int) ([]RecentDataRx, error) {
+	type dataRx struct {
+		Id              uuid.UUID  `db:"id"`
+		Type            uuid.UUID  `db:"type"`
+		Timestamp       time.Time  `db:"timestamp"`
+		Visibility      Visibility `db:"visibility"`
+		Creator         uuid.UUID  `db:"creator"`
+		Origin          uuid.UUID  `db:"origin"`
+		OriginWebClient uuid.UUID  `db:"origin_wc"`
+	}
+
 	if limit == 0 {
 		return []RecentDataRx{}, nil
 	}
@@ -2990,18 +3001,22 @@ func (s *DataService) DataRecentOfUser(user uuid.UUID, limit int) ([]RecentDataR
 		`SELECT 
 			d._id as id, 
 			d._type as type,
-			d._creator_type as creator_type,
 			d.timestamp as timestamp,
 			d.visibility as visibility,
 			c._creator as creator,
-			c._origin as origin
+			c._origin as origin,
+			w._origin as origin_wc
 		FROM data_ AS d
 		JOIN data_user_permission_ as p ON p._data=d._id
 		LEFT JOIN data_creator_user_ AS c ON c._data=d._id
+		LEFT JOIN data_origin_web_client_ AS w ON w._data=d._id
 		WHERE 
-			p._user=$1 
-			AND d._creator_type=$2
-			AND (p._permission=$3 OR p._permission=$4)
+			d._creator_type=$2
+			AND EXISTS (SELECT 1
+				FROM data_user_permission_ p
+				WHERE p._user=$1 
+				AND (p._permission=$3 OR p._permission=$4)
+			)
 		ORDER BY d._id DESC`,
 	)
 	args[0] = user
@@ -3015,7 +3030,7 @@ func (s *DataService) DataRecentOfUser(user uuid.UUID, limit int) ([]RecentDataR
 	}
 
 	rows, _ := s.db.Conn.Query(s.ctx, query.String(), args...)
-	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[RecentDataRx])
+	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[dataRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -3025,7 +3040,34 @@ func (s *DataService) DataRecentOfUser(user uuid.UUID, limit int) ([]RecentDataR
 		return nil, err
 	}
 
-	return rxs, nil
+	data := make([]RecentDataRx, len(rxs))
+	for idx, rx := range rxs {
+		origin_type := UserOriginTypeFromId(rx.Origin, s.app_ctx.OriginWebClient)
+		var origin uuid.UUID
+		switch origin_type {
+		case UserOriginDirect:
+			origin = rx.Origin
+		case UserOriginWebClient:
+			origin = rx.OriginWebClient
+		default:
+			panic(fmt.Sprintf("unexpected service.UserOriginType: %#v", origin_type))
+		}
+		creator := DataCreatorUser{
+			Id:         rx.Creator,
+			OriginType: origin_type,
+			Origin:     origin,
+		}
+
+		data[idx] = RecentDataRx{
+			Id:         rx.Id,
+			Type:       rx.Type,
+			Timestamp:  rx.Timestamp,
+			Visibility: rx.Visibility,
+			Creator:    creator,
+		}
+	}
+
+	return data, nil
 }
 
 // Conver vlaues into a CSV string.

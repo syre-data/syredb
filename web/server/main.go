@@ -55,8 +55,24 @@ func main() {
 	}
 	defer db.Close()
 
-	e := echo.New()
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug, AddSource: true}))
+	origin_web_client, ok, err := dataOriginWebClientId(ctx, db)
+	if err != nil {
+		logger.With(
+			"error", err,
+		).Error("could not get web client data origin")
+		panic("could not get web client data origin")
+	}
+	if !ok {
+		logger.Warn("web client data origin not found")
+		panic("web client data origin not found")
+	}
+
+	app_ctx := &service.AppContext{
+		OriginWebClient: origin_web_client,
+	}
+
+	e := echo.New()
 	e.Logger = logger
 
 	api_middleware := NewApiMiddleware(ctx, db)
@@ -66,7 +82,7 @@ func main() {
 	auth_service := service.NewAuthService(ctx, e.Logger, db)
 	user_service := service.NewUserService(ctx, e.Logger, db, auth_service)
 	transform_service := service.NewTransformService(ctx, e.Logger, db, app_service)
-	data_service := service.NewDataService(ctx, e.Logger, db, app_service, user_service, transform_service)
+	data_service := service.NewDataService(ctx, e.Logger, db, app_ctx, app_service, user_service, transform_service)
 	project_service := service.NewProjectService(ctx, e.Logger, db, user_service, data_service, transform_service)
 	query_service := service.NewQueryService(ctx, e.Logger, db, data_service)
 
@@ -359,7 +375,7 @@ func register_routes(
 	api.GET("/data", data.Data)
 	api.PUT("/data", data.DataUpdate)
 	api.PUT("/data/resources", data.DataResourcesUpdate)
-	api.GET("/data/recent", data.DataGetRecent)
+	api.GET("/data/recent", data.DataRecent)
 	api.GET("/data/values", data.DataValues)
 	api.GET("/data/values/preview", data.DataValuesPreview)
 	api.PUT("/data/properties", data.DataPropertiesUpdate)
@@ -409,4 +425,23 @@ func proxy_to_vite(e *echo.Echo) {
 	proxy := httputil.NewSingleHostReverseProxy(vite_url)
 
 	e.GET("/*", echo.WrapHandler(proxy))
+}
+
+// Get a web client data origin id.
+// First return value is the origin, if valid.
+// Second return value is whether the origin is valid. i.e. If it was found.
+// Third return value is an error that ocurred.
+func dataOriginWebClientId(ctx context.Context, db *database.DBConnection) (uuid.UUID, bool, error) {
+	var id uuid.UUID
+	query := "SELECT _id FROM data_origin_ WHERE label=$1"
+	err := db.Conn.QueryRow(ctx, query, service.DATA_ORIGIN_WEB_CLIENT_LABEL).Scan(&id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, false, nil
+		} else {
+			return uuid.Nil, false, err
+		}
+	}
+
+	return id, true, nil
 }

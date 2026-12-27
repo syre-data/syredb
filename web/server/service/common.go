@@ -14,6 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+type AppContext struct {
+	OriginWebClient uuid.UUID
+}
+
 type InsufficientPermissionsError struct{}
 
 func (e *InsufficientPermissionsError) Error() string {

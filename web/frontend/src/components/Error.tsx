@@ -58,7 +58,7 @@ export function StandardError({
     error,
     title,
 }: StandardErrorProps) {
-    console.error(error.toString());
+    console.error(error);
 
     let content = <GenericError title={title} error={error} />;
     if (error instanceof AppError) {

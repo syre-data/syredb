@@ -3973,7 +3973,7 @@ func (h *DataHandler) DataNotesCreate(c *echo.Context) error {
 }
 
 type RecentDataResources struct {
-	Data               []service.DataWithCreatorAndOrigin
+	Data               []service.RecentDataRx
 	Origins            []service.DataOriginRx
 	DataTypes          []service.DataType
 	Users              []service.User
@@ -3981,7 +3981,7 @@ type RecentDataResources struct {
 	ProjectMemberships []service.ProjectDataMembershipRx
 }
 
-func (h *DataHandler) DataGetRecent(c *echo.Context) error {
+func (h *DataHandler) DataRecent(c *echo.Context) error {
 	const err_msg = "Could not get recent data"
 
 	user_id := userId(c)
@@ -4006,7 +4006,7 @@ func (h *DataHandler) DataGetRecent(c *echo.Context) error {
 		limit = int_limit
 	}
 
-	rdata, err := h.data_service.DataRecentOfUser(user_id, limit)
+	data, err := h.data_service.DataRecentOfUser(user_id, limit)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -4024,17 +4024,29 @@ func (h *DataHandler) DataGetRecent(c *echo.Context) error {
 	var origin_ids uuid.UUIDs
 	var type_ids uuid.UUIDs
 	var user_ids uuid.UUIDs
-	for _, r := range rdata {
-		if !slices.Contains(origin_ids, r.Origin) {
-			origin_ids = append(origin_ids, r.Origin)
-		}
+	for _, datum := range data {
+		switch datum.Creator.Type() {
+		case service.DataCreatorTypeUser:
+			creator := datum.Creator.(service.DataCreatorUser)
+			if !slices.Contains(origin_ids, creator.Origin) {
+				origin_ids = append(origin_ids, creator.Origin)
+			}
 
-		if !slices.Contains(type_ids, r.Type) {
-			type_ids = append(type_ids, r.Type)
-		}
+			if !slices.Contains(type_ids, datum.Type) {
+				type_ids = append(type_ids, datum.Type)
+			}
 
-		if !slices.Contains(user_ids, r.Creator) {
-			user_ids = append(user_ids, r.Creator)
+			if !slices.Contains(user_ids, creator.Id) {
+				user_ids = append(user_ids, creator.Id)
+			}
+
+		case service.DataCreatorTypeTransform:
+			c.Logger().With(
+				"data", datum,
+			).Error("recent data should only return user data")
+			panic("recent data should only return user data")
+		default:
+			panic("unexpected service.DataCreatorType")
 		}
 	}
 
@@ -4080,24 +4092,10 @@ func (h *DataHandler) DataGetRecent(c *echo.Context) error {
 		})
 	}
 
-	data := make([]service.DataWithCreatorAndOrigin, len(rdata))
-	data_ids := make(uuid.UUIDs, len(rdata))
-	for idx, r := range rdata {
-		data[idx] = service.DataWithCreatorAndOrigin{
-			Data: service.DataRx{
-				Id:          r.Id,
-				Type:        r.Type,
-				CreatorType: r.CreatorType,
-				Timestamp:   r.Timestamp,
-				Visibility:  r.Visibility,
-			},
-			Origin:  r.Origin,
-			Creator: r.Creator,
-		}
-
-		data_ids[idx] = r.Id
+	data_ids := make(uuid.UUIDs, len(data))
+	for idx, datum := range data {
+		data_ids[idx] = datum.Id
 	}
-
 	project_data_memberships, err := h.data_service.DataProjectMembershipsMany(data_ids)
 	if err != nil {
 		c.Logger().With(

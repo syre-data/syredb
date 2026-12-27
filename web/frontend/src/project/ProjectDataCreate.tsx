@@ -807,7 +807,6 @@ function ProjectDataItem({
                                 form={form}
                                 idx={idx}
                                 dataType={dataType}
-                                dataOrigins={dataOrigins}
                                 cacheDataTypeSchema={cacheDataTypeSchema}
                             />
                         )}
@@ -911,7 +910,6 @@ interface DatumValuesProps {
     form: ProjectDataFormApi;
     idx: number;
     dataType: UUIDTypes;
-    dataOrigins: DataOrigin[];
     cacheDataTypeSchema: (
         data_type: UUIDTypes,
         schema: DataSchemaResources,
@@ -921,7 +919,6 @@ function DatumValues({
     form,
     idx,
     dataType,
-    dataOrigins,
     cacheDataTypeSchema,
 }: DatumValuesProps) {
     return (

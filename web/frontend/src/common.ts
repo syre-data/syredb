@@ -30,6 +30,8 @@ export const QUERY_KEY_DATA_PREVIEW = "data_preview";
 export const QUERY_KEY_DATA_RECENT = "data_recent";
 export const QUERY_KEY_DATA_SCAN = "data_scan";
 
+export const LABEL_WEB_CLIENT = "web client";
+
 export enum MouseButton {
     Primary = 0,
     Secondary = 2,

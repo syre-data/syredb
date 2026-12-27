@@ -34,6 +34,9 @@ export type AppDataDir = typeof AppDataDirTransform | typeof AppDataDirDataSourc
 //////////
 // source: common.go
 
+export interface AppContext {
+  OriginWebClient: uuid.UUIDTypes;
+}
 export interface InsufficientPermissionsError {
 }
 
@@ -348,11 +351,9 @@ export interface DataValuesPreview {
 export interface RecentDataRx {
   Id: uuid.UUIDTypes;
   Type: uuid.UUIDTypes;
-  CreatorType: DataCreatorType;
   Timestamp: Date;
   Visibility: Visibility;
-  Origin: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Creator: DataCreator;
 }
 export interface DataUserPermissions {
   Data: uuid.UUIDTypes;

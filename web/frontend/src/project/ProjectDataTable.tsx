@@ -1,4 +1,5 @@
 import {
+    LABEL_WEB_CLIENT,
     MouseButton,
     QUERY_KEY_DATA_PREVIEW,
     timestampToString,
@@ -335,7 +336,7 @@ function useTableData(
                                 ) {
                                     return (
                                         <span className="text-secondary">
-                                            (web client)
+                                            ({LABEL_WEB_CLIENT})
                                         </span>
                                     );
                                 }
@@ -663,7 +664,7 @@ function DataLineagePopover({
                     "btn-cmd invisible group-hover:visible group-focus-within:visible",
                     { visible: open },
                 )}
-                title="Show lineage"
+                title="Lineage"
                 aria-label="Show data lineage"
                 aria-expanded={open}
                 {...getReferenceProps()}

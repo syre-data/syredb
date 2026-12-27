@@ -100,7 +100,7 @@ export interface DataNotesCreate {
   Notes: any /* service.DataNoteCreate */[];
 }
 export interface RecentDataResources {
-  Data: any /* service.DataWithCreatorAndOrigin */[];
+  Data: any /* service.RecentDataRx */[];
   Origins: any /* service.DataOriginRx */[];
   DataTypes: any /* service.DataType */[];
   Users: any /* service.User */[];

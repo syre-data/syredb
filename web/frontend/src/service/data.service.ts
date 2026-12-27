@@ -721,7 +721,7 @@ function recentData(limit?: number): Promise<types.RecentDataResources> {
 
         const data = (await res.json()) as types.RecentDataResources;
         data.Data.forEach((datum) => {
-            datum.Data.Timestamp = new Date(datum.Data.Timestamp);
+            datum.Timestamp = new Date(datum.Timestamp);
         });
 
         return data;

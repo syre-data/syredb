@@ -241,7 +241,7 @@ CREATE TABLE IF NOT EXISTS data_user_permission_ (
     _data UUID REFERENCES data_(_id) NOT NULL,
     _user UUID REFERENCES user_(_id) NOT NULL,
     _permission VARCHAR(128) REFERENCES _data_permission_(_id) NOT NULL,
-    PRIMARY KEY (_data, _user)
+    PRIMARY KEY (_data, _user, _permission)
 );
 
 CREATE OR REPLACE FUNCTION enforce_data_has_owner()
