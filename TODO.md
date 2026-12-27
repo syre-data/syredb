@@ -1,4 +1,5 @@
 [ ] Label project data after creation.
+[ ] Show data values on `Data` and `DataEdit` pages.
 [ ] Create data outside project: `DataCreate`.
 [ ] Insert project data when manually adding row breaks.
 [ ] Edit data type.

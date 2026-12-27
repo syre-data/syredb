@@ -272,13 +272,17 @@ function OrphanedDataItem({
                     {common.timestampToString(data.Timestamp)}
                 </span>
             </td>
-            <td className="text-secondary">({children.length} children)</td>
+            <td className="text-secondary">
+                ({children.length} {children.length == 1 ? "child" : "children"}
+                )
+            </td>
             <td>
-                <div className="invisible group-hover:visible">
-                    <Link to={`/data/${data.Id}`}>
-                        <button type="button" className="btn-cmd align-bottom">
-                            <icon.Eye />
-                        </button>
+                <div className="invisible group-hover:visible flex gap-2 items-center leading-none">
+                    <Link to={`/data/${data.Id}`} className="btn-cmd lh-1">
+                        <icon.Eye className="inline" />
+                    </Link>
+                    <Link to={`/data/${data.Id}/edit`} className="btn-cmd lh-1">
+                        <icon.Pen className="inline" />
                     </Link>
                 </div>
             </td>

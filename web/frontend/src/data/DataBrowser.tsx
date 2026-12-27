@@ -107,20 +107,16 @@ function HeaderCards({ dataStats, className, ...props }: HeaderCardsProps) {
         <div className={`flex gap-4 ${className}`} {...props}>
             <div className="card">
                 <div className="px-4 pt-2">Data records</div>
-                <div className="flex items-center justify-end px-4 pb-2 text-right text-lg font-bold">
-                    <div className="pr-2">
-                        <Icon.Files />
-                    </div>
-                    <div>{totalDataCount}</div>
+                <div className="flex gap-2 items-center justify-end px-4 pb-2 text-right text-lg font-bold">
+                    <Icon.Files />
+                    <span className="block">{totalDataCount}</span>
                 </div>
             </div>
             <div className="card">
                 <div className="px-4 pt-2">Data types</div>
-                <div className="flex items-center justify-end px-4 pb-2 text-right text-lg font-bold">
-                    <div className="pr-2">
-                        <Icon.DataType />
-                    </div>
-                    <div>{dataTypeCount}</div>
+                <div className="flex gap-2 items-center justify-end px-4 pb-2 text-right text-lg font-bold">
+                    <Icon.DataType />
+                    <span className="block">{dataTypeCount}</span>
                 </div>
             </div>
         </div>

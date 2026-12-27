@@ -79,10 +79,7 @@ interface PropertiesUpdate {
     created: Array<PropertyCreate>;
 }
 
-function prepareProperties(
-    value: PropertiesUpdate,
-    isPropertyValueDirty: (idx: number) => boolean,
-) {
+function prepareProperties(value: PropertiesUpdate) {
     const removed = value.removed.map((property) => property.Key);
     const created = value.created.map((property) => {
         let value;
@@ -106,25 +103,23 @@ function prepareProperties(
             Value: value,
         } as Property;
     });
-    const updated = value.properties
-        .filter((_, idx) => isPropertyValueDirty(idx))
-        .map((property) => {
-            let value = property.Value;
-            if (typeof value === "string") {
-                value = stringToPropertyValue(property.Value, property.Type);
-            }
+    const updated = value.properties.map((property) => {
+        let value = property.Value;
+        if (typeof value === "string") {
+            value = stringToPropertyValue(property.Value, property.Type);
+        }
 
-            if (!valueIsCompatibleWithType(value, property.Type)) {
-                throw new Error(
-                    `property value '${property.Value}' incompatible with type ${property.Type}`,
-                );
-            }
+        if (!valueIsCompatibleWithType(value, property.Type)) {
+            throw new Error(
+                `property value '${property.Value}' incompatible with type ${property.Type}`,
+            );
+        }
 
-            return {
-                Key: property.Key,
-                Value: value,
-            } as PropertyValueUpdate;
-        });
+        return {
+            Key: property.Key,
+            Value: value,
+        } as PropertyValueUpdate;
+    });
 
     if (
         value.removed.length === 0 &&
@@ -158,13 +153,41 @@ function useFormData(data: DataRx, properties: Property[]) {
             },
             notes: new Array<DataNoteCreate>(),
         },
+        validators: [
+            {
+                triggers: ["change"],
+                run: ({ value, createErrorMap }) => {
+                    const errors = createErrorMap({});
+                    for (const [
+                        idx,
+                        property,
+                    ] of value.properties.created.entries()) {
+                        if (property.key === "") {
+                            continue;
+                        }
+
+                        const duplicateCreated = value.properties.created.some(
+                            (other, otherIdx) =>
+                                otherIdx !== idx && other.key === property.key,
+                        );
+                        const duplicateExisting =
+                            value.properties.properties.some(
+                                (other) => other.Key === property.key,
+                            );
+                        if (duplicateCreated || duplicateExisting) {
+                            errors.addFieldError(
+                                `properties.created[${idx}].key`,
+                                "Key must be unique",
+                            );
+                        }
+                    }
+
+                    return errors;
+                },
+            },
+        ],
         onSubmit: async ({ value, formApi }) => {
-            const properties = prepareProperties(
-                value.properties,
-                (idx) =>
-                    formApi.getFieldMeta(`properties.properties[${idx}].Value`)!
-                        .isDirty,
-            );
+            const properties = prepareProperties(value.properties);
             const update = {
                 Id: uuidToString(data.Id),
                 Visibility: value.visibility,
@@ -224,6 +247,7 @@ interface DataEditProps {
     data_id: UUIDTypes;
 }
 function DataEdit({ data_id }: DataEditProps) {
+    const navigate = useNavigate();
     const { data: resources } = useSuspenseQuery({
         queryKey: [QUERY_KEY_DATA, data_id],
         queryFn: async () => await dataService.dataGet(data_id),
@@ -240,6 +264,14 @@ function DataEdit({ data_id }: DataEditProps) {
         (resource) => resource.Project.Id,
     );
 
+    function cancel(e: MouseEvent<HTMLButtonElement>) {
+        if (e.button !== MouseButton.Primary) {
+            return;
+        }
+
+        navigate(-1);
+    }
+
     const form = useFormData(data, properties);
     function update(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
@@ -247,10 +279,7 @@ function DataEdit({ data_id }: DataEditProps) {
     }
     return (
         <div>
-            <Header
-                dtype_label={data_type.Label}
-                timestamp={timestampToString(data.Timestamp)}
-            />
+            <Header dtype_label={data_type.Label} timestamp={data.Timestamp} />
             <form className=" pt-2 flex flex-col gap-2" onSubmit={update}>
                 <DataEditVisibility form={form} />
                 <div className="pt-2 flex flex-col gap-4 divide-y divide-gray-500">
@@ -271,7 +300,7 @@ function DataEdit({ data_id }: DataEditProps) {
                                     {isSubmitting ? "Saving" : "Save"}
                                 </button>
                             </div>
-                            <div>
+                            <div className="flex gap-2">
                                 <button
                                     type="reset"
                                     className="btn-cancel"
@@ -279,6 +308,14 @@ function DataEdit({ data_id }: DataEditProps) {
                                     onClick={(_) => form.reset()}
                                 >
                                     Reset
+                                </button>
+                                <button
+                                    type="reset"
+                                    className="btn-cancel"
+                                    disabled={!canSubmit}
+                                    onClick={cancel}
+                                >
+                                    Cancel
                                 </button>
                             </div>
                         </div>
@@ -289,40 +326,42 @@ function DataEdit({ data_id }: DataEditProps) {
     );
 }
 
-interface HeaderProps {
+interface HeaderProps extends ComponentProps<"div"> {
     dtype_label: string;
-    timestamp: string;
+    timestamp: Date;
 }
-function Header({ dtype_label, timestamp }: HeaderProps) {
-    const navigate = useNavigate();
-
-    function close(e: MouseEvent<HTMLButtonElement>) {
-        if (e.button !== MouseButton.Primary) {
-            return;
-        }
-
-        navigate(-1);
-    }
-
+function Header({ dtype_label, timestamp, ...props }: HeaderProps) {
     return (
-        <div className="px-4 pt-2 flex justify-between">
-            <div className="group flex gap-2">
-                <h1 className="text-xl font-bold flex gap-2 items-center">
-                    <Icon.Data />
-                    <span>{dtype_label}</span>
-                    <span>created at</span>
-                    <span>{timestamp}</span>
-                </h1>
+        <div {...props}>
+            <div className="px-4 pt-2 flex justify-between">
+                <div className="group flex gap-2">
+                    <h1 className="title flex gap-2 items-center">
+                        <Icon.Data />
+                        Data
+                    </h1>
+                </div>
             </div>
-            <div>
-                <div>
-                    <button
-                        type="button"
-                        className="btn-cmd"
-                        onMouseDown={close}
-                    >
-                        <Icon.Close />
-                    </button>
+            <div className="pt-2 px-4 flex gap-2">
+                <div className="card">
+                    <div className="px-4 pt-2">Data type</div>
+                    <div className="flex gap-2 items-center justify-end text-right px-4 pb-2">
+                        <Icon.DataType />
+                        {dtype_label}
+                    </div>
+                </div>
+                <div className="card">
+                    <div className="px-4 pt-2">Created at</div>
+                    <div className="flex gap-2 items-center justify-end text-right px-4 pb-2">
+                        <Icon.Calendar />
+                        {timestampToString(timestamp)}
+                    </div>
+                </div>
+                <div className="card">
+                    <div className="px-4 pt-2">Created by</div>
+                    <div className="flex gap-2 items-center justify-end text-right px-4 pb-2">
+                        <Icon.Calendar />
+                        {timestampToString(timestamp)}
+                    </div>
                 </div>
             </div>
         </div>
@@ -339,7 +378,7 @@ function DataEditVisibility({ form }: DataEditFormProps) {
                 {(field) => {
                     return (
                         <VisibilityFormToggle
-                            defaultValue={form.state.values.visibility}
+                            value={form.state.values.visibility}
                             className="text-sm"
                             onChange={(visibility) =>
                                 field.handleChange(visibility)
@@ -620,41 +659,7 @@ function DataPropertyCreateItem({
     return (
         <tr>
             <td className="pr-2 py-1">
-                <form.Field
-                    name={`properties.created[${idx}].key`}
-                    validators={{
-                        onChangeListenTo: ["properties"],
-                        onChange: ({ value, fieldApi }) => {
-                            if (value === "") {
-                                return undefined;
-                            }
-
-                            let match =
-                                fieldApi.form.state.values.properties.created.findIndex(
-                                    (other, odx) => {
-                                        return (
-                                            odx !== idx && other.key === value
-                                        );
-                                    },
-                                );
-                            if (match > -1) {
-                                return `Key must be unique`;
-                            }
-
-                            match =
-                                fieldApi.form.state.values.properties.properties.findIndex(
-                                    (other) => {
-                                        return other.Key === value;
-                                    },
-                                );
-                            if (match > -1) {
-                                return `Key must be unique`;
-                            }
-
-                            return undefined;
-                        },
-                    }}
-                >
+                <form.Field name={`properties.created[${idx}].key`}>
                     {(key) => (
                         <input
                             name={key.name}
@@ -994,7 +999,7 @@ function DataNoteCreate({
                         {(field) => (
                             <VisibilityFormToggle
                                 className="text-sm"
-                                defaultValue={field.value}
+                                value={field.value}
                                 onChange={field.handleChange}
                             />
                         )}

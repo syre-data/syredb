@@ -16,7 +16,6 @@ import data_service from "@/service/data.service";
 import icon from "@/icon";
 import * as common from "@/common";
 import dataService from "@/service/data.service";
-import { StatusCodes } from "http-status-codes";
 import { Context } from "@/AppStateContext";
 import {
     DbPermissionDataSchemaModify,
@@ -26,7 +25,6 @@ import {
     PropertyTypeTimestamp,
     PropertyTypeUint,
     ValueTypeBoolean,
-    type AppError,
     type ValueType,
 } from "@/types";
 import { toast } from "sonner";
