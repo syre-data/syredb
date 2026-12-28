@@ -16,6 +16,7 @@ import user_service from "@/service/user.service";
 import { StandardError } from "./components";
 import { Toaster } from "sonner";
 import { BrowserRouter } from "react-router";
+import Icon from "./icon";
 
 const queryClient = new QueryClient({
     defaultOptions: {
@@ -27,16 +28,35 @@ const queryClient = new QueryClient({
 
 export default function App() {
     return (
-        <QueryClientProvider client={queryClient}>
-            <BrowserRouter>
-                <ErrorBoundary FallbackComponent={AppError}>
-                    <ProvideAppState>
-                        <Home />
-                        <Toaster />
-                    </ProvideAppState>
-                </ErrorBoundary>
-            </BrowserRouter>
-        </QueryClientProvider>
+        <div className="min-h-screen flex flex-col">
+            <section className="grow">
+                <QueryClientProvider client={queryClient}>
+                    <BrowserRouter>
+                        <ErrorBoundary FallbackComponent={AppError}>
+                            <ProvideAppState>
+                                <Home />
+                                <Toaster />
+                            </ProvideAppState>
+                        </ErrorBoundary>
+                    </BrowserRouter>
+                </QueryClientProvider>
+            </section>
+            <footer className="py-2 bg-gray-200 dark:bg-gray-800">
+                <div className="px-4">
+                    <p>Send feedback to</p>
+                    <p className="font-semibold flex gap-2 items-center">
+                        <Icon.Mail className="inline" />
+                        <a
+                            href="mailto:info@syre.ai?subject=Feedback"
+                            target="_blank"
+                            className="hover:underline"
+                        >
+                            info@syre.ai
+                        </a>
+                    </p>
+                </div>
+            </footer>
+        </div>
     );
 }
 
