@@ -191,6 +191,7 @@ func (h *AuthHandler) Logout(c *echo.Context) error {
 	return c.NoContent(http.StatusOK)
 }
 
+// Deactivate a session token.
 func (h *AuthHandler) Deactivate(c *echo.Context) error {
 	token, err := uuid.Parse(c.FormValue("token"))
 	if err != nil {

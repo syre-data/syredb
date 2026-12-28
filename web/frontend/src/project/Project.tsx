@@ -55,7 +55,7 @@ export default function () {
     return (
         <ErrorBoundary FallbackComponent={ProjectError}>
             <Suspense fallback={<Loading className="px-4 pt-2" />}>
-                <Project projectId={project_id} />
+                <Project projectId={project_id} className="pb-4" />
             </Suspense>
         </ErrorBoundary>
     );
@@ -71,10 +71,10 @@ function ProjectError({ error, resetErrorBoundary }: FallbackProps) {
     );
 }
 
-interface ProjectProps {
+interface ProjectProps extends ComponentProps<"main"> {
     projectId: uuid.UUIDTypes;
 }
-function Project({ projectId }: ProjectProps) {
+function Project({ projectId, ...props }: ProjectProps) {
     const ctx = useContext(Context);
     const { data: resources } = useSuspenseQuery({
         queryKey: [QUERY_KEY_PROJECT_RESOURCES, projectId],
@@ -91,7 +91,7 @@ function Project({ projectId }: ProjectProps) {
         userPermissions,
     );
     return (
-        <div>
+        <main {...props}>
             <div className="px-4 pt-2 flex justify-between">
                 <div className="flex gap-4 items-center">
                     <h1 className="title">{resources.Project.Label}</h1>
@@ -132,7 +132,7 @@ function Project({ projectId }: ProjectProps) {
                 transformCmds={resources.TransformCmds}
                 className="pt-8"
             />
-        </div>
+        </main>
     );
 }
 
@@ -331,10 +331,7 @@ function ProjectData({
             return;
         }
 
-        const timeout = window.setTimeout(
-            () => setHighlightedData(null),
-            2500,
-        );
+        const timeout = window.setTimeout(() => setHighlightedData(null), 2500);
         return () => window.clearTimeout(timeout);
     }, [highlightedData]);
 

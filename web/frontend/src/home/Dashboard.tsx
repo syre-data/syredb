@@ -278,10 +278,10 @@ function OrphanedDataItem({
             </td>
             <td>
                 <div className="invisible group-hover:visible flex gap-2 items-center leading-none">
-                    <Link to={`/data/${data.Id}`} className="btn-cmd lh-1">
+                    <Link to={`/data/${data.Id}`} className="btn-cmd">
                         <icon.Eye className="inline" />
                     </Link>
-                    <Link to={`/data/${data.Id}/edit`} className="btn-cmd lh-1">
+                    <Link to={`/data/${data.Id}/edit`} className="btn-cmd">
                         <icon.Pen className="inline" />
                     </Link>
                 </div>
@@ -436,11 +436,28 @@ function RecentDataListItem({
     } else {
         switch (originType) {
             case types.UserOriginDirect:
-                originLabel = origin.Label;
+                originLabel = (
+                    <Link
+                        to={`/data-origin/${origin.Id}`}
+                        title={origin.Description}
+                        className="hover:underline"
+                    >
+                        {origin.Label}
+                    </Link>
+                );
                 break;
             case types.UserOriginWebClient:
                 originLabel = (
-                    <span title="created via web client">{origin.Label} *</span>
+                    <>
+                        <Link
+                            to={`/data-origin/${origin.Id}`}
+                            title={origin.Description}
+                            className="hover:underline"
+                        >
+                            {origin.Label}
+                        </Link>{" "}
+                        <span title="created via web client">*</span>
+                    </>
                 );
                 break;
             default:
@@ -455,7 +472,13 @@ function RecentDataListItem({
             {...props}
         >
             <td>
-                <span className="select-all">{dataType.Label}</span>
+                <Link
+                    to={`/data-type/${dataType.Id}`}
+                    className="select-all hover:underline"
+                    title={dataType.Description}
+                >
+                    {dataType.Label}
+                </Link>
             </td>
             <td>
                 <span className="select-all">{originLabel}</span>
@@ -466,7 +489,12 @@ function RecentDataListItem({
                 </span>
             </td>
             <td>
-                <span className="select-all">{creator.Name}</span>
+                <Link
+                    to={`/user/${creator.Id}`}
+                    className="select-all hover:underline"
+                >
+                    {creator.Name || creator.Email}
+                </Link>
             </td>
             <td>
                 {projects.length ? (
@@ -489,11 +517,18 @@ function RecentDataListItem({
                 )}
             </td>
             <td>
-                <div className="invisible group-hover:visible select-all">
-                    <Link to={`/data/${data.Id}`}>
-                        <button type="button" className="btn-cmd align-bottom">
-                            <icon.Eye />
-                        </button>
+                <div className="invisible group-hover:visible select-all flex gap-2 items-center leading-none">
+                    <Link
+                        to={`/data/${data.Id}`}
+                        className="btn-cmd align-bottom"
+                    >
+                        <icon.Eye className="inline" />
+                    </Link>
+                    <Link
+                        to={`/data/${data.Id}/edit`}
+                        className="btn-cmd align-bottom"
+                    >
+                        <icon.Pen className="inline" />
                     </Link>
                 </div>
             </td>

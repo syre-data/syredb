@@ -33,6 +33,12 @@ import {
     PropertyTypeQuantity,
     PropertyTypeBool,
     type DataResourcesUpdate,
+    type DataCreator,
+    DataCreatorTypeUser,
+    DataCreatorTypeTransform,
+    type DataCreatorType,
+    type DataCreatorUserInfo,
+    type DataCreatorTransformInfo,
 } from "@/types";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
@@ -43,7 +49,7 @@ import {
     type SubmitEvent,
 } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { Navigate } from "react-router";
 import { toast } from "sonner";
 import type { UUIDTypes } from "uuid";
@@ -254,7 +260,8 @@ function DataEdit({ data_id }: DataEditProps) {
     });
 
     const data = resources.Data as DataRx;
-    const data_type = resources.DataType as DataType;
+    const dataType = resources.DataType as DataType;
+    const creator = resources.Creator as DataCreator;
     const properties = resources.Properties as Property[];
     const notes = resources.Notes as Note[];
     const project_resources =
@@ -263,6 +270,7 @@ function DataEdit({ data_id }: DataEditProps) {
     const currentProjects = project_resources.map(
         (resource) => resource.Project.Id,
     );
+    const form = useFormData(data, properties);
 
     function cancel(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
@@ -272,14 +280,19 @@ function DataEdit({ data_id }: DataEditProps) {
         navigate(-1);
     }
 
-    const form = useFormData(data, properties);
     function update(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
         form.handleSubmit();
     }
+
     return (
         <div>
-            <Header dtype_label={data_type.Label} timestamp={data.Timestamp} />
+            <Header
+                dataType={dataType}
+                timestamp={data.Timestamp}
+                creatorType={data.CreatorType}
+                creator={creator}
+            />
             <form className=" pt-2 flex flex-col gap-2" onSubmit={update}>
                 <DataEditVisibility form={form} />
                 <div className="pt-2 flex flex-col gap-4 divide-y divide-gray-500">
@@ -327,10 +340,18 @@ function DataEdit({ data_id }: DataEditProps) {
 }
 
 interface HeaderProps extends ComponentProps<"div"> {
-    dtype_label: string;
+    dataType: DataType;
     timestamp: Date;
+    creatorType: DataCreatorType;
+    creator: DataCreator;
 }
-function Header({ dtype_label, timestamp, ...props }: HeaderProps) {
+function Header({
+    dataType,
+    timestamp,
+    creatorType,
+    creator,
+    ...props
+}: HeaderProps) {
     return (
         <div {...props}>
             <div className="px-4 pt-2 flex justify-between">
@@ -344,28 +365,83 @@ function Header({ dtype_label, timestamp, ...props }: HeaderProps) {
             <div className="pt-2 px-4 flex gap-2">
                 <div className="card">
                     <div className="px-4 pt-2">Data type</div>
-                    <div className="flex gap-2 items-center justify-end text-right px-4 pb-2">
+                    <div className="flex gap-2 items-center justify-end text-right px-4 pb-2 font-semibold">
                         <Icon.DataType />
-                        {dtype_label}
+                        <Link
+                            to={`/data-type/${dataType.Id}`}
+                            className="hover:underline"
+                            title={dataType.Description}
+                        >
+                            {dataType.Label}
+                        </Link>
                     </div>
                 </div>
                 <div className="card">
                     <div className="px-4 pt-2">Created at</div>
-                    <div className="flex gap-2 items-center justify-end text-right px-4 pb-2">
+                    <div className="flex gap-2 items-center justify-end text-right px-4 pb-2 font-semibold">
                         <Icon.Calendar />
-                        {timestampToString(timestamp)}
+                        <span className="select-all">
+                            {timestampToString(timestamp)}
+                        </span>
                     </div>
                 </div>
-                <div className="card">
-                    <div className="px-4 pt-2">Created by</div>
-                    <div className="flex gap-2 items-center justify-end text-right px-4 pb-2">
-                        <Icon.Calendar />
-                        {timestampToString(timestamp)}
-                    </div>
-                </div>
+                <HeaderCardCreator
+                    creatorType={creatorType}
+                    creator={creator}
+                />
             </div>
         </div>
     );
+}
+
+interface HeaderCardCreatorProps extends ComponentProps<"div"> {
+    creatorType: DataCreatorType;
+    creator: DataCreator;
+}
+function HeaderCardCreator({
+    creatorType,
+    creator,
+    className,
+    ...props
+}: HeaderCardCreatorProps) {
+    switch (creatorType) {
+        case DataCreatorTypeUser:
+            const uCreator = creator as DataCreatorUserInfo;
+            return (
+                <div className="contents">
+                    <div className={`card ${className ?? ""}`} {...props}>
+                        <div className="px-4 pt-2">Created by</div>
+                        <div className="flex gap-2 items-center justify-end text-right px-4 pb-2 font-semibold">
+                            <Icon.User />
+                            <Link
+                                to={`/user/${uCreator.User.Id}`}
+                                className="hover:underline"
+                            >
+                                {uCreator.User.Name && uCreator.User.Email}
+                            </Link>
+                        </div>
+                    </div>
+                    <div className={`card ${className ?? ""}`} {...props}>
+                        <div className="px-4 pt-2">Origin</div>
+                        <div className="flex gap-2 items-center justify-end text-right px-4 pb-2 font-semibold">
+                            <Icon.LocationPin />
+                            <Link
+                                to={`/data-origin/${uCreator.Origin.Id}`}
+                                className="hover:underline"
+                                title={uCreator.Origin.Description}
+                            >
+                                {uCreator.Origin.Label}
+                            </Link>
+                        </div>
+                    </div>
+                </div>
+            );
+        case DataCreatorTypeTransform:
+            const tCreator = creator as DataCreatorTransformInfo;
+            throw new Error("TODO");
+        default:
+            throw new Error(`invalid data creator type ${creatorType}`);
+    }
 }
 
 interface DataEditFormProps {

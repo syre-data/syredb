@@ -203,7 +203,15 @@ function useTableData(
                 throw new Error("invalid data type");
             }
 
-            return dtype.Label;
+            return (
+                <Link
+                    to={`/data-type/${dtype.Id}`}
+                    title={dtype.Description}
+                    className="hover:underline"
+                >
+                    {dtype.Label}
+                </Link>
+            );
         },
     });
     const colCreator = colHelper.accessor("Creator", {
@@ -221,39 +229,32 @@ function useTableData(
                         throw new Error("invalid user creator");
                     }
 
-                    if (user.Name) {
-                        return (
-                            <div>
-                                <Icon.User
-                                    className="inline-block pr-2"
-                                    title="Created by user"
-                                />
-                                <div className="inline-flex gap-2 items-center">
-                                    <span>{user.Name}</span>
-                                    <span>
-                                        <a
-                                            href={`mailto:${user.Email}`}
-                                            target="_blank"
-                                            title={user.Email}
-                                            className="invisible group-hover:visible"
-                                        >
-                                            <Icon.Mail />
-                                        </a>
-                                    </span>
-                                </div>
+                    return (
+                        <div className="flex gap-2 items-center">
+                            <Icon.User
+                                className="inline-block text-xs"
+                                title="Created by user"
+                            />
+                            <div className="inline-flex gap-2 items-center">
+                                <Link
+                                    to={`/user/${user.Id}`}
+                                    className="hover:underline"
+                                >
+                                    {user.Name || user.Email}
+                                </Link>
+                                <span>
+                                    <a
+                                        href={`mailto:${user.Email}`}
+                                        target="_blank"
+                                        title={user.Email}
+                                        className="invisible group-hover:visible"
+                                    >
+                                        <Icon.Mail />
+                                    </a>
+                                </span>
                             </div>
-                        );
-                    } else {
-                        return (
-                            <div className="flex gap-2 items-center">
-                                <Icon.User
-                                    className="inline-block pr-2"
-                                    title="Created by user"
-                                />
-                                {user.Email}
-                            </div>
-                        );
-                    }
+                        </div>
+                    );
                 case DataCreatorTypeTransform:
                     const tCreator = creator as DataCreatorTransformJson;
                     const transform = table.options.meta!.transforms.find(
@@ -274,12 +275,18 @@ function useTableData(
                     }
 
                     return (
-                        <div>
+                        <div className="flex gap-2 items-center">
                             <Icon.Function
-                                className="inline-block pr-2 text-lg"
+                                className="inline-block text-xs"
                                 title="Created by transform"
                             />
-                            {transform.Label}
+                            <Link
+                                to={`/data-type-transform/${transform.Id}`}
+                                title={transform.Description ?? ""}
+                                className="hover:underline"
+                            >
+                                {transform.Label}
+                            </Link>
                         </div>
                     );
             }
@@ -321,9 +328,18 @@ function useTableData(
                                 }
 
                                 return (
-                                    <span title="created via web client">
-                                        {origin.Label} *
-                                    </span>
+                                    <>
+                                        <Link
+                                            to={`/data-origin/${origin.Id}`}
+                                            title={origin.Description}
+                                            className="hover:underline"
+                                        >
+                                            {origin.Label}
+                                        </Link>{" "}
+                                        <span title="created via web client">
+                                            *
+                                        </span>
+                                    </>
                                 );
                             }
                         case UserOriginDirect:

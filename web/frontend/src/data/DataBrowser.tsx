@@ -76,7 +76,7 @@ function DataBroswer({}: DataBroswerProps) {
                 current={PageDataBrowser}
                 className="sticky top-0 h-screen py-2"
             />
-            <div className="grow w-0">
+            <main className="grow w-0 pb-4">
                 <h1 className="title px-4 pt-2">Data browser</h1>
                 <HeaderCards dataStats={dataStats} className="pt-4 px-4" />
                 <DataBrowserTable
@@ -89,7 +89,7 @@ function DataBroswer({}: DataBroswerProps) {
                     projects={resources.Projects}
                     className="pt-8"
                 />
-            </div>
+            </main>
         </div>
     );
 }
