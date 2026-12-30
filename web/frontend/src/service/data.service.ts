@@ -522,21 +522,21 @@ function dataUpdate(update: types.DataUpdate): Promise<null> {
     });
 }
 
-function dataResourcesUpdate(
-    update: types.DataResourcesUpdate,
-): Promise<types.DataResourcesUpdateResult> {
+function dataResourcesPatch(
+    patch: types.DataResourcesPatch,
+): Promise<types.DataResourcesPatchResult> {
     return fetch("/api/data/resources", {
         credentials: "same-origin",
-        method: "put",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(update),
+        body: JSON.stringify(patch),
     }).then(async (res) => {
         if (!res.ok) {
             const data = (await res.json()) as types.AppError;
             throw new AppError(res.status, data);
         }
 
-        return (await res.json()) as types.DataResourcesUpdateResult;
+        return (await res.json()) as types.DataResourcesPatchResult;
     });
 }
 
@@ -785,7 +785,7 @@ export default {
     dataOrigins,
     dataOriginUpdate,
     dataPreview,
-    dataResourcesUpdate,
+    dataResourcesPatch,
     dataScan,
     dataSchemaCreate,
     dataSchemaResourcesGet,

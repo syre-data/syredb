@@ -136,7 +136,7 @@ func (s *ProjectService) UserPermissions(user uuid.UUID) ([]ProjectUserPermissio
 	return permissions, nil
 }
 
-// Get all projects accessible by the user.
+// Get all projects where user has at least one permission.
 // Sorted in reverse chronological order.
 func (s *ProjectService) UserProjects(user uuid.UUID) ([]ProjectWithUserPermission, error) {
 	permissions, err := s.UserPermissions(user)
@@ -915,7 +915,7 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 	for rows.Next() {
 		var data_id uuid.UUID
 		var creator_id uuid.UUID
-		var revision int
+		var revision Revision
 		err := rows.Scan(&data_id, &creator_id, &revision)
 		if err != nil {
 			s.logger.With(

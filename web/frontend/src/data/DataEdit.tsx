@@ -1,6 +1,8 @@
 import {
+    hasDataPermission,
     MouseButton,
     QUERY_KEY_DATA,
+    QUERY_KEY_USER_PROJECTS,
     timestampToString,
     uuidToString,
 } from "@/common";
@@ -17,8 +19,10 @@ import {
     valueToString,
 } from "@/components/Property";
 import { VisibilityFormToggle, VisibilityBadge } from "@/components/Visibility";
+import type { AppError } from "@/errors";
 import Icon from "@/icon";
 import dataService from "@/service/data.service";
+import projectService from "@/service/project.service";
 import {
     PropertyTypeString,
     VisibilityPrivate,
@@ -32,18 +36,27 @@ import {
     type User,
     PropertyTypeQuantity,
     PropertyTypeBool,
-    type DataResourcesUpdate,
+    type DataResourcesPatch,
     type DataCreator,
     DataCreatorTypeUser,
     DataCreatorTypeTransform,
     type DataCreatorType,
     type DataCreatorUserInfo,
     type DataCreatorTransformInfo,
+    type ProjectWithUserPermission,
+    ProjectPermissionOwner,
+    ProjectPermissionDataCreate,
+    DataPermissionModify,
+    type DataPermission,
+    DataPermissionPropertiesModify,
+    DataPermissionNoteCreate,
 } from "@/types";
-import { useForm } from "@tanstack/react-form";
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { StatusCodes } from "http-status-codes";
 import {
     Suspense,
+    useState,
     type ComponentProps,
     type MouseEvent,
     type SubmitEvent,
@@ -85,7 +98,7 @@ interface PropertiesUpdate {
     created: Array<PropertyCreate>;
 }
 
-function prepareProperties(value: PropertiesUpdate) {
+function prepareProperties(value: PropertiesUpdate, defaults: Property[]) {
     const removed = value.removed.map((property) => property.Key);
     const created = value.created.map((property) => {
         let value;
@@ -109,23 +122,32 @@ function prepareProperties(value: PropertiesUpdate) {
             Value: value,
         } as Property;
     });
-    const updated = value.properties.map((property) => {
-        let value = property.Value;
-        if (typeof value === "string") {
-            value = stringToPropertyValue(property.Value, property.Type);
-        }
+    const updated = value.properties
+        .map((property) => {
+            let value = property.Value;
+            if (typeof value === "string") {
+                value = stringToPropertyValue(property.Value, property.Type);
+            }
 
-        if (!valueIsCompatibleWithType(value, property.Type)) {
-            throw new Error(
-                `property value '${property.Value}' incompatible with type ${property.Type}`,
-            );
-        }
+            if (!valueIsCompatibleWithType(value, property.Type)) {
+                throw new Error(
+                    `property value '${property.Value}' incompatible with type ${property.Type}`,
+                );
+            }
 
-        return {
-            Key: property.Key,
-            Value: value,
-        } as PropertyValueUpdate;
-    });
+            return {
+                Key: property.Key,
+                Value: value,
+            } as PropertyValueUpdate;
+        })
+        .filter((property) => {
+            const initial = defaults.find((def) => def.Key === property.Key);
+            if (initial === undefined) {
+                throw new Error(`invalid property ${property.Key}`);
+            }
+
+            return initial.Value !== property.Value;
+        });
 
     if (
         value.removed.length === 0 &&
@@ -143,22 +165,26 @@ function prepareProperties(value: PropertiesUpdate) {
     };
 }
 
+function formDefaults(data: DataRx, properties: Property[]) {
+    return {
+        visibility: data.Visibility,
+        properties: {
+            properties: properties.toSorted((a, b) =>
+                a.Key.localeCompare(b.Key),
+            ),
+            removed: new Array<Property>(),
+            created: new Array<PropertyCreate>(),
+        } satisfies PropertiesUpdate,
+        notes: new Array<DataNoteCreate>(),
+        projects: new Array<{ Project: string; Label?: string }>(),
+    };
+}
+
 function useFormData(data: DataRx, properties: Property[]) {
     const queryClient = useQueryClient();
-    const properties_sorted = properties.toSorted((a, b) =>
-        a.Key.localeCompare(b.Key),
-    );
 
     return useForm({
-        defaultValues: {
-            visibility: data.Visibility,
-            properties: {
-                properties: properties_sorted,
-                removed: new Array<Property>(),
-                created: new Array<PropertyCreate>(),
-            },
-            notes: new Array<DataNoteCreate>(),
-        },
+        defaultValues: formDefaults(data, properties),
         validators: [
             {
                 triggers: ["change"],
@@ -193,57 +219,100 @@ function useFormData(data: DataRx, properties: Property[]) {
             },
         ],
         onSubmit: async ({ value, formApi }) => {
-            const properties = prepareProperties(value.properties);
+            const properties = prepareProperties(
+                value.properties,
+                formApi.defaultValues.properties.properties,
+            );
             const update = {
                 Id: uuidToString(data.Id),
                 Visibility: value.visibility,
                 Properties: properties,
                 Notes: value.notes,
-            } as DataResourcesUpdate;
+                ProjectMemberships: value.projects,
+            } as DataResourcesPatch;
 
-            await dataService.dataResourcesUpdate(update).then((_) => {
-                queryClient.invalidateQueries({
-                    queryKey: [QUERY_KEY_DATA, uuidToString(data.Id)],
-                });
+            await dataService
+                .dataResourcesPatch(update)
+                .then((_) => {
+                    queryClient.invalidateQueries({
+                        queryKey: [QUERY_KEY_DATA, uuidToString(data.Id)],
+                    });
 
-                let updatedProperties = structuredClone(
-                    value.properties.properties,
-                );
-                if (update.Properties) {
-                    updatedProperties = updatedProperties.filter((prop) =>
-                        update.Properties?.Remove.includes(prop.Key),
+                    let updatedProperties = structuredClone(
+                        value.properties.properties,
                     );
-                    updatedProperties = updatedProperties.concat(
-                        update.Properties.Create,
-                    );
-                    for (const val of update.Properties.ValuesUpdate) {
-                        const prop = updatedProperties.find(
-                            (prop) => prop.Key === val.Key,
+                    if (update.Properties) {
+                        updatedProperties = updatedProperties.filter((prop) =>
+                            update.Properties?.Remove.includes(prop.Key),
                         );
-                        if (!prop) {
-                            continue;
+                        updatedProperties = updatedProperties.concat(
+                            update.Properties.Create,
+                        );
+                        for (const val of update.Properties.ValuesUpdate) {
+                            const prop = updatedProperties.find(
+                                (prop) => prop.Key === val.Key,
+                            );
+                            if (!prop) {
+                                continue;
+                            }
+
+                            prop.Value = val.Value;
                         }
-
-                        prop.Value = val.Value;
+                        updatedProperties = updatedProperties.toSorted((a, b) =>
+                            a.Key.localeCompare(b.Key),
+                        );
                     }
-                    updatedProperties = updatedProperties.toSorted((a, b) =>
-                        a.Key.localeCompare(b.Key),
-                    );
-                }
 
-                const newDefaults = {
-                    visibility: update.Visibility,
-                    properties: {
-                        properties: updatedProperties,
-                        created: new Array(),
-                        removed: new Array(),
-                    },
-                    notes: update.Notes,
-                };
-                formApi.reset(newDefaults);
+                    const newDefaults = {
+                        visibility: update.Visibility,
+                        properties: {
+                            properties: updatedProperties,
+                            created: new Array(),
+                            removed: new Array(),
+                        },
+                        notes: update.Notes,
+                        projects: [],
+                    };
+                    formApi.reset(newDefaults);
 
-                toast.success("Data updated");
-            });
+                    toast.success("Data updated");
+                })
+                .catch(async (err: AppError) => {
+                    if (err.status === StatusCodes.FORBIDDEN) {
+                        toast.warning(
+                            "You do not have permission to update this data",
+                        );
+                    }
+                    if (err.status === StatusCodes.SERVICE_UNAVAILABLE) {
+                        try {
+                            const resources = await queryClient.query({
+                                queryKey: [
+                                    QUERY_KEY_DATA,
+                                    uuidToString(data.Id),
+                                ],
+                                queryFn: () => dataService.dataGet(data.Id),
+                                staleTime: 0,
+                            });
+                            formApi.reset(
+                                formDefaults(
+                                    resources.Data as DataRx,
+                                    resources.Properties as Property[],
+                                ),
+                            );
+                            toast.info(
+                                "Somebody else updated this data. The form now shows the latest data. Review it and try again.",
+                            );
+                        } catch (refreshError) {
+                            console.error(
+                                "Could not refresh data after a concurrent update",
+                                refreshError,
+                            );
+                            toast.error(
+                                "Could not refresh data after a concurrent update. Reload the page before trying again.",
+                            );
+                        }
+                    }
+                });
         },
     });
 }
@@ -255,8 +324,12 @@ interface DataEditProps {
 function DataEdit({ data_id }: DataEditProps) {
     const navigate = useNavigate();
     const { data: resources } = useSuspenseQuery({
-        queryKey: [QUERY_KEY_DATA, data_id],
+        queryKey: [QUERY_KEY_DATA, uuidToString(data_id)],
         queryFn: async () => await dataService.dataGet(data_id),
+    });
+    const { data: projects } = useSuspenseQuery({
+        queryKey: [QUERY_KEY_USER_PROJECTS],
+        queryFn: projectService.userProjects,
     });
 
     const data = resources.Data as DataRx;
@@ -264,12 +337,9 @@ function DataEdit({ data_id }: DataEditProps) {
     const creator = resources.Creator as DataCreator;
     const properties = resources.Properties as Property[];
     const notes = resources.Notes as Note[];
-    const project_resources =
-        resources.ProjectResources as DataProjectResources[];
+    const dataProjects = resources.ProjectResources as DataProjectResources[];
     const users = resources.Users as User[];
-    const currentProjects = project_resources.map(
-        (resource) => resource.Project.Id,
-    );
+    const permissions = resources.Permissions as DataPermission[];
     const form = useFormData(data, properties);
 
     function cancel(e: MouseEvent<HTMLButtonElement>) {
@@ -285,8 +355,17 @@ function DataEdit({ data_id }: DataEditProps) {
         form.handleSubmit();
     }
 
+    const canModifyData = hasDataPermission(DataPermissionModify, permissions);
+    const canModifyProperties = hasDataPermission(
+        DataPermissionPropertiesModify,
+        permissions,
+    );
+    const canCreateNotes = hasDataPermission(
+        DataPermissionNoteCreate,
+        permissions,
+    );
     return (
-        <div>
+        <div className="pb-4">
             <Header
                 dataType={dataType}
                 timestamp={data.Timestamp}
@@ -294,10 +373,30 @@ function DataEdit({ data_id }: DataEditProps) {
                 creator={creator}
             />
             <form className=" pt-2 flex flex-col gap-2" onSubmit={update}>
-                <DataEditVisibility form={form} />
+                <DataEditVisibility form={form} disabled={!canModifyData} />
                 <div className="pt-2 flex flex-col gap-4 divide-y divide-gray-500">
-                    <DataProperties form={form} className="pb-4" />
-                    <DataNotes form={form} notes={notes} users={users} />
+                    <DataProperties
+                        form={form}
+                        disabled={!canModifyProperties}
+                        className="pb-4"
+                    />
+                    <DataNotes
+                        form={form}
+                        notes={notes}
+                        users={users}
+                        disabled={!canCreateNotes}
+                        className="pb-4"
+                    />
+                    {projects.length === 0 ? (
+                        <UserProjectsEmpty />
+                    ) : (
+                        <DataProjects
+                            form={form}
+                            dataProjects={dataProjects}
+                            userProjects={projects}
+                            users={users}
+                        />
+                    )}
                 </div>
                 <form.Subscribe
                     selector={(state) => [state.canSubmit, state.isSubmitting]}
@@ -446,38 +545,45 @@ function HeaderCardCreator({
 
 interface DataEditFormProps {
     form: DataFormApi;
+    disabled: boolean;
 }
-function DataEditVisibility({ form }: DataEditFormProps) {
-    return (
-        <div className="px-4">
-            <form.Field name="visibility">
-                {(field) => {
-                    return (
-                        <VisibilityFormToggle
-                            value={form.state.values.visibility}
-                            className="text-sm"
-                            onChange={(visibility) =>
-                                field.handleChange(visibility)
-                            }
-                        />
-                    );
-                }}
-            </form.Field>
-        </div>
-    );
+function DataEditVisibility({ form, disabled }: DataEditFormProps) {
+    if (disabled) {
+        <div>
+            return <VisibilityBadge visibility={form.state.values.visibility} />
+        </div>;
+    } else {
+        return (
+            <div className="px-4">
+                <form.Field name="visibility">
+                    {(field) => {
+                        return (
+                            <VisibilityFormToggle
+                                value={form.state.values.visibility}
+                                className="text-sm"
+                                onChange={(visibility) =>
+                                    field.handleChange(visibility)
+                                }
+                            />
+                        );
+                    }}
+                </form.Field>
+            </div>
+        );
+    }
 }
 
 interface DataPropertiesProps extends ComponentProps<"div"> {
     form: DataFormApi;
+    disabled: boolean;
 }
 
-interface PropertyCreate {
-    key?: string;
-    type: PropertyType;
-    value: any;
-}
-
-function DataProperties({ form, className, ...props }: DataPropertiesProps) {
+function DataProperties({
+    form,
+    disabled,
+    className,
+    ...props
+}: DataPropertiesProps) {
     function create_property(e: MouseEvent<HTMLButtonElement>) {
         if (e.button !== MouseButton.Primary) {
             return;
@@ -492,19 +598,28 @@ function DataProperties({ form, className, ...props }: DataPropertiesProps) {
 
     return (
         <div className={`group ${className}`} {...props}>
-            <div className="px-4 flex gap-2 items-baseline">
-                <Icon.Tag />
-                <h2 className="text-xl font-bold">Properties</h2>
-                <div>
-                    <button
-                        type="button"
-                        className="btn-cmd"
-                        onMouseDown={create_property}
-                        title="Add a new property"
-                    >
-                        <Icon.Plus />
-                    </button>
+            <div>
+                <div className="px-4 flex gap-2 items-baseline">
+                    <Icon.Tag />
+                    <h2 className="text-xl font-bold">Properties</h2>
+                    {disabled || (
+                        <div>
+                            <button
+                                type="button"
+                                className="btn-cmd"
+                                onMouseDown={create_property}
+                                title="Add a new property"
+                            >
+                                <Icon.Plus />
+                            </button>
+                        </div>
+                    )}
                 </div>
+                {disabled && (
+                    <div className="px-4 text-secondary text-sm">
+                        You do not have permission to modify properties
+                    </div>
+                )}
             </div>
             <form.Subscribe
                 selector={(state) =>
@@ -517,7 +632,10 @@ function DataProperties({ form, className, ...props }: DataPropertiesProps) {
                     count === 0 ? (
                         <DataPropertiesEmpty />
                     ) : (
-                        <DataPropertiesContent form={form} />
+                        <DataPropertiesContent
+                            form={form}
+                            disabled={disabled}
+                        />
                     )
                 }
             </form.Subscribe>
@@ -525,15 +643,38 @@ function DataProperties({ form, className, ...props }: DataPropertiesProps) {
     );
 }
 
-function DataPropertiesEmpty() {
+interface DataPropertiesEmptyProps {}
+function DataPropertiesEmpty({}: DataPropertiesEmptyProps) {
     return <div className="px-4 pt-2 text-secondary">(no properties)</div>;
 }
 
 interface DataPropertiesContentProps {
-    // form: PropertiesFormApi;
     form: DataFormApi;
+    disabled: boolean;
 }
-function DataPropertiesContent({ form }: DataPropertiesContentProps) {
+function DataPropertiesContent({ form, disabled }: DataPropertiesContentProps) {
+    if (disabled) {
+        return (
+            <table>
+                <tbody>
+                    {form
+                        .getFieldValue("properties.properties")
+                        .map((property) => (
+                            <tr key={property.Key}>
+                                <th className="pr-2 py-1 text-left">
+                                    {property.Key}
+                                </th>
+                                <td className="px-2 py-1">{property.Type}</td>
+                                <td className="px-2 py-1">
+                                    {valueToString(property)}
+                                </td>
+                            </tr>
+                        ))}
+                </tbody>
+            </table>
+        );
+    }
+
     return (
         <div className="px-4 pt-2 flex flex-col gap-2">
             <div>
@@ -712,6 +853,12 @@ function DataPropertyItem({ form, idx, property }: DataPropertyItemProps) {
             </td>
         </tr>
     );
+}
+
+interface PropertyCreate {
+    key?: string;
+    type: PropertyType;
+    value: any;
 }
 
 interface DataPropertyCreatedItemProps {
@@ -935,11 +1082,13 @@ interface DataNotesProps extends ComponentProps<"div"> {
     form: DataFormApi;
     notes: Note[];
     users: User[];
+    disabled: boolean;
 }
 function DataNotes({
     form,
     notes,
     users,
+    disabled,
     className,
     ...props
 }: DataNotesProps) {
@@ -957,19 +1106,28 @@ function DataNotes({
 
     return (
         <div className={`group ${className}`} {...props}>
-            <div className="px-4 flex gap-2 items-baseline">
-                <Icon.Notebook />
-                <h2 className="text-xl font-bold">Notes</h2>
-                <div>
-                    <button
-                        type="button"
-                        className="btn-cmd"
-                        onMouseDown={create_note}
-                        title="Create a new note"
-                    >
-                        <Icon.Plus />
-                    </button>
+            <div>
+                <div className="px-4 flex gap-2 items-baseline">
+                    <Icon.Notebook />
+                    <h2 className="text-xl font-bold">Notes</h2>
+                    {disabled || (
+                        <div>
+                            <button
+                                type="button"
+                                className="btn-cmd"
+                                onMouseDown={create_note}
+                                title="Create a new note"
+                            >
+                                <Icon.Plus />
+                            </button>
+                        </div>
+                    )}
                 </div>
+                {disabled && (
+                    <div className="px-4 text-secondary text-sm">
+                        You do not have permission to create notes.
+                    </div>
+                )}
             </div>
             <form.Subscribe selector={(state) => state.values.notes.length}>
                 {(count) =>
@@ -1143,5 +1301,311 @@ function DataNote({ note, creator }: DataNoteProps) {
             </div>
             <div className="px-4 py-2">{note.Content}</div>
         </li>
+    );
+}
+
+function UserProjectsEmpty() {
+    return (
+        <div>
+            <div className="px-4 flex gap-2 items-center">
+                <Icon.Folder />
+                <h2 className="text-xl font-bold">Projects</h2>
+            </div>
+            <div className="pt-2 px-4">
+                <p>You do not have permission to add data to any projects.</p>
+                <p>
+                    Either ask a project owner to give you data ceation
+                    permissions or create your own project from your dashboard.
+                </p>
+            </div>
+        </div>
+    );
+}
+
+interface DataProjectsProps {
+    form: DataFormApi;
+    dataProjects: DataProjectResources[];
+    userProjects: ProjectWithUserPermission[];
+    users: User[];
+}
+function DataProjects({
+    form,
+    dataProjects,
+    userProjects,
+    users,
+}: DataProjectsProps) {
+    const projectIds = useSelector(form.atom, (state) =>
+        state.values.projects.map((project) => project.Project),
+    );
+    const memberIds = [
+        ...projectIds,
+        ...dataProjects.map((project) => uuidToString(project.Project.Id)),
+    ];
+    const [addToProjectVisible, setAddProjectVisible] = useState(false);
+    const [selectedProjectId, setSelectedProjectId] = useState("");
+    const availableProjects = userProjects.filter((project) => {
+        const pid = uuidToString(project.Project.Id);
+        return (
+            (project.Permissions.includes(ProjectPermissionOwner) ||
+                project.Permissions.includes(ProjectPermissionDataCreate)) &&
+            !memberIds.includes(pid)
+        );
+    });
+
+    return (
+        <div>
+            <div className="pb-2">
+                <div className="px-4 flex gap-2 items-center">
+                    <Icon.Folder />
+                    <h2 className="text-xl font-bold">Projects</h2>
+                    <button
+                        type="button"
+                        className="btn-cmd"
+                        onMouseDown={(e) => {
+                            if (e.button !== MouseButton.Primary) {
+                                return;
+                            }
+
+                            setAddProjectVisible(true);
+                        }}
+                        title={
+                            availableProjects.length === 0
+                                ? "No available projects"
+                                : "Add data to project"
+                        }
+                        disabled={availableProjects.length === 0}
+                    >
+                        <Icon.Plus />
+                    </button>
+                </div>
+                <div className="px-4 text-secondary text-sm">
+                    Removing data must be done from the project.
+                </div>
+            </div>
+            {addToProjectVisible && (
+                <div className="px-4">
+                    <form.ArrayField name="projects">
+                        {(field) => {
+                            return (
+                                <div className="flex gap-4">
+                                    <select
+                                        className="input-basic"
+                                        value={selectedProjectId}
+                                        onChange={(e) =>
+                                            setSelectedProjectId(e.target.value)
+                                        }
+                                    >
+                                        <option value="" disabled>
+                                            Select a project
+                                        </option>
+                                        {availableProjects.map((project) => (
+                                            <option
+                                                key={uuidToString(
+                                                    project.Project.Id,
+                                                )}
+                                                value={uuidToString(
+                                                    project.Project.Id,
+                                                )}
+                                            >
+                                                {project.Project.Label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <div className="flex gap-2">
+                                        <button
+                                            type="button"
+                                            className="btn-submit"
+                                            onMouseDown={(e) => {
+                                                if (
+                                                    e.button !==
+                                                    MouseButton.Primary
+                                                ) {
+                                                    return;
+                                                }
+                                                if (selectedProjectId === "") {
+                                                    return;
+                                                }
+                                                field.pushValue({
+                                                    Project: selectedProjectId,
+                                                    Label: undefined,
+                                                });
+                                                setSelectedProjectId("");
+                                                setAddProjectVisible(false);
+                                            }}
+                                            disabled={selectedProjectId === ""}
+                                        >
+                                            Add
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="btn-cancel"
+                                            onMouseDown={(e) => {
+                                                if (
+                                                    e.button !==
+                                                    MouseButton.Primary
+                                                ) {
+                                                    return;
+                                                }
+                                                setAddProjectVisible(false);
+                                                setSelectedProjectId("");
+                                            }}
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        }}
+                    </form.ArrayField>
+                </div>
+            )}
+            {memberIds.length === 0 && !addToProjectVisible ? (
+                <ProjectsEmpty />
+            ) : (
+                <ProjectTable
+                    form={form}
+                    dataProjects={dataProjects}
+                    userProjects={userProjects}
+                    users={users}
+                />
+            )}
+        </div>
+    );
+}
+
+function ProjectsEmpty() {
+    return (
+        <div className="px-4">
+            <p>Data does not belong to any projects</p>
+            <p>
+                Click the <Icon.Plus className="inline" /> button above to add
+                it to one.
+            </p>
+        </div>
+    );
+}
+
+interface ProjectTableProps {
+    form: DataFormApi;
+    dataProjects: DataProjectResources[];
+    userProjects: ProjectWithUserPermission[];
+    users: User[];
+}
+function ProjectTable({
+    form,
+    dataProjects,
+    userProjects,
+    users,
+}: ProjectTableProps) {
+    return (
+        <table
+            className={
+                "[&_tr>td:first-child]:pl-4 [&_tr>td:last-child]:pr-4 \
+                border-separate border-spacing-2 table-std"
+            }
+        >
+            <thead>
+                <tr>
+                    <th>Project</th>
+                    <th>Label</th>
+                    <th>Added by</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                <form.ArrayField name="projects">
+                    {(field) =>
+                        field.value.map(({ Project: project_id }, idx) => {
+                            const project = userProjects.find(
+                                (project) =>
+                                    uuidToString(project.Project.Id) ===
+                                    project_id,
+                            );
+                            if (project === undefined) {
+                                throw new Error("invalid project id");
+                            }
+                            return (
+                                <tr key={project_id}>
+                                    <td>{project.Project.Label}</td>
+                                    <td>
+                                        <form.Field
+                                            name={`projects[${idx}].Label`}
+                                        >
+                                            {(labelField) => {
+                                                return (
+                                                    <input
+                                                        type="text"
+                                                        className="input-basic"
+                                                        value={
+                                                            labelField.value ||
+                                                            ""
+                                                        }
+                                                        onChange={(e) => {
+                                                            labelField.handleChange(
+                                                                e.target.value.trimStart(),
+                                                            );
+                                                        }}
+                                                    />
+                                                );
+                                            }}
+                                        </form.Field>
+                                    </td>
+                                    <td>
+                                        <span className="text-secondary">
+                                            (to add)
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <button
+                                            type="button"
+                                            className="btn-cmd"
+                                            onMouseDown={(e) => {
+                                                if (
+                                                    e.button !==
+                                                    MouseButton.Primary
+                                                ) {
+                                                    return;
+                                                }
+                                                form.removeFieldValue(
+                                                    "projects",
+                                                    idx,
+                                                );
+                                            }}
+                                            title="Do not add data to project"
+                                        >
+                                            <Icon.Minus />
+                                        </button>
+                                    </td>
+                                </tr>
+                            );
+                        })
+                    }
+                </form.ArrayField>
+                {dataProjects.map((project) => {
+                    const creator = users.find(
+                        (user) => user.Id === project.MembershipCreator,
+                    );
+                    if (creator === undefined) {
+                        throw new Error("invalid creator");
+                    }
+                    return (
+                        <tr key={uuidToString(project.Project.Id)}>
+                            <td>{project.Project.Label}</td>
+                            <td>
+                                {project.Label ? (
+                                    project.Label
+                                ) : (
+                                    <span className="text-secondary">
+                                        (no label)
+                                    </span>
+                                )}
+                            </td>
+                            <td>{creator.Name || creator.Email}</td>
+                            <td></td>
+                        </tr>
+                    );
+                })}
+            </tbody>
+        </table>
     );
 }

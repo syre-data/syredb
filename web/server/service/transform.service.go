@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"syredb/database"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -40,7 +39,7 @@ func NewTransformService(
 
 type DataTypeTransformCmdRx struct {
 	Id          uuid.UUID `db:"_id"`
-	Revision    int       `db:"_revision"`
+	Revision    Revision  `db:"_revision"`
 	Creator     uuid.UUID `db:"_creator"`
 	Path        string    `db:"_path"`
 	Filename    string    `db:"_filename"`
@@ -161,12 +160,12 @@ func (s *TransformService) DataTypeTransformRxs(transforms uuid.UUIDs) ([]DataTy
 
 type DataTypeTransformCmdId struct {
 	Id       uuid.UUID
-	Revision int
+	Revision Revision
 }
 
 func (s *TransformService) DataTypeTransformCmdRxs(ids []DataTypeTransformCmdId) ([]DataTypeTransformCmdRx, error) {
 	cmd_ids := make(uuid.UUIDs, len(ids))
-	revisions := make([]int, len(ids))
+	revisions := make([]Revision, len(ids))
 	for idx, id := range ids {
 		cmd_ids[idx] = id.Id
 		revisions[idx] = id.Revision
@@ -365,14 +364,12 @@ func (s *TransformService) DataTypeTransformCmdUpdate(
 	tx pgx.Tx,
 	update DataTypeTransformCmdUpdate,
 ) (int, error) {
-	revision := time.Now().UnixMilli()
+
 	rx, err := s.DataTypeTransformCmdCurrent(update.Id)
 	if err != nil {
 		return -1, err
 	}
-	if rx.Revision >= int(revision) {
-		return -1, &RevisionError{Current: rx.Revision, Next: int(revision)}
-	}
+	revision := NextRevision(rx.Revision)
 
 	transform_path, err := s.app_service.AppDataDir(AppDataDirTransform)
 	if err != nil {
@@ -430,7 +427,7 @@ func (s *TransformService) DataTypeTransformCmdUpdate(
 // Lock a data type transform record by id.
 // Used before an update.
 // Return value of (true, true, nil) indicates the lock was successfully acquired.
-// Return value of (false, true, true, nil) indicates the lock was already held.
+// Return value of (false, true, nil) indicates the lock was already held.
 // Return value of (*, false, nil) indicates the record does not exist.
 // Return value of (*, *, err) indicates an error occured while acquiring the lock.
 func (s *TransformService) DataTypeTransformLock(tx pgx.Tx, id uuid.UUID) (bool, bool, error) {
@@ -445,7 +442,7 @@ func (s *TransformService) DataTypeTransformLock(tx pgx.Tx, id uuid.UUID) (bool,
 		}
 
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
+		if errors.As(err, &pgErr) && pgErr.Code == PgErrLockNotAvailable {
 			return false, true, nil
 		}
 
@@ -459,7 +456,7 @@ func (s *TransformService) DataTypeTransformLock(tx pgx.Tx, id uuid.UUID) (bool,
 // Lock a data type transform command record by id.
 // Used before an update.
 // Return value of (true, true, nil) indicates the lock was successfully acquired.
-// Return value of (false, true, true, nil) indicates the lock was already held.
+// Return value of (false, true, nil) indicates the lock was already held.
 // Return value of (*, false, nil) indicates the record does not exist.
 // Return value of (*, *, err) indicates an error occured while acquiring the lock.
 func (s *TransformService) DataTypeTransformCmdLock(tx pgx.Tx, id uuid.UUID) (bool, bool, error) {
@@ -474,7 +471,7 @@ func (s *TransformService) DataTypeTransformCmdLock(tx pgx.Tx, id uuid.UUID) (bo
 		}
 
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
+		if errors.As(err, &pgErr) && pgErr.Code == PgErrLockNotAvailable {
 			return false, true, nil
 		}
 

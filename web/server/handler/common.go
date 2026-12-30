@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/url"
+	"syredb/service"
 
 	"github.com/google/uuid"
 )
@@ -22,4 +23,14 @@ type ResourceCreatedMultiple struct {
 
 type RevisionCreated struct {
 	Revision int `json:"revision"`
+}
+
+func UserHasDataPermission(needle service.DataPermission, haystack []service.DataPermission) bool {
+	for _, perm := range haystack {
+		if perm == service.DataPermissionOwner || perm == needle {
+			return true
+		}
+	}
+
+	return false
 }

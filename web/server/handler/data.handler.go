@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -3225,6 +3226,7 @@ type DataResources struct {
 	Properties       []service.Property
 	Notes            []service.DataNote
 	Creator          service.DataCreator
+	Permissions      []service.DataPermission
 	ProjectResources []service.DataProjectResources
 	Users            []service.User
 }
@@ -3265,7 +3267,7 @@ func (h *DataHandler) Data(c *echo.Context) error {
 		return c.NoContent(http.StatusNotFound)
 	}
 
-	has_permission, err := h.data_service.UserHasDataPermission(user, data_id, service.DataPermissionRead)
+	permissions, err := h.data_service.DataUserPermission(user, data_id)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -3279,6 +3281,7 @@ func (h *DataHandler) Data(c *echo.Context) error {
 		})
 	}
 
+	has_permission := slices.Contains(permissions, service.DataPermissionRead)
 	if !has_permission {
 		has_read_all, err := h.user_service.UserHasDbPermission(
 			user,
@@ -3462,7 +3465,7 @@ func (h *DataHandler) Data(c *echo.Context) error {
 			}
 		}
 	}
-	c.Logger().With("users", user_ids).Debug("USERS")
+
 	users, err := h.user_service.UsersById(user_ids)
 	if err != nil {
 		c.Logger().With(
@@ -3484,6 +3487,7 @@ func (h *DataHandler) Data(c *echo.Context) error {
 		Properties:       properties,
 		Notes:            notes,
 		Creator:          creator,
+		Permissions:      permissions,
 		ProjectResources: project_resources,
 		Users:            users,
 	}
@@ -3566,17 +3570,20 @@ type DataUpdateProperties struct {
 	ValuesUpdate []service.PropertyValueUpdate
 }
 
-type DataResourcesUpdate struct {
-	Id         uuid.UUID
-	Visibility *service.Visibility
-	Properties *DataUpdateProperties
-	Notes      []service.DataNoteCreate
+type DataResourcesPatch struct {
+	Id                 uuid.UUID
+	Visibility         *service.Visibility
+	Properties         *DataUpdateProperties
+	Notes              []service.DataNoteCreate
+	ProjectMemberships []service.DataProjectMembershipPatch
 }
 
-func (h *DataHandler) DataResourcesUpdate(c *echo.Context) error {
+func (h *DataHandler) DataResourcesPatch(c *echo.Context) error {
+	const msgErr = "Could not patch data"
 	user_id := userId(c)
-	var update DataResourcesUpdate
-	err := c.Bind(&update)
+
+	var patch DataResourcesPatch
+	err := c.Bind(&patch)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -3585,30 +3592,26 @@ func (h *DataHandler) DataResourcesUpdate(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_INVALID_PAYLOAD,
-			Message:   "Could not update data",
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+	user_permissions, err := h.data_service.DataUserPermission(user_id, patch.Id)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+		).Error("could not get user permissions")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
 
-	if update.Visibility != nil {
-		sufficient_permission_data, err := h.data_service.UserHasDataPermission(
-			user_id,
-			update.Id,
-			service.DataPermissionModify,
-		)
-		if err != nil {
-			c.Logger().With(
-				"error", err,
-				"user", user_id,
-			).Error("could not validate user permissions")
-			return c.JSON(http.StatusInternalServerError, AppError{
-				RequestId: requestId(c),
-				Code:      APP_ERR_DB_QUERY,
-				Message:   "Could not update data",
-				Payload:   nil,
-			})
-		}
-		if !sufficient_permission_data {
+	if patch.Visibility != nil {
+		if !UserHasDataPermission(service.DataPermissionModify, user_permissions) {
 			c.Logger().With(
 				"user", user_id,
 			).Info("insufficient permission to modify data")
@@ -3616,29 +3619,15 @@ func (h *DataHandler) DataResourcesUpdate(c *echo.Context) error {
 				RequestId: requestId(c),
 				Code:      APP_ERR_INSUFFICIENT_PERMISSIONS,
 				Message:   "Insuffiecient permissions",
-				Payload:   `{details: "Can not update data"}`,
+				Payload:   `{details: "Can not modify data"}`,
 			})
 		}
 	}
-	if update.Properties != nil {
-		sufficient_permission_properties, err := h.data_service.UserHasDataPermission(
-			user_id,
-			update.Id,
-			service.DataPermissionPropertiesModify,
-		)
-		if err != nil {
-			c.Logger().With(
-				"error", err,
-				"user", user_id,
-			).Error("could not validate user permissions")
-			return c.JSON(http.StatusInternalServerError, AppError{
-				RequestId: requestId(c),
-				Code:      APP_ERR_DB_QUERY,
-				Message:   "Could not update data properties",
-				Payload:   nil,
-			})
-		}
-		if !sufficient_permission_properties {
+
+	has_property_update := patch.Properties != nil &&
+		len(patch.Properties.Create)+len(patch.Properties.Remove)+len(patch.Properties.ValuesUpdate) > 0
+	if has_property_update {
+		if !UserHasDataPermission(service.DataPermissionPropertiesModify, user_permissions) {
 			c.Logger().With(
 				"user", user_id,
 			).Info("insufficient permission to update data properties")
@@ -3646,35 +3635,18 @@ func (h *DataHandler) DataResourcesUpdate(c *echo.Context) error {
 				RequestId: requestId(c),
 				Code:      APP_ERR_INSUFFICIENT_PERMISSIONS,
 				Message:   "Insuffiecient permissions",
-				Payload:   `{details: "Can not update data properties"}`,
+				Payload:   `{details: "Can not modify data properties"}`,
 			})
 		}
 
-		err = h.validatePropertiesUpdate(c, update.Id, *update.Properties)
+		err = h.validatePropertiesUpdate(c, patch.Id, *patch.Properties)
 		if err != nil {
 			return err
 		}
 
 	}
-	if update.Notes != nil {
-		sufficient_permission_notes, err := h.data_service.UserHasDataPermission(
-			user_id,
-			update.Id,
-			service.DataPermissionNoteCreate,
-		)
-		if err != nil {
-			c.Logger().With(
-				"error", err,
-				"user", user_id,
-			).Error("could not validate user permissions")
-			return c.JSON(http.StatusInternalServerError, AppError{
-				RequestId: requestId(c),
-				Code:      APP_ERR_DB_QUERY,
-				Message:   "Could not create data notes",
-				Payload:   nil,
-			})
-		}
-		if !sufficient_permission_notes {
+	if patch.Notes != nil {
+		if !UserHasDataPermission(service.DataPermissionNoteCreate, user_permissions) {
 			c.Logger().With(
 				"user", user_id,
 			).Info("insufficient permission to create data notes")
@@ -3682,23 +3654,60 @@ func (h *DataHandler) DataResourcesUpdate(c *echo.Context) error {
 				RequestId: requestId(c),
 				Code:      APP_ERR_INSUFFICIENT_PERMISSIONS,
 				Message:   "Insuffiecient permissions",
-				Payload:   `{details: "Can not update data notes"}`,
+				Payload:   `{details: "Can not create data notes"}`,
 			})
 		}
 	}
 
-	result, err := h.data_service.DataResourcesUpdate(update.Id, user_id, *update.Visibility,
-		update.Properties.Remove, update.Properties.Create, update.Properties.ValuesUpdate, update.Notes)
+	var properties_remove []string
+	var properties_create []service.Property
+	var properties_value_update []service.PropertyValueUpdate
+	if patch.Properties != nil {
+		properties_remove = patch.Properties.Remove
+		properties_create = patch.Properties.Create
+		properties_value_update = patch.Properties.ValuesUpdate
+	}
+
+	result, err := h.data_service.DataResourcesPatch(
+		patch.Id,
+		user_id,
+		patch.Visibility,
+		properties_remove,
+		properties_create,
+		properties_value_update,
+		patch.Notes,
+		patch.ProjectMemberships,
+	)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
 			"user", user_id,
-			"update", update,
-		).Error("could not update data")
+			"update", patch,
+		).Error("could not patch data")
+
+		var err_not_found service.RecordNotFoundError
+		if errors.As(err, &err_not_found) {
+			return c.JSON(http.StatusUnprocessableEntity, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_ENTITY_NOT_FOUND,
+				Message:   msgErr,
+				Payload:   nil,
+			})
+		}
+		var err_lock service.RecordLockError
+		if errors.As(err, &err_lock) {
+			return c.JSON(http.StatusServiceUnavailable, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_RECORD_LOCK_NOT_ACQUIRED,
+				Message:   msgErr,
+				Payload:   nil,
+			})
+		}
+
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not update data",
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
@@ -3714,6 +3723,7 @@ type DataPropertiesUpdate struct {
 }
 
 func (h *DataHandler) DataPropertiesUpdate(c *echo.Context) error {
+	const msgErr = "Could not update data properties"
 	user_id := userId(c)
 	var update DataPropertiesUpdate
 	err := c.Bind(&update)
@@ -3725,7 +3735,7 @@ func (h *DataHandler) DataPropertiesUpdate(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_INVALID_PAYLOAD,
-			Message:   "Could not update data properties",
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
@@ -3743,7 +3753,7 @@ func (h *DataHandler) DataPropertiesUpdate(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not update data properties",
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
@@ -3770,10 +3780,11 @@ func (h *DataHandler) DataPropertiesUpdate(c *echo.Context) error {
 			"user", user_id,
 			"update", update,
 		).Error("could not update data properties")
+
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not update data properties",
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
@@ -3781,18 +3792,22 @@ func (h *DataHandler) DataPropertiesUpdate(c *echo.Context) error {
 	return c.NoContent(http.StatusOK)
 }
 
+// Validates property updates by
+// 1. Duplicate keys are not present in creation.
+// 2. Update values are compatible with the property's data type.
 func (h *DataHandler) validatePropertiesUpdate(c *echo.Context, data_id uuid.UUID, update DataUpdateProperties) error {
+	const msgErr = "Could not update data properties"
 	for _, property := range update.Create {
 		err := validatePropertyValueAsType(property.Type, property.Value)
 		if err != nil {
 			c.Logger().With(
 				"error", err,
 				"property", property,
-			).Error("incompatible property type and value")
+			).Info("incompatible property type and value")
 			return c.JSON(http.StatusUnprocessableEntity, AppError{
 				RequestId: requestId(c),
 				Code:      APP_ERR_INVALID_ITEM,
-				Message:   "Could not update data properties",
+				Message:   msgErr,
 				Payload:   `{details: "Invalid property value"}`,
 			})
 		}
@@ -3803,11 +3818,11 @@ func (h *DataHandler) validatePropertiesUpdate(c *echo.Context, data_id uuid.UUI
 		if slices.Contains(update_keys, property.Key) {
 			c.Logger().With(
 				"key", property.Key,
-			).Error("duplicate key in property update value")
+			).Info("duplicate key in property update value")
 			return c.JSON(http.StatusUnprocessableEntity, AppError{
 				RequestId: requestId(c),
 				Code:      APP_ERR_INVALID_PAYLOAD,
-				Message:   "Could not update data",
+				Message:   msgErr,
 				Payload:   `{details: "Property key duplicated"}`,
 			})
 		}
@@ -3824,7 +3839,7 @@ func (h *DataHandler) validatePropertiesUpdate(c *echo.Context, data_id uuid.UUI
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not update data properties",
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
@@ -3851,7 +3866,7 @@ func (h *DataHandler) validatePropertiesUpdate(c *echo.Context, data_id uuid.UUI
 			return c.JSON(http.StatusUnprocessableEntity, AppError{
 				RequestId: requestId(c),
 				Code:      APP_ERR_INVALID_ITEM,
-				Message:   "Could not update data properties",
+				Message:   msgErr,
 				Payload:   `{details: "Invalid property values"}`,
 			})
 		}

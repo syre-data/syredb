@@ -32,6 +32,17 @@ const pollInteraval = 1500 * time.Millisecond
 const listenAttempts = 10
 const listenSleepBase = 100 * time.Millisecond
 
+type Revision int64
+
+func NextRevision(current Revision) Revision {
+	new := time.Now().UnixMilli()
+	if new <= int64(current) {
+		return current + 1
+	}
+
+	return Revision(new)
+}
+
 func NewScriptDaemon(
 	ctx context.Context,
 	logger *slog.Logger,
@@ -69,10 +80,10 @@ func (d *ScriptDaemon) Start(ctx context.Context) error {
 
 type cmdId struct {
 	Id       uuid.UUID
-	Revision int
+	Revision Revision
 }
 
-func (cmd cmdId) EqualParts(id uuid.UUID, revision int) bool {
+func (cmd cmdId) EqualParts(id uuid.UUID, revision Revision) bool {
 	return cmd.Id == id && cmd.Revision == revision
 }
 
@@ -136,7 +147,7 @@ const (
 type transformJobRx struct {
 	Id          uuid.UUID `db:"_id"`
 	Cmd         uuid.UUID `db:"_cmd"`
-	CmdRevision int       `db:"_cmd_revision"`
+	CmdRevision Revision  `db:"_cmd_revision"`
 	Payload     uuid.UUID `db:"_payload"`
 }
 
@@ -157,7 +168,7 @@ func (d *ScriptDaemon) pollPendingTransforms() ([]transformJobRx, error) {
 
 type dataTypeTransformCmdInfo struct {
 	Id       uuid.UUID `db:"_id"`
-	Revision int       `db:"_revision"`
+	Revision Revision  `db:"_revision"`
 	Creator  uuid.UUID `db:"_creator"`
 	Path     string    `db:"_path"`
 	Cmd      string    `db:"_cmd"`
@@ -181,7 +192,7 @@ type transformInfo struct {
 
 func (d *ScriptDaemon) transformsById(ids []cmdId) ([]transformInfo, error) {
 	cmd_ids := make(uuid.UUIDs, len(ids))
-	revisions := make([]int, len(ids))
+	revisions := make([]Revision, len(ids))
 	for idx, id := range ids {
 		cmd_ids[idx] = id.Id
 		revisions[idx] = id.Revision

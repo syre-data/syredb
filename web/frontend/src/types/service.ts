@@ -34,6 +34,7 @@ export type AppDataDir = typeof AppDataDirTransform | typeof AppDataDirDataSourc
 //////////
 // source: common.go
 
+export type Revision = number /* int64 */;
 export interface AppContext {
   OriginWebClient: uuid.UUIDTypes;
 }
@@ -73,11 +74,11 @@ export type OrderByDataColumn = typeof OrderByDataColumnTimestamp | typeof Order
  */
 export interface IdRevision {
   Id: uuid.UUIDTypes;
-  Revision: number /* int */;
+  Revision: Revision;
 }
 export interface DataRx {
   Id: uuid.UUIDTypes;
-  Revision: number /* int */;
+  Revision: Revision;
   Type: uuid.UUIDTypes;
   CreatorType: DataCreatorType;
   Timestamp: Date;
@@ -161,12 +162,12 @@ export interface DataCreatorUserJson {
 }
 export interface DataCreatorTransform {
   Id: uuid.UUIDTypes;
-  Revision: number /* int */;
+  Revision: Revision;
 }
 export interface DataCreatorTransformJson {
   _type: DataCreatorType;
   id: uuid.UUIDTypes;
-  revision: number /* int */;
+  revision: Revision;
 }
 export interface DataCreatorUserRx {
   Data: uuid.UUIDTypes;
@@ -185,7 +186,7 @@ export interface DataCreatorUserWithId {
 export interface DataCreatorTransformRx {
   Data: uuid.UUIDTypes;
   Creator: uuid.UUIDTypes;
-  Revision: number /* int */;
+  Revision: Revision;
 }
 export interface DataTypeResources {
   DataCount: number /* int */;
@@ -389,13 +390,13 @@ export interface DataNoteRx {
 }
 export interface DataNoteTimestampRx {
   Id: uuid.UUIDTypes;
-  DataRevision: number /* int */;
+  DataRevision: Revision;
   Creator: uuid.UUIDTypes;
   Timestamp: Date;
 }
 export interface DataNoteContentRx {
   Id: uuid.UUIDTypes;
-  DataRevision: number /* int */;
+  DataRevision: Revision;
   Creator: uuid.UUIDTypes;
   Content: string;
 }
@@ -447,8 +448,13 @@ export const FIELDS_WEB_CLIENT = 2;
 export interface DataRxUpdate {
   Visibility: Visibility;
 }
-export interface DataResourcesUpdateResult {
+export interface DataResourcesPatchResult {
+  Revision: Revision;
   NotesCreated: any /* uuid.UUIDs */;
+}
+export interface DataProjectMembershipPatch {
+  Project: uuid.UUIDTypes;
+  Label?: string;
 }
 export interface PropertyValueUpdate {
   Key: string;
@@ -483,6 +489,12 @@ export interface DataCreatorRxs {
   Users: DataCreatorUserWithId[];
   Transforms: DataCreatorTransformRx[];
 }
+export interface DataProjectMembershipRx {
+  Project: uuid.UUIDTypes;
+  Data: uuid.UUIDTypes;
+  Creator: uuid.UUIDTypes;
+  Label?: string;
+}
 export interface DataProjectMembership {
   Project: uuid.UUIDTypes;
   Creator: uuid.UUIDTypes;
@@ -513,9 +525,15 @@ export interface OrderClause {
 // source: error.go
 
 export interface RevisionError {
-  Current: number /* int */;
-  Next: number /* int */;
+  Current: Revision;
+  Next: Revision;
 }
+export interface RecordLockError {
+}
+export interface RecordNotFoundError {
+}
+export type PostgresErrorCode = string;
+export const PgErrLockNotAvailable = "55P03";
 
 //////////
 // source: project.service.go
@@ -657,7 +675,7 @@ export interface TransformService {
 }
 export interface DataTypeTransformCmdRx {
   Id: uuid.UUIDTypes;
-  Revision: number /* int */;
+  Revision: Revision;
   Creator: uuid.UUIDTypes;
   Path: string;
   Filename: string;
@@ -686,7 +704,7 @@ export interface DataTypeTransform {
 }
 export interface DataTypeTransformCmdId {
   Id: uuid.UUIDTypes;
-  Revision: number /* int */;
+  Revision: Revision;
 }
 export interface DataTypeTransformCreate {
   Creator: uuid.UUIDTypes;

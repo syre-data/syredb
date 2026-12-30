@@ -75,6 +75,16 @@ export function hasProjectPermission(
     );
 }
 
+export function hasDataPermission(
+    needle: types.DataPermission,
+    haystack: types.DataPermission[],
+): boolean {
+    return (
+        haystack.includes(types.DataPermissionOwner) ||
+        haystack.includes(needle)
+    );
+}
+
 export function dbPermissionIdStringToVariant(
     value: string,
 ): types.DbPermission | undefined {

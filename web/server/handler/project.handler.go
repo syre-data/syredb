@@ -31,6 +31,7 @@ func NewProjectHandler(
 	}
 }
 
+// Get all projects where user has at least one permission.
 func (h *ProjectHandler) UserProjects(c *echo.Context) error {
 	user_id := userId(c)
 	projects, err := h.project_service.UserProjects(user_id)

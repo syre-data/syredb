@@ -374,7 +374,7 @@ func register_routes(
 	api.POST("/data", data.DataIngest)
 	api.GET("/data", data.Data)
 	api.PUT("/data", data.DataUpdate)
-	api.PUT("/data/resources", data.DataResourcesUpdate)
+	api.PATCH("/data/resources", data.DataResourcesPatch)
 	api.GET("/data/recent", data.DataRecent)
 	api.GET("/data/values", data.DataValues)
 	api.GET("/data/values/preview", data.DataValuesPreview)

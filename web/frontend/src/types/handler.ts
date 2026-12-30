@@ -71,6 +71,7 @@ export interface DataResources {
   Properties: any /* service.Property */[];
   Notes: any /* service.DataNote */[];
   Creator: any /* service.DataCreator */;
+  Permissions: any /* service.DataPermission */[];
   ProjectResources: any /* service.DataProjectResources */[];
   Users: any /* service.User */[];
 }
@@ -83,11 +84,12 @@ export interface DataUpdateProperties {
   Create: any /* service.Property */[];
   ValuesUpdate: any /* service.PropertyValueUpdate */[];
 }
-export interface DataResourcesUpdate {
+export interface DataResourcesPatch {
   Id: uuid.UUIDTypes;
   Visibility?: any /* service.Visibility */;
   Properties?: DataUpdateProperties;
   Notes: any /* service.DataNoteCreate */[];
+  ProjectMemberships: any /* service.DataProjectMembershipPatch */[];
 }
 export interface DataPropertiesUpdate {
   Id: uuid.UUIDTypes;

@@ -167,7 +167,7 @@ CREATE TABLE IF NOT EXISTS data_type_transform_ (
 );
 
 CREATE TABLE IF NOT EXISTS data_type_transform_cmd_ (
-    _id UUID DEFAULT uuidv7() REFERENCES data_type_transform_(_id),
+    _id UUID REFERENCES data_type_transform_(_id),
     _revision BIGINT DEFAULT 0 NOT NULL,
     _creator UUID REFERENCES user_(_id) NOT NULL,
     _path VARCHAR(2048) NOT NULL,
@@ -198,6 +198,13 @@ CREATE TABLE IF NOT EXISTS data_property_ (
     _key VARCHAR(512) NOT NULL,
     _type property_type NOT NULL,
     value JSONB NOT NULL,
+    PRIMARY KEY (_data, _data_revision, _key)
+);
+
+CREATE TABLE IF NOT EXISTS data_property_remove_ (
+    _data UUID REFERENCES data_(_id) NOT NULL,
+    _data_revision BIGINT NOT NULL,
+    _key VARCHAR(512) NOT NULL,
     PRIMARY KEY (_data, _data_revision, _key)
 );
 
@@ -367,7 +374,7 @@ CREATE TABLE IF NOT EXISTS data_creator_user_ (
 
 -- origin for data created through the web client
 CREATE TABLE IF NOT EXISTS data_origin_web_client_ (
-    _data UUID references data_(_id) PRIMARY KEY,
+    _data UUID REFERENCES data_(_id) PRIMARY KEY,
     _origin UUID REFERENCES data_origin_(_id) NOT NULL
 );
 
@@ -424,6 +431,7 @@ CREATE TABLE IF NOT EXISTS project_note_ (
     note TEXT NOT NULL
 );
 
+-- TODO: Pin revision?
 CREATE TABLE IF NOT EXISTS project_data_membership_ (
     _project UUID REFERENCES project_(_id) NOT NULL,
     _data UUID REFERENCES data_(_id) NOT NULL,

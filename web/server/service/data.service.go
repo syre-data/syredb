@@ -80,12 +80,12 @@ func orderByDataColumnToField(col OrderByDataColumn) string {
 // Primary key for entities with both an id and a revision.
 type IdRevision struct {
 	Id       uuid.UUID `db:"_id"`
-	Revision int       `db:"_revision"`
+	Revision Revision  `db:"_revision"`
 }
 
 type DataRx struct {
 	Id          uuid.UUID       `db:"_id"`
-	Revision    int             `db:"_revision"`
+	Revision    Revision        `db:"_revision"`
 	Type        uuid.UUID       `db:"_type"`
 	CreatorType DataCreatorType `db:"_creator_type"`
 	Timestamp   time.Time       `db:"timestamp"`
@@ -292,7 +292,7 @@ func (c *DataCreatorUser) UnmarshalJSON(data []byte) error {
 
 type DataCreatorTransform struct {
 	Id       uuid.UUID
-	Revision int
+	Revision Revision
 }
 
 func (t DataCreatorTransform) Type() DataCreatorType {
@@ -302,7 +302,7 @@ func (t DataCreatorTransform) Type() DataCreatorType {
 type DataCreatorTransformJson struct {
 	Type     DataCreatorType `json:"_type"`
 	Id       uuid.UUID       `json:"id"`
-	Revision int             `json:"revision"`
+	Revision Revision        `json:"revision"`
 }
 
 func (c DataCreatorTransform) MarshalJSON() ([]byte, error) {
@@ -354,7 +354,7 @@ func (t DataCreatorUserWithId) Type() DataCreatorType {
 type DataCreatorTransformRx struct {
 	Data     uuid.UUID `db:"_data"`
 	Creator  uuid.UUID `db:"_creator"`
-	Revision int       `db:"_revision"`
+	Revision Revision  `db:"_revision"`
 }
 
 func (t DataCreatorTransformRx) Type() DataCreatorType {
@@ -2946,7 +2946,7 @@ func (s *DataService) DataChildrenRxMap(data uuid.UUIDs) (map[uuid.UUID][]DataRx
 	type record struct {
 		Parent      uuid.UUID       `db:"parent"`
 		Id          uuid.UUID       `db:"id"`
-		Revision    int             `db:"revision"`
+		Revision    Revision        `db:"revision"`
 		Type        uuid.UUID       `db:"type"`
 		CreatorType DataCreatorType `db:"creator_type"`
 		Timestamp   time.Time       `db:"timestamp"`
@@ -3895,14 +3895,14 @@ type DataNoteRx struct {
 
 type DataNoteTimestampRx struct {
 	Id           uuid.UUID `db:"_id"`
-	DataRevision int       `db:"_data_revision"`
+	DataRevision Revision  `db:"_data_revision"`
 	Creator      uuid.UUID `db:"_creator"`
 	Timestamp    time.Time `db:"timestamp"`
 }
 
 type DataNoteContentRx struct {
 	Id           uuid.UUID `db:"_id"`
-	DataRevision int       `db:"_data_revision"`
+	DataRevision Revision  `db:"_data_revision"`
 	Creator      uuid.UUID `db:"_creator"`
 	Content      string    `db:"content"`
 }
@@ -4815,42 +4815,157 @@ func (s *DataService) DataUpdate(data uuid.UUID, update DataRxUpdate) error {
 	return s.dataUpdate(s.db.Conn, data, update)
 }
 
-type DataResourcesUpdateResult struct {
+// Lock a data record by id.
+// Used before an update.
+// Return value of (true, true, nil) indicates the lock was successfully acquired.
+// Return value of (false, true, nil) indicates the lock was already held.
+// Return value of (*, false, nil) indicates the record does not exist.
+// Return value of (*, *, err) indicates an error occured while acquiring the lock.
+func (s *DataService) DataLock(tx pgx.Tx, id uuid.UUID) (bool, bool, error) {
+	var _id uuid.UUID
+	query :=
+		`SELECT _id FROM data_
+		WHERE _id=$1 FOR UPDATE NOWAIT`
+	err := tx.QueryRow(s.ctx, query, id).Scan(&_id)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+		).Info("could not lock record")
+
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, false, nil
+		}
+
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == PgErrLockNotAvailable {
+			return false, true, nil
+		}
+
+		s.logger.With("error", err).Error("could not lock record")
+		return false, false, err
+	}
+
+	return true, true, nil
+}
+
+func (s *DataService) DataSetRevision(tx pgx.Tx, id uuid.UUID, revision Revision) error {
+	query :=
+		`UPDATE data_ SET _revision=$2
+		WHERE _id=$1`
+	_, err := tx.Exec(s.ctx, query, id, revision)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+		).Error("could not update data revision")
+		return err
+	}
+
+	return nil
+}
+
+type DataResourcesPatchResult struct {
+	Revision     Revision
 	NotesCreated uuid.UUIDs
 }
 
+type DataProjectMembershipPatch struct {
+	Project uuid.UUID
+	Label   *string
+}
+
 // All or none update of data resources.
-func (s *DataService) DataResourcesUpdate(
+func (s *DataService) DataResourcesPatch(
 	data uuid.UUID,
 	user uuid.UUID,
-	visibility Visibility,
-	propertiesRemove []string,
-	propertiesCreate []Property,
-	propertiesValuesUpdate []PropertyValueUpdate,
+	visibility *Visibility,
+	properties_remove []string,
+	properties_create []Property,
+	properties_value_update []PropertyValueUpdate,
 	notesCreate []DataNoteCreate,
-) (DataResourcesUpdateResult, error) {
+	project_memberships []DataProjectMembershipPatch,
+) (DataResourcesPatchResult, error) {
 	tx, err := s.db.Conn.Begin(s.ctx)
 	if err != nil {
 		s.logger.With(
 			"error", err,
 		).Error("could not begin db transaction")
-		return DataResourcesUpdateResult{}, err
+		return DataResourcesPatchResult{}, err
 	}
 	defer tx.Rollback(s.ctx)
 
-	err = s.dataUpdate(tx, data, DataRxUpdate{Visibility: visibility})
+	lock, found, err := s.DataLock(tx, data)
 	if err != nil {
-		return DataResourcesUpdateResult{}, err
+		return DataResourcesPatchResult{}, nil
+	}
+	if !found {
+		return DataResourcesPatchResult{}, &RecordNotFoundError{}
+	}
+	if !lock {
+		return DataResourcesPatchResult{}, &RecordLockError{}
 	}
 
-	err = s.dataPropertiesUpdate(tx, data, propertiesRemove, propertiesCreate, propertiesValuesUpdate)
+	if visibility != nil {
+		err = s.dataUpdate(tx, data, DataRxUpdate{Visibility: *visibility})
+		if err != nil {
+			return DataResourcesPatchResult{}, err
+		}
+	}
+
+	rx, ok, err := s.DataById(data)
 	if err != nil {
-		return DataResourcesUpdateResult{}, err
+		s.logger.With(
+			"error", err,
+		).Error("could not get data")
+		return DataResourcesPatchResult{}, err
+	}
+	if !ok {
+		return DataResourcesPatchResult{}, RecordLockError{}
+	}
+
+	revision := NextRevision(rx.Revision)
+	update_revision := false
+	properties_updated, err := s.dataPropertiesUpdate(
+		tx,
+		data,
+		revision,
+		properties_remove,
+		properties_create,
+		properties_value_update,
+	)
+	if err != nil {
+		return DataResourcesPatchResult{}, err
+	}
+	if properties_updated {
+		update_revision = true
 	}
 
 	note_ids, err := s.dataNotesCreate(tx, data, user, notesCreate)
 	if err != nil {
-		return DataResourcesUpdateResult{}, err
+		return DataResourcesPatchResult{}, err
+	}
+
+	memberships := make([]DataProjectMembershipRx, len(project_memberships))
+	for idx, membership := range project_memberships {
+		memberships[idx] = DataProjectMembershipRx{
+			Project: membership.Project,
+			Data:    data,
+			Creator: user,
+			Label:   membership.Label,
+		}
+	}
+	err = s.DataProjectMembershipCreateMany(tx, memberships)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+		).Error("could not create project memberships")
+		return DataResourcesPatchResult{}, err
+	}
+
+	if update_revision {
+		err = s.DataSetRevision(tx, data, revision)
+		if err != nil {
+			return DataResourcesPatchResult{}, err
+		}
 	}
 
 	err = tx.Commit(s.ctx)
@@ -4858,11 +4973,14 @@ func (s *DataService) DataResourcesUpdate(
 		s.logger.With(
 			"error", err,
 		).Error("could not commit transaction")
-		return DataResourcesUpdateResult{}, err
+		return DataResourcesPatchResult{}, err
 	}
 
-	return DataResourcesUpdateResult{NotesCreated: note_ids}, nil
-
+	result := DataResourcesPatchResult{
+		Revision:     revision,
+		NotesCreated: note_ids,
+	}
+	return result, nil
 }
 
 func (s *DataService) DataPropertiesRemove(id uuid.UUID, keys []string) error {
@@ -4993,38 +5111,40 @@ func (s *DataService) DataPropertyValuesUpdate(id uuid.UUID, updates []PropertyV
 
 // Updates data properties.
 // All or nothing.
+// Returns if an update occured or not.
 //
 // Order of operations:
 // 1. Remove
 // 2. Create
-// 3. UpdateValues
+// 3. Update
 func (s *DataService) dataPropertiesUpdate(
 	tx pgx.Tx,
 	data uuid.UUID,
+	revision Revision,
 	remove []string,
 	create []Property,
-	valuesUpdate []PropertyValueUpdate,
-) error {
-	if len(remove)+len(create)+len(valuesUpdate) == 0 {
-		return nil
+	values_update []PropertyValueUpdate,
+) (bool, error) {
+	if len(remove)+len(create)+len(values_update) == 0 {
+		return false, nil
 	}
 
-	err := s.dataPropertiesUpdateRemove(tx, data, remove)
+	err := s.dataPropertiesUpdateRemove(tx, data, revision, remove)
 	if err != nil {
-		return err
+		return false, err
 	}
 
-	err = s.dataPropertiesUpdateCreate(tx, data, create)
+	err = s.dataPropertiesUpdateCreate(tx, data, revision, create)
 	if err != nil {
-		return err
+		return false, err
 	}
 
-	err = s.dataPropertiesUpdateValues(tx, data, valuesUpdate)
+	err = s.dataPropertiesUpdateValues(tx, data, revision, values_update)
 	if err != nil {
-		return err
+		return false, err
 	}
 
-	return nil
+	return true, nil
 }
 
 // Updates data properties.
@@ -5033,14 +5153,14 @@ func (s *DataService) dataPropertiesUpdate(
 // Order of operations:
 // 1. Remove
 // 2. Create
-// 3. UpdateValues
+// 3. Update
 func (s *DataService) DataPropertiesUpdate(
 	data uuid.UUID,
 	remove []string,
 	create []Property,
-	valuesUpdate []PropertyValueUpdate,
+	update []PropertyValueUpdate,
 ) error {
-	if len(remove)+len(create)+len(valuesUpdate) == 0 {
+	if len(remove)+len(create)+len(update) == 0 {
 		return nil
 	}
 
@@ -5053,9 +5173,43 @@ func (s *DataService) DataPropertiesUpdate(
 	}
 	defer tx.Rollback(s.ctx)
 
-	err = s.dataPropertiesUpdate(tx, data, remove, create, valuesUpdate)
+	lock, found, err := s.DataLock(tx, data)
+	if err != nil {
+		return nil
+	}
+	if !found {
+		return &RecordNotFoundError{}
+	}
+	if !lock {
+		return &RecordLockError{}
+	}
+
+	rx, ok, err := s.DataById(data)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+		).Error("could not get data")
+		return err
+	}
+	if !ok {
+		return RecordLockError{}
+	}
+
+	revision := NextRevision(rx.Revision)
+	update_revision := false
+	properties_updated, err := s.dataPropertiesUpdate(tx, data, revision, remove, create, update)
 	if err != nil {
 		return err
+	}
+	if properties_updated {
+		update_revision = true
+	}
+
+	if update_revision {
+		err = s.DataSetRevision(tx, data, revision)
+		if err != nil {
+			return err
+		}
 	}
 
 	err = tx.Commit(s.ctx)
@@ -5069,13 +5223,38 @@ func (s *DataService) DataPropertiesUpdate(
 	return nil
 }
 
-func (s *DataService) dataPropertiesUpdateRemove(tx pgx.Tx, id uuid.UUID, keys []string) error {
+func (s *DataService) dataPropertiesUpdateRemove(
+	tx pgx.Tx,
+	id uuid.UUID,
+	revision Revision,
+	keys []string,
+) error {
 	if len(keys) == 0 {
 		return nil
 	}
 
-	query := "DELETE FROM data_property_ WHERE _data=$1 AND _key=ANY($2)"
-	_, err := tx.Exec(s.ctx, query, id, keys)
+	const argsOffset = 2
+	args := make([]any, len(keys)+argsOffset)
+	args[0] = id
+	args[1] = revision
+	var query strings.Builder
+	query.WriteString(
+		"INSERT INTO data_property_remove_ (_data, _data_revision, _key) VALUES ",
+	)
+	for idx, key := range keys {
+		if idx > 0 {
+			query.WriteString(", ")
+		}
+
+		idx_key := idx + argsOffset
+		args[idx_key] = key
+		fmt.Fprintf(
+			&query,
+			"($1, $2, $%d)",
+			idx_key+1,
+		)
+	}
+	_, err := tx.Exec(s.ctx, query.String(), id, keys)
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -5088,17 +5267,25 @@ func (s *DataService) dataPropertiesUpdateRemove(tx pgx.Tx, id uuid.UUID, keys [
 	return nil
 }
 
-func (s *DataService) dataPropertiesUpdateCreate(tx pgx.Tx, id uuid.UUID, properties []Property) error {
+func (s *DataService) dataPropertiesUpdateCreate(
+	tx pgx.Tx,
+	id uuid.UUID,
+	revision Revision,
+	properties []Property,
+) error {
 	if len(properties) == 0 {
 		return nil
 	}
 
 	const fieldsPerValue = 3
-	const argsOffset = 1
+	const argsOffset = 2
 	var query strings.Builder
-	query.WriteString("INSERT INTO data_property_ (_data, _key, _type, value) VALUES ")
+	query.WriteString(
+		"INSERT INTO data_property_ (_data, _data_revision, _key, _type, value) VALUES ",
+	)
 	args := make([]any, argsOffset+len(properties)*fieldsPerValue)
 	args[0] = id
+	args[1] = revision
 	for idx, property := range properties {
 		if idx > 0 {
 			query.WriteString(", ")
@@ -5108,7 +5295,7 @@ func (s *DataService) dataPropertiesUpdateCreate(tx pgx.Tx, id uuid.UUID, proper
 		idx_type := idx_key + 1
 		idx_value := idx_type + 1
 
-		fmt.Fprintf(&query, "($1, $%d, $%d, $%d)",
+		fmt.Fprintf(&query, "($1, $2, $%d, $%d, $%d)",
 			idx_key+1,
 			idx_type+1,
 			idx_value+1,
@@ -5141,38 +5328,73 @@ func (s *DataService) dataPropertiesUpdateCreate(tx pgx.Tx, id uuid.UUID, proper
 	return nil
 }
 
-func (s *DataService) dataPropertiesUpdateValues(tx pgx.Tx, id uuid.UUID, updates []PropertyValueUpdate) error {
+func (s *DataService) dataPropertiesUpdateValues(
+	tx pgx.Tx,
+	id uuid.UUID,
+	revision Revision,
+	updates []PropertyValueUpdate,
+) error {
 	if len(updates) == 0 {
 		return nil
 	}
 
-	for _, property := range updates {
-		value, err := json.Marshal(property.Value)
+	const fieldsPerValue = 3
+	const argsOffset = 2
+	var query strings.Builder
+	query.WriteString(
+		"INSERT INTO data_property_ (_data, _data_revision, _key, _type, value) VALUES ",
+	)
+	args := make([]any, argsOffset+len(updates)*fieldsPerValue)
+	args[0] = id
+	args[1] = revision
+	for idx, update := range updates {
+		if idx > 0 {
+			query.WriteString(", ")
+		}
+
+		idx_key := idx*fieldsPerValue + argsOffset
+		idx_type := idx_key + 1
+		idx_value := idx_type + 1
+
+		fmt.Fprintf(&query, "($1, $2, $%d, $%d, $%d)",
+			idx_key+1,
+			idx_type+1,
+			idx_value+1,
+		)
+
+		value, err := json.Marshal(update.Value)
 		if err != nil {
 			s.logger.With(
 				"error", err,
-				"property", property,
+				"property", update,
 			).Error("could not encode property as JSON")
 			return err
 		}
 
-		query := "UPDATE data_property_ SET value=$3 WHERE _data=$1 AND _key=$2"
-		_, err = tx.Exec(s.ctx, query, id, property.Key, value)
-		if err != nil {
-			s.logger.With(
-				"error", err,
-				"data", id,
-				"update", property,
-			).Error("could not update data property value")
-			return err
-		}
+		args[idx_key] = update.Key
+		args[idx_value] = value
+	}
+
+	_, err := tx.Exec(s.ctx, query.String(), args...)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"data", id,
+			"updates", updates,
+		).Error("could not create data properties")
+		return err
 	}
 
 	return nil
 }
 
 // All or nothing
-func (s *DataService) dataNotesCreate(db dbtx, data uuid.UUID, creator uuid.UUID, notes []DataNoteCreate) (uuid.UUIDs, error) {
+func (s *DataService) dataNotesCreate(
+	db dbtx,
+	data uuid.UUID,
+	creator uuid.UUID,
+	notes []DataNoteCreate,
+) (uuid.UUIDs, error) {
 	if len(notes) == 0 {
 		return uuid.UUIDs{}, nil
 	}
@@ -5508,6 +5730,61 @@ func (s *DataService) DataCreators(data uuid.UUIDs) (DataCreatorRxs, error) {
 		Users:      creator_users,
 		Transforms: creator_transforms,
 	}, nil
+}
+
+type DataProjectMembershipRx struct {
+	Project uuid.UUID `db:"_project"`
+	Data    uuid.UUID `db:"_data"`
+	Creator uuid.UUID `db:"_creator"`
+	Label   *string   `db:"label"`
+}
+
+// NB: Uses service context.
+func (s *DataService) DataProjectMembershipCreateMany(tx dbtx, memberships []DataProjectMembershipRx) error {
+	const fieldsPerRow = 4
+	if len(memberships) == 0 {
+		return nil
+	}
+
+	args := make([]any, fieldsPerRow*len(memberships))
+	var query strings.Builder
+	query.WriteString(
+		"INSERT INTO project_data_membership_ (_project, _data, _creator, label) VALUES ",
+	)
+	for idx, membership := range memberships {
+		if idx > 0 {
+			query.WriteString(", ")
+		}
+
+		idx_project := idx * fieldsPerRow
+		idx_data := idx_project + 1
+		idx_creator := idx_data + 1
+		idx_label := idx_creator + 1
+
+		args[idx_project] = membership.Project
+		args[idx_data] = membership.Data
+		args[idx_creator] = membership.Creator
+		args[idx_label] = membership.Label
+
+		fmt.Fprintf(
+			&query,
+			"($%d, $%d, $%d, $%d)",
+			idx_project+1,
+			idx_data+1,
+			idx_creator+1,
+			idx_label+1,
+		)
+	}
+
+	_, err := tx.Exec(s.ctx, query.String(), args...)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+		).Error("could not create project data memberships")
+		return err
+	}
+
+	return nil
 }
 
 type DataProjectMembership struct {
