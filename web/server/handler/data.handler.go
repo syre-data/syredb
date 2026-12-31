@@ -3115,16 +3115,20 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 }
 
 type OrphanedDataResources struct {
-	Data      []service.DataWithOrigin
-	Origins   []service.DataOriginRx
-	DataTypes []service.DataType
-	Children  map[uuid.UUID][]service.DataRx
+	Data       []service.DataRx
+	Creators   service.DataCreatorRxs
+	DataTypes  []service.DataType
+	Children   map[uuid.UUID]uuid.UUIDs
+	Origins    []service.DataOriginRx
+	Users      []service.User
+	Transforms []service.DataTypeTransformRx
 }
 
 func (h *DataHandler) OrphanedData(c *echo.Context) error {
+	const msgErr = "Could not get orphaned data"
 	user := userId(c)
 
-	odata, err := h.data_service.OrphanedData(user)
+	data, err := h.data_service.OrphanedDataOfUser(user)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -3133,87 +3137,126 @@ func (h *DataHandler) OrphanedData(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get data",
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
 
-	var origin_ids uuid.UUIDs
-	var type_ids uuid.UUIDs
-	for _, r := range odata {
-		if !slices.Contains(origin_ids, r.Origin) {
-			origin_ids = append(origin_ids, r.Origin)
-		}
-
-		if !slices.Contains(type_ids, r.Type) {
-			type_ids = append(type_ids, r.Type)
+	ids_data_roots := make(uuid.UUIDs, len(data))
+	ids_data_type := make(uuid.UUIDs, 0)
+	for idx, rx := range data {
+		ids_data_roots[idx] = rx.Id
+		if !slices.Contains(ids_data_type, rx.Type) {
+			ids_data_type = append(ids_data_type, rx.Type)
 		}
 	}
 
-	origins, err := h.data_service.DataOriginRxsById(origin_ids)
+	data_types, err := h.data_service.DataTypesById(ids_data_type)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
-			"origins", origin_ids,
-		).Error("could not get data origins")
-		return c.JSON(http.StatusInternalServerError, AppError{
-			RequestId: requestId(c),
-			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get orphaned data",
-			Payload:   nil,
-		})
-	}
-
-	data_types, err := h.data_service.DataTypesById(type_ids)
-	if err != nil {
-		c.Logger().With(
-			"error", err,
-			"data types", type_ids,
+			"data types", ids_data_type,
 		).Error("could not get data types")
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get orphaned data",
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
 
-	data := make([]service.DataWithOrigin, len(odata))
-	data_ids := make(uuid.UUIDs, len(odata))
-	for idx, rx := range odata {
-		data[idx] = service.DataWithOrigin{
-			Data: service.DataRx{
-				Id:          rx.Id,
-				Type:        rx.Type,
-				CreatorType: rx.CreatorType,
-				Timestamp:   rx.Timestamp,
-				Visibility:  rx.Visibility,
-			},
-			Origin: rx.Origin,
-		}
-
-		data_ids[idx] = rx.Id
-	}
-
-	children, err := h.data_service.DataChildrenRxMap(data_ids)
+	children, err := h.data_service.DataDescendantsTreeManyRoots(ids_data_roots)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
-			"data", data_ids,
-		).Error("could not get data children")
+			"data", ids_data_roots,
+		).Error("could not get data trees")
 		return c.JSON(http.StatusInternalServerError, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_DB_QUERY,
-			Message:   "Could not get orphaned data",
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+
+	ids_data_all := make(uuid.UUIDs, len(ids_data_roots))
+	for idx, id := range ids_data_roots {
+		ids_data_all[idx] = id
+	}
+	for _, p_children := range children {
+		for _, child := range p_children {
+			if !slices.Contains(ids_data_all, child) {
+				ids_data_all = append(ids_data_all, child)
+			}
+		}
+	}
+
+	creators, err := h.data_service.DataCreators(ids_data_all)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"data", ids_data_roots,
+		).Error("could not get data creators")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   msgErr,
+			Payload:   nil,
+		})
+	}
+
+	var ids_user uuid.UUIDs
+	var ids_origin uuid.UUIDs
+	for _, creator := range creators.Users {
+		if !slices.Contains(ids_user, creator.Creator) {
+			ids_user = append(ids_user, creator.Creator)
+		}
+		if !slices.Contains(ids_origin, creator.Origin) {
+			ids_origin = append(ids_origin, creator.Origin)
+		}
+	}
+	origins, err := h.data_service.DataOriginRxsById(ids_origin)
+	for _, origin := range origins {
+		if !slices.Contains(ids_user, origin.Creator) {
+			ids_user = append(ids_user, origin.Creator)
+		}
+	}
+
+	var ids_tranforms uuid.UUIDs
+	for _, creator := range creators.Transforms {
+		if !slices.Contains(ids_tranforms, creator.Creator) {
+			ids_tranforms = append(ids_tranforms, creator.Creator)
+		}
+	}
+	transforms, err := h.transform_service.DataTypeTransformRxs(ids_tranforms)
+	for _, transform := range transforms {
+		if !slices.Contains(ids_user, transform.Creator) {
+			ids_user = append(ids_user, transform.Creator)
+		}
+	}
+
+	users, err := h.user_service.UsersById(ids_user)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"users", ids_user,
+		).Error("could not get users")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   msgErr,
 			Payload:   nil,
 		})
 	}
 
 	resources := OrphanedDataResources{
-		Data:      data,
-		Origins:   origins,
-		DataTypes: data_types,
-		Children:  children,
+		Data:       data,
+		DataTypes:  data_types,
+		Creators:   creators,
+		Children:   children,
+		Origins:    origins,
+		Users:      users,
+		Transforms: transforms,
 	}
 
 	return c.JSON(http.StatusOK, resources)
@@ -4206,6 +4249,13 @@ func (h *DataHandler) DataOrigins(c *echo.Context) error {
 	return c.JSON(http.StatusOK, origins)
 }
 
+type DataOriginCreate struct {
+	Label       string     `json:"label"`
+	Description string     `json:"description"`
+	Active      bool       `json:"active"`
+	DataTypes   uuid.UUIDs `json:"dataTypes"`
+}
+
 func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
 	const err_msg = "Could not create data origin"
 	user_id := userId(c)
@@ -4232,8 +4282,8 @@ func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
 		return c.NoContent(http.StatusForbidden)
 	}
 
-	var origin service.DataOriginCreate
-	err = c.Bind(&origin)
+	var origin_dto DataOriginCreate
+	err = c.Bind(&origin_dto)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -4248,6 +4298,13 @@ func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
 		})
 	}
 
+	origin := service.DataOriginCreate{
+		Creator:     user_id,
+		Label:       origin_dto.Label,
+		Description: origin_dto.Description,
+		Active:      origin_dto.Active,
+		DataTypes:   origin_dto.DataTypes,
+	}
 	id, err := h.data_service.DataOriginCreate(origin)
 	if err != nil {
 		c.Logger().With(

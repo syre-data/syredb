@@ -82,10 +82,10 @@ function useFormDataOriginCreate() {
         onSubmit: async ({ value, createErrorMap }) =>
             dataService
                 .dataOriginCreate({
-                    Label: value.label.trim(),
-                    Description: value.description.trim(),
-                    Active: true,
-                    DataTypes: value.dataTypes,
+                    label: value.label.trim(),
+                    description: value.description.trim(),
+                    active: true,
+                    dataTypes: value.dataTypes,
                 })
                 .then((_id) => {
                     toast.success("Origin created");

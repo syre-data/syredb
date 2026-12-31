@@ -57,10 +57,13 @@ export interface DataIngestSourceInfo {
   Paths: any;
 }
 export interface OrphanedDataResources {
-  Data: any /* service.DataWithOrigin */[];
-  Origins: any /* service.DataOriginRx */[];
+  Data: any /* service.DataRx */[];
+  Creators: any /* service.DataCreatorRxs */;
   DataTypes: any /* service.DataType */[];
-  Children: { [key: uuid.UUIDTypes]: any /* service.DataRx */[]};
+  Children: { [key: uuid.UUIDTypes]: any /* uuid.UUIDs */};
+  Origins: any /* service.DataOriginRx */[];
+  Users: any /* service.User */[];
+  Transforms: any /* service.DataTypeTransformRx */[];
 }
 /**
  * `Creator` is `service.DataCreatorTransformInfo` or `service.DataCreatorUserInfo`
@@ -108,6 +111,12 @@ export interface RecentDataResources {
   Users: any /* service.User */[];
   Projects: any /* service.Project */[];
   ProjectMemberships: any /* service.ProjectDataMembershipRx */[];
+}
+export interface DataOriginCreate {
+  label: string;
+  description: string;
+  active: boolean;
+  dataTypes: any /* uuid.UUIDs */;
 }
 export interface DataScanRecord {
   Data: any /* service.DataRx */;

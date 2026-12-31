@@ -765,7 +765,7 @@ func (s *ProjectService) ProjectResources(
 		return ProjectResources{}, err
 	}
 
-	project_resources.DataRelations, err = s.data_service.DataTree(data_ids)
+	project_resources.DataRelations, err = s.data_service.DataDescendantsTreeManyRoots(data_ids)
 	if err != nil {
 		s.logger.With(
 			"error", err,

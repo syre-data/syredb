@@ -176,7 +176,11 @@ function formDefaults(data: DataRx, properties: Property[]) {
             created: new Array<PropertyCreate>(),
         } satisfies PropertiesUpdate,
         notes: new Array<DataNoteCreate>(),
-        projects: new Array<{ Project: string; Label?: string }>(),
+        projects: new Array<{
+            Project: string;
+            Label?: string;
+            IncludeChildren: boolean;
+        }>(),
     };
 }
 
@@ -267,8 +271,8 @@ function useFormData(data: DataRx, properties: Property[]) {
                         visibility: update.Visibility,
                         properties: {
                             properties: updatedProperties,
-                            created: new Array(),
-                            removed: new Array(),
+                            created: [],
+                            removed: [],
                         },
                         notes: update.Notes,
                         projects: [],
@@ -1428,6 +1432,7 @@ function DataProjects({
                                                 field.pushValue({
                                                     Project: selectedProjectId,
                                                     Label: undefined,
+                                                    IncludeChildren: true,
                                                 });
                                                 setSelectedProjectId("");
                                                 setAddProjectVisible(false);
@@ -1508,6 +1513,7 @@ function ProjectTable({
                 <tr>
                     <th>Project</th>
                     <th>Label</th>
+                    <th>Include children?</th>
                     <th>Added by</th>
                     <th></th>
                 </tr>
@@ -1551,8 +1557,32 @@ function ProjectTable({
                                         </form.Field>
                                     </td>
                                     <td>
+                                        <form.Field
+                                            name={`projects[${idx}].IncludeChildren`}
+                                        >
+                                            {(field) => (
+                                                <label>
+                                                    <input
+                                                        type="checkbox"
+                                                        className="inbput-basic"
+                                                        checked={field.value}
+                                                        onChange={(e) => {
+                                                            field.handleChange(
+                                                                e.target
+                                                                    .checked,
+                                                            );
+                                                        }}
+                                                    />
+                                                    <span className="sr-only">
+                                                        Include children
+                                                    </span>
+                                                </label>
+                                            )}
+                                        </form.Field>
+                                    </td>
+                                    <td>
                                         <span className="text-secondary">
-                                            (to add)
+                                            (you)
                                         </span>
                                     </td>
                                     <td>
@@ -1600,6 +1630,7 @@ function ProjectTable({
                                     </span>
                                 )}
                             </td>
+                            <td>-</td>
                             <td>{creator.Name || creator.Email}</td>
                             <td></td>
                         </tr>

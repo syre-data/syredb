@@ -296,6 +296,7 @@ export interface InvalidDataTypeError {
 export const DATA_ORIGIN_WEB_CLIENT_LABEL = "__web_client__";
 export interface DataOriginRx {
   Id: uuid.UUIDTypes;
+  Creator: uuid.UUIDTypes;
   Label: string;
   Description: string;
   Active: boolean;
@@ -312,6 +313,7 @@ export interface DataOrigin {
   DataTypes: any /* uuid.UUIDs */;
 }
 export interface DataOriginCreate {
+  Creator: uuid.UUIDTypes;
   Label: string;
   Description: string;
   Active: boolean;
@@ -362,6 +364,16 @@ export interface DataValuesPreviewTableMultiple {
 export interface DataValuesPreview {
   Storage: DataStorage;
   Preview: any;
+}
+export interface DataRelationRx {
+  Parent: uuid.UUIDTypes;
+  Child: uuid.UUIDTypes;
+}
+export interface DataTree {
+  Tree: { [key: uuid.UUIDTypes]: any /* uuid.UUIDs */};
+  Data: DataRx[];
+  Users: User[];
+  Transforms: DataTypeTransform[];
 }
 export interface RecentDataRx {
   Id: uuid.UUIDTypes;
@@ -455,18 +467,11 @@ export interface DataResourcesPatchResult {
 export interface DataProjectMembershipPatch {
   Project: uuid.UUIDTypes;
   Label?: string;
+  IncludeChildren: boolean;
 }
 export interface PropertyValueUpdate {
   Key: string;
   Value: any;
-}
-export interface OrphanedDataRx {
-  Id: uuid.UUIDTypes;
-  Type: uuid.UUIDTypes;
-  CreatorType: DataCreatorType;
-  Timestamp: Date;
-  Visibility: Visibility;
-  Origin: uuid.UUIDTypes;
 }
 export interface DataProjectResources {
   Project: Project;

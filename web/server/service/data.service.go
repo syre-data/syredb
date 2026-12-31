@@ -2007,6 +2007,7 @@ const DATA_ORIGIN_WEB_CLIENT_LABEL = "__web_client__"
 
 type DataOriginRx struct {
 	Id          uuid.UUID `db:"_id"`
+	Creator     uuid.UUID `db:"_creator"`
 	Label       string    `db:"label"`
 	Description string    `db:"description"`
 	Active      bool      `db:"active"`
@@ -2048,7 +2049,7 @@ func (s *DataService) DataOriginTypes(origin uuid.UUID) (uuid.UUIDs, error) {
 // Third return value is an error that ocurred.
 func (s *DataService) DataOriginRxByLabel(label string) (DataOriginRx, bool, error) {
 	query :=
-		`SELECT _id, label, description, active FROM data_origin_
+		`SELECT _id, _creator, label, description, active FROM data_origin_
 		WHERE label=$1`
 	rows, _ := s.db.Conn.Query(s.ctx, query, label)
 	rx, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[DataOriginRx])
@@ -2093,13 +2094,10 @@ func (s *DataService) DataOriginByLabel(label string) (DataOrigin, bool, error) 
 	return origin, true, nil
 }
 
-// Get a data origin records by their ids.
-// First return value is the data origin, if valid.
-// Second return value is whether the data origin is valid. i.e. If it was found.
-// Third return value is any error.
+// Get data origin records by their ids.
 func (s *DataService) DataOriginRxsById(ids uuid.UUIDs) ([]DataOriginRx, error) {
 	query :=
-		`SELECT _id, label, description, active FROM data_origin_
+		`SELECT _id, _creator, label, description, active FROM data_origin_
 		WHERE _id=ANY($1)`
 	rows, _ := s.db.Conn.Query(s.ctx, query, ids)
 	origins, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataOriginRx])
@@ -2119,7 +2117,7 @@ func (s *DataService) DataOriginRxsById(ids uuid.UUIDs) ([]DataOriginRx, error) 
 // Third return value is any error.
 func (s *DataService) DataOriginRxById(id uuid.UUID) (DataOriginRx, bool, error) {
 	query :=
-		`SELECT _id, label, description, active FROM data_origin_
+		`SELECT _id, _creator, label, description, active FROM data_origin_
 		WHERE _id=$1`
 	rows, _ := s.db.Conn.Query(s.ctx, query, id)
 	origin, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[DataOriginRx])
@@ -2164,7 +2162,7 @@ func (s *DataService) DataOriginById(id uuid.UUID) (DataOrigin, bool, error) {
 
 func (s *DataService) DataOriginsAll() ([]DataOrigin, error) {
 	query :=
-		`SELECT _id, label, description, active FROM data_origin_
+		`SELECT _id, _creator, label, description, active FROM data_origin_
 		WHERE _id<>$1`
 	rows, _ := s.db.Conn.Query(s.ctx, query, s.app_ctx.OriginWebClient)
 	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataOriginRx])
@@ -2207,6 +2205,7 @@ func (s *DataService) DataOriginsAll() ([]DataOrigin, error) {
 }
 
 type DataOriginCreate struct {
+	Creator     uuid.UUID
 	Label       string
 	Description string
 	Active      bool
@@ -2223,12 +2222,20 @@ func (s *DataService) DataOriginCreate(origin DataOriginCreate) (uuid.UUID, erro
 
 	var id uuid.UUID
 	query :=
-		`INSERT INTO data_origin_ (label, description, active)
-		VALUES ($1, $2, $3) RETURNING _id`
-	err = tx.QueryRow(s.ctx, query, origin.Label, origin.Description, origin.Active).Scan(&id)
+		`INSERT INTO data_origin_ (_creator, label, description, active)
+		VALUES ($1, $2, $3, $4) RETURNING _id`
+	err = tx.QueryRow(
+		s.ctx,
+		query,
+		origin.Creator,
+		origin.Label,
+		origin.Description,
+		origin.Active,
+	).Scan(&id)
 	if err != nil {
 		s.logger.With(
 			"error", err,
+			"user", origin.Creator,
 			"origin", origin,
 		).Error("could not create data origin")
 		return uuid.Nil, err
@@ -2869,29 +2876,83 @@ func (s *DataService) dataValuesPreviewByIdTableMultiple(
 	return preview, nil
 }
 
-func (s *DataService) DataTree(roots uuid.UUIDs) (map[uuid.UUID]uuid.UUIDs, error) {
-	tree := make(map[uuid.UUID]uuid.UUIDs, len(roots))
-	for len(roots) > 0 {
-		idx_last := len(roots) - 1
-		parent := roots[idx_last]
-		roots = roots[:idx_last]
+type DataRelationRx struct {
+	Parent uuid.UUID `db:"_parent"`
+	Child  uuid.UUID `db:"_child"`
+}
 
-		_, contains_parent := tree[parent]
-		if contains_parent {
-			continue
+type DataTree struct {
+	Tree       map[uuid.UUID]uuid.UUIDs
+	Data       []DataRx
+	Users      []User
+	Transforms []DataTypeTransform
+}
+
+func (s *DataService) DataDescendantsTree(root uuid.UUID) (map[uuid.UUID]uuid.UUIDs, error) {
+	query :=
+		`WITH RECURSIVE descendants AS (
+			SELECT _parent, _child
+			FROM data_relation_
+			WHERE _parent=$1
+			UNION ALL
+			SELECT r._parent, r._child
+			FROM data_relation_ AS r
+			JOIN descendants d ON r._parent=d._child
+		)
+		SELECT _parent, _child FROM descendants`
+	rows, _ := s.db.Conn.Query(s.ctx, query, root)
+	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataRelationRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"root", root,
+		).Error("could not get data relations")
+		return nil, err
+	}
+
+	tree := make(map[uuid.UUID]uuid.UUIDs)
+	for _, rx := range rxs {
+		children, ok := tree[rx.Parent]
+		if ok {
+			tree[rx.Parent] = append(children, rx.Child)
+		} else {
+			tree[rx.Parent] = uuid.UUIDs{rx.Child}
 		}
+	}
 
-		children, err := s.DataChildren(parent)
-		if err != nil {
-			s.logger.With(
-				"error", err,
-				"data", parent,
-			).Error("could not get data children")
-			return nil, err
+	return tree, nil
+}
+
+func (s *DataService) DataDescendantsTreeManyRoots(roots uuid.UUIDs) (map[uuid.UUID]uuid.UUIDs, error) {
+	query :=
+		`WITH RECURSIVE descendants AS (
+			SELECT _parent, _child
+			FROM data_relation_
+			WHERE _parent=ANY($1)
+			UNION ALL
+			SELECT r._parent, r._child
+			FROM data_relation_ AS r
+			JOIN descendants d ON r._parent=d._child
+		)
+		SELECT _parent, _child FROM descendants`
+	rows, _ := s.db.Conn.Query(s.ctx, query, roots)
+	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataRelationRx])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"roots", roots,
+		).Error("could not get data relations")
+		return nil, err
+	}
+
+	tree := make(map[uuid.UUID]uuid.UUIDs)
+	for _, rx := range rxs {
+		children, ok := tree[rx.Parent]
+		if ok && !slices.Contains(children, rx.Child) {
+			tree[rx.Parent] = append(children, rx.Child)
+		} else {
+			tree[rx.Parent] = uuid.UUIDs{rx.Child}
 		}
-
-		tree[parent] = children
-		roots = slices.Concat(roots, children)
 	}
 
 	return tree, nil
@@ -4869,8 +4930,9 @@ type DataResourcesPatchResult struct {
 }
 
 type DataProjectMembershipPatch struct {
-	Project uuid.UUID
-	Label   *string
+	Project         uuid.UUID
+	Label           *string
+	IncludeChildren bool
 }
 
 // All or none update of data resources.
@@ -4944,14 +5006,41 @@ func (s *DataService) DataResourcesPatch(
 		return DataResourcesPatchResult{}, err
 	}
 
-	memberships := make([]DataProjectMembershipRx, len(project_memberships))
+	children := make(uuid.UUIDs, 0)
+	get_children := false
+	for _, membership := range project_memberships {
+		if membership.IncludeChildren {
+			get_children = true
+			break
+		}
+	}
+	if get_children {
+		children, err = s.DataChildren(data)
+		if err != nil {
+			return DataResourcesPatchResult{}, err
+		}
+	}
+
+	data_count := 1 + len(children)
+	memberships := make([]DataProjectMembershipRx, len(project_memberships)*data_count)
 	for idx, membership := range project_memberships {
-		memberships[idx] = DataProjectMembershipRx{
+		mdx := idx * data_count
+		memberships[mdx] = DataProjectMembershipRx{
 			Project: membership.Project,
 			Data:    data,
 			Creator: user,
 			Label:   membership.Label,
 		}
+		for _, child := range children {
+			mdx += 1
+			memberships[mdx] = DataProjectMembershipRx{
+				Project: membership.Project,
+				Data:    child,
+				Creator: user,
+				Label:   membership.Label,
+			}
+		}
+
 	}
 	err = s.DataProjectMembershipCreateMany(tx, memberships)
 	if err != nil {
@@ -5447,34 +5536,33 @@ func (s *DataService) DataNotesCreate(data uuid.UUID, creator uuid.UUID, notes [
 	return s.dataNotesCreate(s.db.Conn, data, creator, notes)
 }
 
-type OrphanedDataRx struct {
-	Id          uuid.UUID       `db:"id"`
-	Type        uuid.UUID       `db:"type"`
-	CreatorType DataCreatorType `db:"creator_type"`
-	Timestamp   time.Time       `db:"timestamp"`
-	Visibility  Visibility      `db:"visibility"`
-	Origin      uuid.UUID       `db:"origin"`
-}
-
-func (s *DataService) OrphanedData(user uuid.UUID) ([]OrphanedDataRx, error) {
-
-	query := fmt.Sprintf(
+func (s *DataService) OrphanedDataOfUser(user uuid.UUID) ([]DataRx, error) {
+	query :=
 		`SELECT 
-			d._id as id, 
-			d._type as type, 
-			d._creator_type as creator_type, 
+			d._id as _id, 
+			d._revision as _revision,
+			d._type as _type, 
+			d._creator_type as _creator_type, 
 			d.timestamp as timestamp, 
-			d.visibility as visibility, 
-			c._origin as origin
-		FROM data_ AS d JOIN data_creator_user_ AS c ON d._id=c._data
-		LEFT JOIN project_data_membership_ AS p ON d._id=p._data
-		WHERE d._creator_type='%s' 
-		AND c._creator=$1 
-		AND p._data IS NULL`,
-		DataCreatorTypeUser,
+			d.visibility as visibility 
+		FROM data_ AS d
+		WHERE NOT EXISTS (SELECT 1
+			FROM project_data_membership_ AS m
+			INNER JOIN project_user_permission_ AS p ON m._project=p._project
+			WHERE m._data=d._id AND p._user=$1 AND (p._permission=$2 OR p._permission=$3)
+		) AND EXISTS (SELECT 1
+			FROM data_user_permission_ AS p
+			WHERE p._data=d._id AND p._user=$1 AND p._permission=$4
+		)`
+	rows, _ := s.db.Conn.Query(
+		s.ctx,
+		query,
+		user,
+		ProjectPermissionOwner,
+		ProjectPermissionDataCreate,
+		DataPermissionOwner,
 	)
-	rows, _ := s.db.Conn.Query(s.ctx, query, user)
-	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[OrphanedDataRx])
+	data, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -5483,7 +5571,7 @@ func (s *DataService) OrphanedData(user uuid.UUID) ([]OrphanedDataRx, error) {
 		return nil, err
 	}
 
-	return rxs, nil
+	return data, nil
 }
 
 type DataProjectResources struct {

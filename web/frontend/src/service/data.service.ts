@@ -1,6 +1,7 @@
 import { uuidToString } from "@/common";
 import { AppError } from "@/errors";
 import * as types from "@/types";
+import type { DataOriginCreate } from "@/types/handler";
 import * as uuid from "uuid";
 
 function dataTypesGetAll(): Promise<types.DataType[]> {
@@ -480,12 +481,12 @@ function orphanedData(): Promise<types.OrphanedDataResources> {
             throw new AppError(res.status, data);
         }
 
-        const data = (await res.json()) as types.OrphanedDataResources;
-        data.Data.forEach((datum) => {
-            datum.Data.Timestamp = new Date(datum.Data.Timestamp);
+        const resources = (await res.json()) as types.OrphanedDataResources;
+        resources.Data.forEach((data) => {
+            data.Timestamp = new Date(data.Timestamp);
         });
 
-        return data;
+        return resources;
     });
 }
 
@@ -570,9 +571,7 @@ function dataOriginById(
     });
 }
 
-function dataOriginCreate(
-    origin: types.DataOriginCreate,
-): Promise<uuid.UUIDTypes> {
+function dataOriginCreate(origin: DataOriginCreate): Promise<uuid.UUIDTypes> {
     return fetch("/api/data-origin", {
         credentials: "same-origin",
         method: "post",

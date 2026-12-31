@@ -353,6 +353,7 @@ EXECUTE FUNCTION notify_data_type_transform_job();
 
 CREATE TABLE IF NOT EXISTS data_origin_ (
     _id UUID DEFAULT uuidv7() PRIMARY KEY,
+    _creator UUID REFERENCES user_(_id) NOT NULL,
     label VARCHAR(128) UNIQUE NOT NULL,
     description TEXT,
     active boolean DEFAULT true NOT NULL
@@ -388,7 +389,8 @@ CREATE TABLE IF NOT EXISTS data_creator_transform_ (
 CREATE TABLE IF NOT EXISTS data_relation_ (
     _parent UUID REFERENCES data_(_id) NOT NULL,
     _child UUID REFERENCES data_(_id) NOT NULL,
-    PRIMARY KEY (_parent, _child)
+    PRIMARY KEY (_parent, _child),
+    CHECK (_parent != _child)
 );
 
 CREATE TABLE IF NOT EXISTS project_ (

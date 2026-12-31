@@ -154,9 +154,9 @@ function OrphanedData() {
 function OrphandedDataLoading() {
     return (
         <div className="px-4">
-            <div className="card">
-                <h3 className="text-lg font-bold">Orphaned data</h3>
-                <Loading />
+            <div className="card py-2">
+                <h3 className="px-4 text-lg font-bold">Orphaned data</h3>
+                <Loading className="px-4" />
             </div>
         </div>
     );
@@ -176,44 +176,55 @@ function OrphanedDataError({ error }: ErrorBoundaryProps) {
 }
 
 function OrphanedDataInner() {
-    const { data } = useSuspenseQuery({
+    const { data: resources } = useSuspenseQuery({
         queryKey: [common.QUERY_KEY_DATA_ORPHANED],
         queryFn: data_service.orphanedData,
     });
 
-    return data.Data.length > 0 ? (
-        <div className="px-4 pt-2">
-            <div className="card">
-                <div className="px-4 py-2 flex gap-2 items-baseline">
-                    <h3 className="text-lg font-bold">Orphaned data</h3>
-                    <div className="text-sm text-secondary">
-                        (does not belong to a project)
+    return (
+        resources.Data.length > 0 && (
+            <div className="px-4 pt-2">
+                <div className="card">
+                    <div className="px-4 py-2 flex gap-2 items-baseline">
+                        <h3 className="text-lg font-bold">Orphaned data</h3>
+                        <div className="text-sm text-secondary">
+                            (does not belong to a project)
+                        </div>
+                    </div>
+                    <div className="pb-2">
+                        <OrphanedDataList
+                            data={resources.Data}
+                            creators={resources.Creators}
+                            dataTypes={resources.DataTypes}
+                            children={resources.Children}
+                            origins={resources.Origins}
+                            users={resources.Users}
+                            transforms={resources.Transforms}
+                        />
                     </div>
                 </div>
-                <div className="pb-2">
-                    <OrphanedDataList
-                        data={data.Data}
-                        origins={data.Origins}
-                        dataTypes={data.DataTypes}
-                        children={data.Children}
-                    />
-                </div>
             </div>
-        </div>
-    ) : null;
+        )
+    );
 }
 
 interface OrphanedDataListProps {
-    data: types.DataWithOrigin[];
-    origins: types.DataOriginRx[];
+    data: types.DataRx[];
+    creators: types.DataCreatorRxs;
     dataTypes: types.DataType[];
     children: { [key: string]: types.DataRx[] };
+    origins: types.DataOriginRx[];
+    users: types.User[];
+    transforms: types.DataTypeTransformRx[];
 }
 function OrphanedDataList({
     data,
-    origins,
+    creators,
     dataTypes,
     children,
+    origins,
+    users,
+    transforms,
 }: OrphanedDataListProps) {
     return (
         <table className="table-compact w-full [&_th]:last:w-full [&_td]:last:w-full [&_td]:text-nowrap [&_th]:first:pl-4 [&_td]:first:pl-4">
@@ -228,44 +239,167 @@ function OrphanedDataList({
             </thead>
             <tbody>
                 {data.map((data) => {
-                    const data_id = common.uuidToString(data.Data.Id);
-                    const origin = origins.find((o) => o.Id === data.Origin)!;
-                    const type = dataTypes.find((t) => data.Data.Type == t.Id)!;
+                    const data_id = common.uuidToString(data.Id);
+                    const type = dataTypes.find((t) => data.Type == t.Id)!;
                     const d_children = children[data_id] ?? [];
-                    return (
-                        <OrphanedDataItem
-                            key={data_id}
-                            data={data.Data}
-                            origin={origin}
-                            dataType={type}
-                            children={d_children}
-                        />
-                    );
+                    switch (data.CreatorType) {
+                        case types.DataCreatorTypeTransform:
+                            const tCreator = creators.Transforms.find(
+                                (rx) => rx.Data === data.Id,
+                            );
+                            if (tCreator === undefined) {
+                                throw new Error(
+                                    `invalid transform creator for data ${data_id}`,
+                                );
+                            }
+                            const transform = transforms.find(
+                                (transform) => transform.Id == tCreator.Creator,
+                            );
+                            if (transform === undefined) {
+                                throw new Error(
+                                    `invalid transform ${tCreator.Creator}`,
+                                );
+                            }
+                            return (
+                                <OrphanedDataItemTransform
+                                    key={data_id}
+                                    data={data}
+                                    transform={transform}
+                                    dataType={type}
+                                    children={d_children}
+                                />
+                            );
+
+                        case types.DataCreatorTypeUser:
+                            const uCreator = creators.Users.find(
+                                (creator) => creator.Data === data.Id,
+                            );
+                            if (uCreator === undefined) {
+                                throw new Error(
+                                    `invalid creator for data ${data_id}`,
+                                );
+                            }
+
+                            const origin = origins.find(
+                                (origin) => origin.Id === uCreator.Origin,
+                            );
+                            if (origin === undefined) {
+                                throw new Error(
+                                    `invalid origin for data ${data_id}`,
+                                );
+                            }
+                            return (
+                                <OrphanedDataItemUser
+                                    key={data_id}
+                                    data={data}
+                                    origin={origin}
+                                    dataType={type}
+                                    children={d_children}
+                                />
+                            );
+                        default:
+                            throw new Error(
+                                `invalid data creator type ${data.CreatorType} for data ${data_id}`,
+                            );
+                    }
                 })}
             </tbody>
         </table>
     );
 }
 
-interface OrphanedDataItemProps {
+interface OrphanedDataItemTransformProps {
+    data: types.DataRx;
+    transform: types.DataTypeTransformRx;
+    dataType: types.DataType;
+    children: types.DataRx[];
+}
+function OrphanedDataItemTransform({
+    data,
+    transform,
+    dataType,
+    children,
+}: OrphanedDataItemTransformProps) {
+    return (
+        <tr className="group hover:bg-gray-200 dark:hover:bg-gray-700">
+            <td>
+                <Link
+                    to={`/data-type/${dataType.Id}`}
+                    className="select-all hover:underline"
+                    title={dataType.Description}
+                >
+                    {dataType.Label}
+                </Link>
+            </td>
+            <td>
+                <div className="flex gap-2 items-center">
+                    <Icon.Function />
+                    <Link
+                        to={`data-type-transform/${transform.Id}`}
+                        title={transform.Description || ""}
+                        className="select-all hover:underline"
+                    >
+                        {transform.Label}
+                    </Link>
+                </div>
+            </td>
+            <td>
+                <span className="select-all">
+                    {common.timestampToString(data.Timestamp)}
+                </span>
+            </td>
+            <td className="text-secondary">
+                ({children.length} {children.length == 1 ? "child" : "children"}
+                )
+            </td>
+            <td>
+                <div className="invisible group-hover:visible flex gap-2 items-center leading-none">
+                    <Link to={`/data/${data.Id}`} className="btn-cmd">
+                        <icon.Eye className="inline" />
+                    </Link>
+                    <Link to={`/data/${data.Id}/edit`} className="btn-cmd">
+                        <icon.Pen className="inline" />
+                    </Link>
+                </div>
+            </td>
+        </tr>
+    );
+}
+
+interface OrphanedDataItemUserProps {
     data: types.DataRx;
     origin: types.DataOriginRx;
     dataType: types.DataType;
     children: types.DataRx[];
 }
-function OrphanedDataItem({
+function OrphanedDataItemUser({
     data,
     origin,
     dataType,
     children,
-}: OrphanedDataItemProps) {
+}: OrphanedDataItemUserProps) {
     return (
         <tr className="group hover:bg-gray-200 dark:hover:bg-gray-700">
             <td>
-                <span className="select-all">{dataType.Label}</span>
+                <Link
+                    to={`/data-type/${dataType.Id}`}
+                    className="select-all hover:underline"
+                    title={dataType.Description || ""}
+                >
+                    {dataType.Label}
+                </Link>
             </td>
             <td>
-                <span className="select-all">{origin.Label}</span>
+                <div className="flex gap-2 items-center">
+                    <Icon.User />
+                    <Link
+                        to={`/data-origin/${origin.Id}`}
+                        className="select-all hover:underline"
+                        title={origin.Description}
+                    >
+                        {origin.Label}
+                    </Link>
+                </div>
             </td>
             <td>
                 <span className="select-all">
