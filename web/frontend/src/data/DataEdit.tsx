@@ -541,7 +541,21 @@ function HeaderCardCreator({
             );
         case DataCreatorTypeTransform:
             const tCreator = creator as DataCreatorTransformInfo;
-            throw new Error("TODO");
+            return (
+                <div className={`card ${className ?? ""}`} {...props}>
+                    <div className="px-4 pt-2">Created by</div>
+                    <div className="flex gap-2 items-center justify-end text-right px-4 pb-2 font-semibold">
+                        <Icon.Function />
+                        <Link
+                            to={`/data-type-transform/${tCreator.Id}`}
+                            className="hover:underline"
+                            title={tCreator.Description}
+                        >
+                            {tCreator.Label}
+                        </Link>
+                    </div>
+                </div>
+            );
         default:
             throw new Error(`invalid data creator type ${creatorType}`);
     }
