@@ -3806,13 +3806,31 @@ func (s *DataService) DataNotes(id uuid.UUID) ([]DataNote, error) {
 	return notes, nil
 }
 
-type DataUserPermissions struct {
-	Data        uuid.UUID
-	Permissions []DataPermission
+// Get user permissions for data.
+func (s *DataService) DataUserPermissions(user uuid.UUID, data uuid.UUID) ([]DataPermission, error) {
+	query :=
+		`SELECT _permission FROM data_user_permission_ 
+		WHERE _data=$1 AND _user=$2`
+	rows, _ := s.db.Conn.Query(s.ctx, query, data, user)
+	permissions, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataPermission])
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"data", data,
+			"user", user,
+		).Error("could not get data user permissions")
+		return nil, err
+	}
+
+	return permissions, nil
 }
 
-// Get user permissions for data.
-func (s *DataService) DataUserPermission(user uuid.UUID, data uuid.UUID) ([]DataPermission, error) {
+// Get user permissions for each data.
+// If no permissions for a data are found, its id is excluded as a key in the return value.
+func (s *DataService) DataUserPermissionMany(
+	user uuid.UUID,
+	data uuid.UUIDs,
+) (map[uuid.UUID][]DataPermission, error) {
 	type permissionRx struct {
 		Data       uuid.UUID      `db:"_data"`
 		Permission DataPermission `db:"_permission"`
@@ -3820,7 +3838,7 @@ func (s *DataService) DataUserPermission(user uuid.UUID, data uuid.UUID) ([]Data
 
 	query :=
 		`SELECT _data, _permission FROM data_user_permission_ 
-		WHERE _data=$1 AND _user=$2`
+		WHERE _data=ANY($1) AND _user=$2`
 	rows, _ := s.db.Conn.Query(s.ctx, query, data, user)
 	rxs, err := pgx.CollectRows(rows, pgx.RowToStructByName[permissionRx])
 	if err != nil {
@@ -3832,53 +3850,15 @@ func (s *DataService) DataUserPermission(user uuid.UUID, data uuid.UUID) ([]Data
 		return nil, err
 	}
 
-	var permissions []DataPermission
+	permissions := make(map[uuid.UUID][]DataPermission)
 	for _, rx := range rxs {
-		permissions = append(permissions, rx.Permission)
-	}
+		data_perms, ok := permissions[rx.Data]
+		if ok {
+			permissions[rx.Data] = append(data_perms, rx.Permission)
 
-	return permissions, nil
-}
-
-// Get user permissions for each data.
-func (s *DataService) DataUserPermissions(user uuid.UUID, data_ids uuid.UUIDs) ([]DataUserPermissions, error) {
-	type permissionRx struct {
-		Data       uuid.UUID      `db:"_data"`
-		Permission DataPermission `db:"_permission"`
-	}
-
-	query :=
-		`SELECT _data, _permission FROM data_user_permission_ 
-		WHERE _data=ANY($1) AND _user=$2`
-	rows, _ := s.db.Conn.Query(s.ctx, query, data_ids, user)
-	records, err := pgx.CollectRows(rows, pgx.RowToStructByName[permissionRx])
-	if err != nil {
-		s.logger.With(
-			"error", err,
-			"data", data_ids,
-			"user", user,
-		).Error("could not get data user permissions")
-		return nil, err
-	}
-
-	permissions := make([]DataUserPermissions, len(data_ids))
-	for idx, data_id := range data_ids {
-		permissions[idx].Data = data_id
-	}
-
-	for _, record := range records {
-		permissions_idx := slices.IndexFunc(permissions, func(entry DataUserPermissions) bool {
-			return entry.Data == record.Data
-		})
-		if permissions_idx < 0 {
-			s.logger.With(
-				"data", record.Data,
-				"records", permissions,
-			).Error("could not find record for data")
-			panic("could not find record for data")
+		} else {
+			permissions[rx.Data] = []DataPermission{rx.Permission}
 		}
-
-		permissions[permissions_idx].Permissions = append(permissions[permissions_idx].Permissions, record.Permission)
 	}
 
 	return permissions, nil

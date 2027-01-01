@@ -382,10 +382,6 @@ export interface RecentDataRx {
   Visibility: Visibility;
   Creator: DataCreator;
 }
-export interface DataUserPermissions {
-  Data: uuid.UUIDTypes;
-  Permissions: DataPermission[];
-}
 export interface ProjectDataWithMembership {
   Data: DataRx;
   MembershipCreator: uuid.UUIDTypes;
@@ -635,6 +631,7 @@ export interface ProjectResources {
   DataRelations: { [key: uuid.UUIDTypes]: any /* uuid.UUIDs */};
   DataGroups: ProjectDataGroup[];
   DataGroupRelations: DataGroupRelation[];
+  UserDataPermissions: { [key: uuid.UUIDTypes]: DataPermission[]};
   ProjectNoteCount: number /* uint */;
   Users: User[];
   Transforms: DataTypeTransformRx[];

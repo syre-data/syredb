@@ -508,20 +508,21 @@ type DataGroupRelation struct {
 }
 
 type ProjectResources struct {
-	Project            Project
-	Tags               []string
-	Permissions        map[uuid.UUID][]ProjectPermission
-	Data               []ProjectData
-	DataTypes          []DataType
-	DataSchemas        []DataSchema
-	DataOrigins        []DataOriginRx
-	DataRelations      map[uuid.UUID]uuid.UUIDs
-	DataGroups         []ProjectDataGroup
-	DataGroupRelations []DataGroupRelation
-	ProjectNoteCount   uint
-	Users              []User
-	Transforms         []DataTypeTransformRx
-	TransformCmds      []DataTypeTransformCmdRx
+	Project             Project
+	Tags                []string
+	Permissions         map[uuid.UUID][]ProjectPermission
+	Data                []ProjectData
+	DataTypes           []DataType
+	DataSchemas         []DataSchema
+	DataOrigins         []DataOriginRx
+	DataRelations       map[uuid.UUID]uuid.UUIDs
+	DataGroups          []ProjectDataGroup
+	DataGroupRelations  []DataGroupRelation
+	UserDataPermissions map[uuid.UUID][]DataPermission
+	ProjectNoteCount    uint
+	Users               []User
+	Transforms          []DataTypeTransformRx
+	TransformCmds       []DataTypeTransformCmdRx
 }
 
 func (s *ProjectService) ProjectResources(
@@ -765,12 +766,33 @@ func (s *ProjectService) ProjectResources(
 		return ProjectResources{}, err
 	}
 
+	// TODO: Need to get ancestors not in project
+	// Get full tree of each data.
 	project_resources.DataRelations, err = s.data_service.DataDescendantsTreeManyRoots(data_ids)
 	if err != nil {
 		s.logger.With(
 			"error", err,
 			"data", data_ids,
 		).Error("could not get data tree")
+		return ProjectResources{}, err
+	}
+	data_ids_all := make(uuid.UUIDs, len(data_ids))
+	copy(data_ids_all, data_ids)
+	for _, children := range project_resources.DataRelations {
+		for _, child := range children {
+			if !slices.Contains(data_ids_all, child) {
+				data_ids_all = append(data_ids_all, child)
+			}
+		}
+	}
+
+	project_resources.UserDataPermissions, err = s.data_service.DataUserPermissionMany(user_id, data_ids_all)
+	if err != nil {
+		s.logger.With(
+			"error", err,
+			"user", user_id,
+			"data", data_ids,
+		).Error("could not get data permissions")
 		return ProjectResources{}, err
 	}
 

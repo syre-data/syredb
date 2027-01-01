@@ -16,6 +16,7 @@ import {
     DbPermissionDataCreate,
     ProjectPermissionModify,
     type DataOriginRx,
+    type DataPermission,
     type DataType,
     type DataTypeTransformCmdRx,
     type DataTypeTransformRx,
@@ -130,6 +131,7 @@ function Project({ projectId, ...props }: ProjectProps) {
                 users={resources.Users}
                 transforms={resources.Transforms}
                 transformCmds={resources.TransformCmds}
+                userDataPermissions={resources.UserDataPermissions}
                 className="pt-8"
             />
         </main>
@@ -307,6 +309,7 @@ interface ProjectDataProps extends ComponentProps<"div"> {
     users: User[];
     transforms: DataTypeTransformRx[];
     transformCmds: DataTypeTransformCmdRx[];
+    userDataPermissions: { [key: string]: DataPermission[] };
 }
 function ProjectData({
     projectId,
@@ -317,6 +320,7 @@ function ProjectData({
     users,
     transforms,
     transformCmds,
+    userDataPermissions,
     className,
     ...props
 }: ProjectDataProps) {
@@ -430,6 +434,7 @@ function ProjectData({
                         users={users}
                         transforms={transforms}
                         transformCmds={transformCmds}
+                        userDataPermissions={userDataPermissions}
                         filter={dataFilter}
                         onNavigateToData={navigateToData}
                         highlightedDataId={highlightedData?.id ?? null}

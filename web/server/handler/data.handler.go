@@ -554,7 +554,7 @@ func (h *DataHandler) DownloadDataValuesSingle(c *echo.Context) error {
 	if data_rx.Visibility != service.VisibilityPublic {
 		permissions, err := h.data_service.DataUserPermissions(
 			user_id,
-			uuid.UUIDs{data_id},
+			data_id,
 		)
 		if err != nil {
 			c.Logger().With(
@@ -569,19 +569,11 @@ func (h *DataHandler) DownloadDataValuesSingle(c *echo.Context) error {
 				Payload:   nil,
 			})
 		}
-		if permissions[0].Data != data_id {
+		if !UserHasDataPermission(service.DataPermissionReadValues, permissions) {
 			c.Logger().With(
-				"user", user_id,
 				"data", data_id,
+				"user", user_id,
 				"permissions", permissions,
-			).Error("invalid data user permissions")
-			panic("invalid data user permissions")
-		}
-		user_permissions := permissions[0].Permissions
-		if len(user_permissions) == 0 {
-			c.Logger().With(
-				"data", data_id,
-				"user", user_id,
 			).Info("insufficient permissions")
 			return c.NoContent(http.StatusForbidden)
 		}
@@ -1134,7 +1126,7 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 		data_ids[idx] = d.Data.Id
 	}
 
-	data_permissions, err := h.data_service.DataUserPermissions(user_id, data_ids)
+	data_permissions, err := h.data_service.DataUserPermissionMany(user_id, data_ids)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -1154,10 +1146,8 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 		if d.Data.Visibility == service.VisibilityPublic {
 			filtered = append(filtered, d)
 		} else {
-			perm_idx := slices.IndexFunc(data_permissions, func(perm service.DataUserPermissions) bool {
-				return perm.Data == d.Data.Id
-			})
-			if perm_idx < 0 {
+			data_perms, ok := data_permissions[d.Data.Id]
+			if !ok {
 				c.Logger().With(
 					"data", d.Data.Id,
 					"user", user_id,
@@ -1166,7 +1156,7 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 			}
 
 			has_permission := false
-			for _, perm := range data_permissions[perm_idx].Permissions {
+			for _, perm := range data_perms {
 				if perm == service.DataPermissionOwner ||
 					perm == service.DataPermissionReadValues {
 					has_permission = true
@@ -1574,7 +1564,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		})
 	}
 
-	data_permissions, err := h.data_service.DataUserPermissions(user_id, payload.Data)
+	data_permissions, err := h.data_service.DataUserPermissionMany(user_id, payload.Data)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -1594,10 +1584,8 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 			continue
 		}
 
-		perm_idx := slices.IndexFunc(data_permissions, func(perm service.DataUserPermissions) bool {
-			return perm.Data == d.Id
-		})
-		if perm_idx < 0 {
+		data_perms, ok := data_permissions[d.Id]
+		if !ok {
 			c.Logger().With(
 				"data", d.Id,
 				"user", user_id,
@@ -1606,7 +1594,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		}
 
 		has_permission := false
-		for _, perm := range data_permissions[perm_idx].Permissions {
+		for _, perm := range data_perms {
 			if perm == service.DataPermissionOwner ||
 				perm == service.DataPermissionReadValues {
 				has_permission = true
@@ -2135,7 +2123,7 @@ func (h *DataHandler) DownloadDataSource(c *echo.Context) error {
 	if data_rx.Visibility != service.VisibilityPublic {
 		permissions, err := h.data_service.DataUserPermissions(
 			user_id,
-			uuid.UUIDs{data_id},
+			data_id,
 		)
 		if err != nil {
 			c.Logger().With(
@@ -2150,16 +2138,8 @@ func (h *DataHandler) DownloadDataSource(c *echo.Context) error {
 				Payload:   nil,
 			})
 		}
-		if permissions[0].Data != data_id {
-			c.Logger().With(
-				"user", user_id,
-				"data", data_id,
-				"permissions", permissions,
-			).Error("invalid data user permissions")
-			panic("invalid data user permissions")
-		}
-		user_permissions := permissions[0].Permissions
-		if len(user_permissions) == 0 {
+
+		if !UserHasDataPermission(service.DataPermissionReadValues, permissions) {
 			c.Logger().With(
 				"data", data_id,
 				"user", user_id,
@@ -3180,9 +3160,7 @@ func (h *DataHandler) OrphanedData(c *echo.Context) error {
 	}
 
 	ids_data_all := make(uuid.UUIDs, len(ids_data_roots))
-	for idx, id := range ids_data_roots {
-		ids_data_all[idx] = id
-	}
+	copy(ids_data_all, ids_data_roots)
 	for _, p_children := range children {
 		for _, child := range p_children {
 			if !slices.Contains(ids_data_all, child) {
@@ -3310,7 +3288,7 @@ func (h *DataHandler) Data(c *echo.Context) error {
 		return c.NoContent(http.StatusNotFound)
 	}
 
-	permissions, err := h.data_service.DataUserPermission(user, data_id)
+	permissions, err := h.data_service.DataUserPermissions(user, data_id)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -3639,7 +3617,7 @@ func (h *DataHandler) DataResourcesPatch(c *echo.Context) error {
 			Payload:   nil,
 		})
 	}
-	user_permissions, err := h.data_service.DataUserPermission(user_id, patch.Id)
+	user_permissions, err := h.data_service.DataUserPermissions(user_id, patch.Id)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -4455,7 +4433,7 @@ func (h *DataHandler) DataValues(c *echo.Context) error {
 		})
 	}
 
-	permissions, err := h.data_service.DataUserPermission(user_id, data_id)
+	permissions, err := h.data_service.DataUserPermissions(user_id, data_id)
 	if err != nil {
 		c.Logger().With(
 			"error", err,

@@ -29,6 +29,7 @@ import {
     type DataCreatorTransformJson,
     type DataCreatorUserJson,
     type DataOriginRx,
+    type DataPermission,
     type DataSource,
     type DataStorage,
     type DataType,
@@ -121,6 +122,7 @@ function useTableData(
     types: DataType[],
     origins: DataOriginRx[],
     users: User[],
+    userDataPermissions: { [key: string]: DataPermission[] },
     navigateToData: (id: UUIDTypes) => void,
     highlightedDataId: UUIDTypes | null,
     transforms: DataTypeTransformRx[],
@@ -361,11 +363,7 @@ function useTableData(
                         userChildrenByParent[uuidToString(row.original.Id)] ??
                         []
                     ).map((childId) => {
-                        const child = userDataById.get(uuidToString(childId));
-                        if (!child) {
-                            throw new Error(`invalid child ${childId}`);
-                        }
-                        return child;
+                        return userDataById.get(uuidToString(childId));
                     });
                     return (
                         <div className="flex gap-2 justify-between items-center">
@@ -374,6 +372,7 @@ function useTableData(
                                 ancestors={[]}
                                 children={userChildren}
                                 dataTypes={table.options.meta!.dataTypes}
+                                dataPermissions={userDataPermissions}
                                 showAncestors={false}
                                 onNavigate={navigateToData}
                             />
@@ -415,11 +414,7 @@ function useTableData(
                     const children = (
                         childrenByParent[uuidToString(dataId)] ?? []
                     ).map((childId) => {
-                        const child = dataById.get(uuidToString(childId));
-                        if (!child) {
-                            throw new Error(`invalid child ${childId}`);
-                        }
-                        return child;
+                        return dataById.get(uuidToString(childId));
                     });
                     return (
                         <div className="flex justify-between items-center">
@@ -434,6 +429,7 @@ function useTableData(
                                 ancestors={ancestors}
                                 children={children}
                                 dataTypes={table.options.meta!.dataTypes}
+                                dataPermissions={userDataPermissions}
                                 onNavigate={navigateToData}
                             />
                         </div>
@@ -586,8 +582,9 @@ function useTableData(
 
 interface DataLineagePopoverProps {
     ancestors: ProjectData[];
-    children: ProjectData[];
+    children: (ProjectData | undefined)[];
     dataTypes: DataType[];
+    dataPermissions: { [key: string]: DataPermission[] };
     showAncestors?: boolean;
     onNavigate: (id: UUIDTypes) => void;
 }
@@ -623,35 +620,48 @@ function DataLineagePopover({
         setOpen(false);
     }
 
-    function renderItems(items: ProjectData[], emptyLabel: string) {
+    function renderItems(
+        items: (ProjectData | undefined)[],
+        emptyLabel: string,
+    ) {
         if (items.length === 0) {
             return <li className="px-2 py-1 text-secondary">{emptyLabel}</li>;
         }
-        return items.map((item) => {
-            let label = item.Label;
-            if (!label) {
-                const dataType = dataTypes.find(
-                    (type) => type.Id === item.Type,
-                );
-                if (!dataType) {
-                    throw new Error(`invalid data type ${item.Type}`);
-                }
-                label = `${dataType.Label} (${timestampToString(item.Timestamp)})`;
-            }
 
-            return (
-                <li key={uuidToString(item.Id)}>
-                    <button
-                        type="button"
-                        className="w-full rounded px-2 py-1 text-left hover:bg-primary-100 dark:hover:bg-primary-800"
-                        onClick={(e) => navigateToRow(e, item.Id)}
-                    >
-                        {label}
-                    </button>
-                </li>
-            );
-        });
+        return items
+            .filter((item) => item !== undefined)
+            .map((item) => {
+                let label = item.Label;
+                if (!label) {
+                    const dataType = dataTypes.find(
+                        (type) => type.Id === item.Type,
+                    );
+                    if (!dataType) {
+                        throw new Error(`invalid data type ${item.Type}`);
+                    }
+                    label = `${dataType.Label} (${timestampToString(item.Timestamp)})`;
+                }
+
+                return (
+                    <li key={uuidToString(item.Id)}>
+                        <button
+                            type="button"
+                            className="w-full rounded px-2 py-1 text-left hover:bg-primary-100 dark:hover:bg-primary-800"
+                            onClick={(e) => navigateToRow(e, item.Id)}
+                        >
+                            {label}
+                        </button>
+                    </li>
+                );
+            });
     }
+
+    const childrenNotInProject = children.filter(
+        (item) => item === undefined,
+    ).length;
+    const ancestorsNotInProject = ancestors.filter(
+        (item) => item === undefined,
+    ).length;
 
     return (
         <>
@@ -688,6 +698,15 @@ function DataLineagePopover({
                                     </h3>
                                     <ul>
                                         {renderItems(ancestors, "No ancestors")}
+                                        {ancestorsNotInProject > 0 && (
+                                            <li className="px-2 py-1 text-secondary">
+                                                ({ancestorsNotInProject}{" "}
+                                                {ancestorsNotInProject === 1
+                                                    ? "ancestor"
+                                                    : "ancestors"}{" "}
+                                                not in project)
+                                            </li>
+                                        )}
                                     </ul>
                                 </section>
                             )}
@@ -695,7 +714,18 @@ function DataLineagePopover({
                                 <h3 className="px-2 py-1 font-semibold">
                                     Children
                                 </h3>
-                                <ul>{renderItems(children, "No children")}</ul>
+                                <ul>
+                                    {renderItems(children, "No children")}
+                                    {childrenNotInProject > 0 && (
+                                        <li className="px-2 py-1 text-secondary">
+                                            ({childrenNotInProject}{" "}
+                                            {childrenNotInProject === 1
+                                                ? "child"
+                                                : "children"}{" "}
+                                            not in project)
+                                        </li>
+                                    )}
+                                </ul>
                             </section>
                         </div>
                     </FloatingFocusManager>
@@ -716,6 +746,7 @@ interface ProjectDataTableViewProps extends ComponentProps<"div"> {
     users: User[];
     transforms: DataTypeTransformRx[];
     transformCmds: DataTypeTransformCmdRx[];
+    userDataPermissions: { [key: string]: DataPermission[] };
     filter: UUIDTypes[] | null;
     onNavigateToData: (id: UUIDTypes) => void;
     highlightedDataId: UUIDTypes | null;
@@ -729,6 +760,7 @@ export default function ({
     users,
     transforms,
     transformCmds,
+    userDataPermissions,
     filter,
     onNavigateToData,
     highlightedDataId,
@@ -769,6 +801,7 @@ export default function ({
         types,
         origins,
         users,
+        userDataPermissions,
         onNavigateToData,
         highlightedDataId,
         transforms,
@@ -1050,7 +1083,7 @@ function ProjectDataTableColumnSelector({
                                         <div
                                             className={
                                                 "inline-flex gap-1 items-center justify-center text-sm leading-none \
-                                                rounded-full px-2 pr-1 py-0.5 border dark:border-transparent dark:bg-primary-600"
+                                                rounded-full px-2 pr-1 py-0.5 border dark:border-transparent dark:bg-primary-700"
                                             }
                                             title={typeToString(property!.kind)}
                                         >
@@ -1060,7 +1093,7 @@ function ProjectDataTableColumnSelector({
                                                     type="button"
                                                     className={
                                                         "rounded-full aspect-square bg-primary-300 hover:bg-primary-400 \
-                                                        dark:bg-primary-700 dark:hover:bg-primary-800 p-0.5 cursor-pointer"
+                                                        dark:bg-primary-800 dark:hover:bg-primary-900 p-0.5 cursor-pointer"
                                                     }
                                                     onMouseDown={(e) => {
                                                         if (
