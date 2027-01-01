@@ -3,6 +3,7 @@ import datetime as dt
 import json
 import urllib.parse
 import uuid
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal
 
@@ -29,6 +30,26 @@ HTTPS = "https://"
 class Visibility(StrEnum):
     Private = "private"
     Public = "public"
+
+
+@dataclass(frozen=True)
+class User:
+    id: uuid.UUID
+    email: str
+    name: str | None = None
+
+
+@dataclass(frozen=True)
+class Project:
+    id: uuid.UUID
+    label: str
+    description: str
+
+
+@dataclass(frozen=True)
+class UserProjectResources:
+    projects: list[Project]
+    users: list[User]
 
 
 class Data(DataBase):
@@ -196,13 +217,51 @@ class Client:
 
     def _data_type(self, data_type: uuid.UUID | str) -> dict[str, Any]:
         url = urllib.parse.urljoin(self.api_url, "data-type")
-        data = {
+        params = {
             "token": self.__token,
             "data_type": data_type,
         }
-        res = requests.get(url, params=data)
+        res = requests.get(url, params=params)
         res.raise_for_status()
         return res.json()
+
+    def user(self) -> User:
+        url = urllib.parse.urljoin(self.api_url, "user")
+        params = {"token": self.__token}
+        res = requests.get(url, params=params)
+        res.raise_for_status()
+
+        body = res.json()
+        return User(
+            id=body["id"],
+            email=body["email"],
+            name=body["name"],
+        )
+
+    def user_projects(self) -> UserProjectResources:
+        url = urllib.parse.urljoin(self.api_url, "user-projects")
+        params = {"token": self.__token}
+        res = requests.get(url, params=params)
+        res.raise_for_status()
+
+        body = res.json()
+        projects = [
+            Project(
+                id=project["id"],
+                label=project["label"],
+                description=project["description"],
+            )
+            for project in body["projects"]
+        ]
+        users = [
+            User(
+                id=user["id"],
+                email=user["email"],
+                name=user["name"],
+            )
+            for user in body["users"]
+        ]
+        return UserProjectResources(projects=projects, users=users)
 
     def insert(
         self,

@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { AppError } from "@/errors";
 import { MainNav, PageDashboard } from "@/components/Nav";
 import Icon from "../icon";
+import UserDisplay from "@/components/UserDisplay";
 
 export default function () {
     return (
@@ -623,26 +624,25 @@ function RecentDataListItem({
                 </span>
             </td>
             <td>
-                <Link
-                    to={`/user/${creator.Id}`}
-                    className="select-all hover:underline"
-                >
-                    {creator.Name || creator.Email}
-                </Link>
+                <UserDisplay
+                    userId={creator.Id}
+                    email={creator.Email}
+                    name={creator.Name}
+                />
             </td>
             <td>
                 {projects.length ? (
                     <div className="flex gap-2">
                         {projects.map((prj) => {
                             return (
-                                <div
+                                <Link
+                                    to={`/project/${prj.Id}`}
                                     key={common.uuidToString(prj.Id)}
                                     className="px-1 py-0.5 rounded hover:bg-gray-300 dark:hover:bg-gray-800 cursor-pointer"
+                                    title={prj.Description}
                                 >
-                                    <Link to={`/project/${prj.Id}`}>
-                                        {prj.Label}
-                                    </Link>
-                                </div>
+                                    {prj.Label}
+                                </Link>
                             );
                         })}
                     </div>
@@ -655,12 +655,14 @@ function RecentDataListItem({
                     <Link
                         to={`/data/${data.Id}`}
                         className="btn-cmd align-bottom"
+                        title="View data"
                     >
                         <icon.Eye className="inline" />
                     </Link>
                     <Link
                         to={`/data/${data.Id}/edit`}
                         className="btn-cmd align-bottom"
+                        title="Edit data"
                     >
                         <icon.Pen className="inline" />
                     </Link>

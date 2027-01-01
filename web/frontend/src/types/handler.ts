@@ -6,6 +6,21 @@ import * as uuid from "uuid"
 
 export interface ApiClientHandler {
 }
+export interface ApiUser {
+  id: uuid.UUIDTypes;
+  email: string;
+  name: string;
+}
+export interface ApiProject {
+  id: uuid.UUIDTypes;
+  creator: uuid.UUIDTypes;
+  label: string;
+  description: string;
+}
+export interface ApiUserProjects {
+  projects: ApiProject[];
+  users: ApiUser[];
+}
 
 //////////
 // source: app.handler.go

@@ -1,24 +1,46 @@
+import Icon from "@/icon";
 import type { ComponentProps } from "react";
+import { Link } from "react-router";
+import type { UUIDTypes } from "uuid";
 
 interface Props extends ComponentProps<"div"> {
+    userId: UUIDTypes;
     email: string;
     name?: string;
     mailto?: boolean;
 }
-export default function ({ email, name, mailto, ...props }: Props) {
+export default function ({
+    userId,
+    email,
+    name,
+    mailto,
+    className,
+    ...props
+}: Props) {
     if (name && name.trim()) {
         return (
-            <div {...props}>
-                <span>{name.trim()}</span>
-                <span className="text-secondary pl-2">
-                    &lt;
-                    <EmailDisplay email={email} mailto={mailto} />
-                    &gt;
-                </span>
+            <div
+                className={`flex gap-2 items-center ${className || ""}`}
+                {...props}
+            >
+                <Link
+                    to={`/user/${userId}`}
+                    className="hover:underline"
+                    title={email}
+                >
+                    {name.trim()}
+                </Link>
+                <EmailDisplay email={email} mailto={mailto} />
             </div>
         );
     } else {
-        <div {...props}>
+        <div
+            className={`flex gap-2 items-center ${className || ""}`}
+            {...props}
+        >
+            <Link to={`/user/${userId}`} className="hover:underline">
+                {email.trim()}
+            </Link>
             <EmailDisplay email={email} mailto={mailto} />
         </div>;
     }
@@ -29,17 +51,11 @@ interface EmailDisplayProps {
     mailto?: boolean;
 }
 export function EmailDisplay({ email, mailto }: EmailDisplayProps) {
-    if (mailto) {
-        return (
-            <a
-                href={`mailto:${email}`}
-                target="_blank"
-                className="hover:underline"
-            >
-                {email}
+    return (
+        mailto && (
+            <a href={`mailto:${email}`} target="_blank">
+                <Icon.Mail />
             </a>
-        );
-    } else {
-        return email;
-    }
+        )
+    );
 }

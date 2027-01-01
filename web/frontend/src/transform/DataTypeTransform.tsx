@@ -123,8 +123,9 @@ function Transform({ id }: TransformProps) {
                     {transform.Description}
                 </div>
                 <div className="px-4">
-                    <span className="text-sm">Created by</span>{" "}
+                    <span>Created by</span>{" "}
                     <UserDisplay
+                        userId={creator.Id}
                         email={creator.Email}
                         name={creator.Name}
                         className="inline-block"
@@ -135,13 +136,17 @@ function Transform({ id }: TransformProps) {
             {cmd_revisions.length > 0 && (
                 <div>
                     <h2 className="px-4">Command revisions</h2>
-                    {cmd_revisions.map((cmd) => (
-                        <TransformCmdHistoryItem
-                            key={cmd.Revision}
-                            cmd={cmd}
-                            users={resources.Users}
-                        />
-                    ))}
+                    <table className="border-separate border-spacing-x-4">
+                        <tbody>
+                            {cmd_revisions.map((cmd) => (
+                                <TransformCmdHistoryItem
+                                    key={cmd.Revision}
+                                    cmd={cmd}
+                                    users={resources.Users}
+                                />
+                            ))}
+                        </tbody>
+                    </table>
                 </div>
             )}
         </div>
@@ -177,6 +182,7 @@ function TransformCmd({ cmd, user, className, ...props }: TransformCmdProps) {
                 <div className="contents">
                     <span className="col-1 font-semibold">Created by </span>
                     <UserDisplay
+                        userId={user.Id}
                         email={user.Email}
                         name={user.Name}
                         className="col-2"
@@ -191,8 +197,12 @@ function TransformCmd({ cmd, user, className, ...props }: TransformCmdProps) {
                     <span className="col-2">{cmd.Filename}</span>
                 </div>
                 <div className="contents">
-                    <span className="col-1 font-semibold">Args</span>[
-                    {cmd.Args.join(", ")}]
+                    <span className="col-1 font-semibold">Args</span>
+                    {cmd.Args.length === 0 ? (
+                        <span className="col-2 text-secondary">(no args)</span>
+                    ) : (
+                        <span className="col-2">[{cmd.Args.join(", ")}]</span>
+                    )}
                 </div>
                 {cmd.Description ? (
                     <div className="contents">
@@ -210,9 +220,9 @@ interface TransformCmdHistoryItemProps {
     users: User[];
 }
 function TransformCmdHistoryItem({ cmd, users }: TransformCmdHistoryItemProps) {
-    let timestamp: string;
+    let timestamp;
     if (cmd.Revision === 0) {
-        timestamp = "initial";
+        timestamp = <span className="text-secondary">initial</span>;
     } else {
         const datetime = new Date(cmd.Revision);
         timestamp = timestampToString(datetime);
@@ -224,14 +234,21 @@ function TransformCmdHistoryItem({ cmd, users }: TransformCmdHistoryItemProps) {
     }
 
     return (
-        <div>
-            {timestamp}
-            <UserDisplay
-                email={creator.Email}
-                name={creator.Name}
-                className="inline-block"
-            />
-            {cmd.Description ?? ""}
-        </div>
+        <tr className="px-4">
+            <td>{timestamp}</td>
+            <td>
+                <UserDisplay
+                    userId={creator.Id}
+                    email={creator.Email}
+                    name={creator.Name}
+                    className="inline-block"
+                />
+            </td>
+            <td>
+                {cmd.Description ?? (
+                    <span className="text-secondary">(no message)</span>
+                )}
+            </td>
+        </tr>
     );
 }

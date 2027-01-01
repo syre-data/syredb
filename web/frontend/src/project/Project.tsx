@@ -46,8 +46,8 @@ import appService from "@/service/app.service";
 import { toast } from "sonner";
 
 export default function () {
-    const { project_id } = useParams();
-    if (!project_id) {
+    const { project_id: projectId } = useParams();
+    if (!projectId) {
         console.error("project id not present");
         redirect("/");
         return;
@@ -56,7 +56,7 @@ export default function () {
     return (
         <ErrorBoundary FallbackComponent={ProjectError}>
             <Suspense fallback={<Loading className="px-4 pt-2" />}>
-                <Project projectId={project_id} className="pb-4" />
+                <Project projectId={projectId} className="pb-4" />
             </Suspense>
         </ErrorBoundary>
     );
@@ -271,6 +271,7 @@ function CollaboratorList({
                         className="grid col-span-full grid-cols-subgrid"
                     >
                         <UserDisplay
+                            userId={user.Id}
                             email={user.Email}
                             name={user.Name}
                             mailto={true}
@@ -373,11 +374,18 @@ function ProjectData({
                 <h2 className="text-xl">Data</h2>
                 <div className="flex gap-2">
                     {canCreateData && (
-                        <div>
+                        <div className="flex gap-2 items-center">
+                            {/* <Link
+                                to={`/project/${projectId}/data/insert`}
+                                className="inline-block btn-cmd"
+                                title="Insert data"
+                            >
+                                <Icon.Insert />
+                            </Link> */}
                             <Link
                                 to={`/project/${projectId}/data/create`}
                                 className="inline-block btn-cmd"
-                                title="Create data"
+                                title="Create new data"
                             >
                                 <Icon.Plus />
                             </Link>

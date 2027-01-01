@@ -47,7 +47,12 @@ import {
     IoEyeOffOutline,
     IoCalendarClearOutline,
 } from "react-icons/io5";
-import { BsFiles, BsArrowReturnRight, BsFolder2 } from "react-icons/bs";
+import {
+    BsFiles,
+    BsArrowReturnRight,
+    BsFolder2,
+    BsBoxArrowInDown,
+} from "react-icons/bs";
 import { LuSquareFunction } from "react-icons/lu";
 import { RxText } from "react-icons/rx";
 import { PiNotebookLight, PiTagSimple } from "react-icons/pi";
@@ -84,6 +89,7 @@ export default {
     Gear: FaGear,
     Gears: FaGears,
     Home: IoMdHome,
+    Insert: BsBoxArrowInDown,
     Key: VscKey,
     LeftArrow: FaArrowLeft,
     Lineage: SiLineageos,

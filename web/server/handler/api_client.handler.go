@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"syredb/database"
 	"syredb/service"
 	"time"
@@ -14,20 +15,26 @@ import (
 )
 
 type ApiClientHandler struct {
-	db           *database.DBConnection
-	auth_service *service.AuthService
-	data_service *service.DataService
+	db              *database.DBConnection
+	auth_service    *service.AuthService
+	user_service    *service.UserService
+	data_service    *service.DataService
+	project_service *service.ProjectService
 }
 
 func NewApiClientHandler(
 	db *database.DBConnection,
 	auth_service *service.AuthService,
+	user_service *service.UserService,
 	data_service *service.DataService,
+	project_service *service.ProjectService,
 ) *ApiClientHandler {
 	return &ApiClientHandler{
-		db:           db,
-		auth_service: auth_service,
-		data_service: data_service,
+		db:              db,
+		auth_service:    auth_service,
+		user_service:    user_service,
+		data_service:    data_service,
+		project_service: project_service,
 	}
 }
 
@@ -164,6 +171,44 @@ func (h *ApiClientHandler) Deactivate(c *echo.Context) error {
 	}
 
 	return c.NoContent(http.StatusOK)
+}
+
+type ApiUser struct {
+	Id    uuid.UUID `json:"id"`
+	Email string    `json:"email"`
+	Name  string    `json:"name"`
+}
+
+func (h *ApiClientHandler) User(c *echo.Context) error {
+	user_id := userId(c)
+	user, ok, err := h.user_service.UserById(user_id)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user_id,
+		).Error("invalid user")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   "Could not get user",
+			Payload:   nil,
+		})
+	}
+	if !ok {
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_ITEM,
+			Message:   "Invalid user",
+			Payload:   nil,
+		})
+	}
+
+	info := ApiUser{
+		Id:    user.Id,
+		Email: user.Email,
+		Name:  user.Name,
+	}
+	return c.JSON(http.StatusOK, info)
 }
 
 func (h *ApiClientHandler) DataType(c *echo.Context) error {
@@ -512,4 +557,83 @@ func (h *ApiClientHandler) dataCreateTableStorage(
 	}
 
 	return c.JSON(http.StatusCreated, ResourceCreatedMultiple{Ids: ids})
+}
+
+type ApiProject struct {
+	Id          uuid.UUID `json:"id"`
+	Creator     uuid.UUID `json:"creator"`
+	Label       string    `json:"label"`
+	Description string    `json:"description"`
+}
+
+type ApiUserProjects struct {
+	Projects []ApiProject `json:"projects"`
+	Users    []ApiUser    `json:"users"`
+}
+
+func (h *ApiClientHandler) UserProjects(c *echo.Context) error {
+	user := userId(c)
+	projects, err := h.project_service.UserProjects(user)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user,
+		).Error("could not create data")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   "Could not get user projects",
+			Payload:   nil,
+		})
+	}
+
+	resources_projects := make([]ApiProject, 0)
+	ids_user := make(uuid.UUIDs, 0)
+	for _, project := range projects {
+		if userHasProjectPermission(service.ProjectPermissionDataCreate, project.Permissions) {
+			resources_projects = append(resources_projects, ApiProject{
+				Id:          project.Project.Id,
+				Creator:     project.Project.Creator,
+				Label:       project.Project.Label,
+				Description: project.Project.Description,
+			})
+		}
+
+		if !slices.Contains(ids_user, project.Project.Creator) {
+			ids_user = append(ids_user, project.Project.Creator)
+		}
+	}
+
+	users, err := h.user_service.UsersById(ids_user)
+	if err != nil {
+		c.Logger().With(
+			"error", err,
+			"user", user,
+		).Error("could not get users")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   "Could not get user projects",
+			Payload:   nil,
+		})
+	}
+	resources_users := make([]ApiUser, len(users))
+	for idx, user := range users {
+		resources_users[idx] = ApiUser{
+			Id:    user.Id,
+			Email: user.Email,
+			Name:  user.Name,
+		}
+	}
+
+	resources := ApiUserProjects{
+		Projects: resources_projects,
+		Users:    resources_users,
+	}
+
+	return c.JSON(http.StatusOK, resources)
+}
+
+func userHasProjectPermission(needle service.ProjectPermission, haystack []service.ProjectPermission) bool {
+	return slices.Contains(haystack, needle) || slices.Contains(haystack, service.ProjectPermissionOwner)
 }

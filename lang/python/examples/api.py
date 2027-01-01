@@ -9,6 +9,13 @@ expiration = dt.datetime.now(tz=dt.UTC) + dt.timedelta(hours=1)
 c = api.Client(
     "127.0.0.1:3000", "user@mylab.edu", "password", expiration, scheme=api.HTTP
 )
+# %%
+user = c.user()
+print(user)
+
+# %%
+projects = c.user_projects()
+print(projects)
 
 # %%
 data = api.Data(c, "PL", "pl_setup")

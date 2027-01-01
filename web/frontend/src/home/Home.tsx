@@ -30,6 +30,7 @@ import DataBrowser from "@/data/DataBrowser";
 import DataCreate from "@/data/DataCreate";
 import DataTypeTransform from "@/transform/DataTypeTransform";
 import DataTypeTransformEdit from "@/transform/DataTypeTransformEdit";
+import ProjectDataInsert from "@/project/ProjectDataInsert";
 
 export default function Home() {
     return (
@@ -85,6 +86,7 @@ export default function Home() {
                 <Route index element={<Project />} />
                 <Route path="settings" element={<ProjectSettings />} />
                 <Route path="data/create" element={<ProjectDataCreate />} />
+                <Route path="data/insert" element={<ProjectDataInsert />} />
             </Route>
             <Route path="/data" element={<DataBrowser />} />
             <Route path="/data/create" element={<DataCreate />} />

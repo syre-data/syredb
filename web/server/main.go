@@ -93,7 +93,7 @@ func main() {
 	transform_handler := handler.NewTransformHandler(db, transform_service, user_service, data_service)
 	data_handler := handler.NewDataHandler(db, app_ctx, data_service, app_service, user_service, project_service, transform_service, query_service)
 	query_handler := handler.NewQueryHandler(db, query_service)
-	api_client_handler := handler.NewApiClientHandler(db, auth_service, data_service)
+	api_client_handler := handler.NewApiClientHandler(db, auth_service, user_service, data_service, project_service)
 
 	transform_daemon_logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug, AddSource: true}))
 	transform_daemon := NewScriptDaemon(ctx, transform_daemon_logger, db, app_service, data_service)
@@ -282,7 +282,10 @@ func (m *ApiClientMiddleware) TokenFromRequest(next echo.HandlerFunc) echo.Handl
 		token := c.FormValue(handler.ApiClientTokenKey)
 		if token == "" {
 			c.Logger().Warn("no token provided")
-			return errors.New("no token provided")
+			return echo.NewHTTPError(
+				http.StatusBadRequest,
+				"no token provided",
+			)
 		}
 		c.Set(handler.ApiClientTokenKey, token)
 
@@ -407,8 +410,10 @@ func register_routes(
 	client.Use(client_middleware.UserIdFromToken)
 
 	client.POST("/deactivate", api_client.Deactivate)
+	client.GET("/user", api_client.User)
 	client.GET("/data-type", api_client.DataType)
 	client.POST("/data", api_client.DataCreate)
+	client.GET("/user-projects", api_client.UserProjects)
 }
 
 func serve_prod(e *echo.Echo) {
