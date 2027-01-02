@@ -494,38 +494,20 @@ type ProjectData struct {
 	NoteCount         uint
 }
 
-// remove
-// type DerivedData struct {
-// 	Parent     lib.DataId
-// 	Transform  lib.DataTypeTransformId
-// 	SampleData uuid.UUID
-// 	Schema     uuid.UUID
-// }
-
-// type ProjectDataGroup struct {
-// 	Id          uuid.UUID
-// 	Creator     uuid.UUID
-// 	Label       string
-// 	Description string
-// 	Properties  []Property
-// 	Samples     uuid.UUIDs
-// }
-
 type DataGroupRelation struct {
 	Parent lib.DataId
 	Child  lib.DataId
 }
 
 type ProjectResources struct {
-	Project       Project
-	Tags          []string
-	Permissions   map[lib.UserId][]ProjectPermission
-	Data          []ProjectData
-	DataTypes     []DataType
-	DataSchemas   []DataSchema
-	DataOrigins   []DataOriginRx
-	DataRelations map[lib.DataId][]lib.DataId
-	// DataGroups          []ProjectDataGroup // remove
+	Project             Project
+	Tags                []string
+	Permissions         map[lib.UserId][]ProjectPermission
+	Data                []ProjectData
+	DataTypes           []DataType
+	DataSchemas         []DataSchema
+	DataOrigins         []DataOriginRx
+	DataRelations       map[lib.DataId][]lib.DataId
 	DataGroupRelations  []DataGroupRelation
 	UserDataPermissions map[lib.DataId][]DataPermission
 	ProjectNoteCount    uint

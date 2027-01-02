@@ -211,7 +211,7 @@ func (h *ApiClientHandler) User(c *echo.Context) error {
 	return c.JSON(http.StatusOK, info)
 }
 
-func (h *ApiClientHandler) DataType(c *echo.Context) error {
+func (h *ApiClientHandler) DataInfo(c *echo.Context) error {
 	type schemaField struct {
 		Label    string            `json:"label"`
 		Dtype    service.ValueType `json:"dtype"`
@@ -236,7 +236,17 @@ func (h *ApiClientHandler) DataType(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_INVALID_PAYLOAD,
-			Message:   "data_type form value must be set",
+			Message:   "data_type must be set",
+			Payload:   nil,
+		})
+	}
+
+	data_origin_label := c.FormValue("data_origin")
+	if data_origin_label == "" {
+		return c.JSON(http.StatusBadRequest, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_PAYLOAD,
+			Message:   "data_origin must be set",
 			Payload:   nil,
 		})
 	}
@@ -245,6 +255,29 @@ func (h *ApiClientHandler) DataType(c *echo.Context) error {
 	data_type_id, err := lib.ParseId[lib.DataTypeId](data_type_label)
 	if err != nil {
 		dtype, valid, err := h.data_service.DataTypeByLabel(data_type_label)
+		if err != nil {
+			c.Logger().With(
+				"error", err,
+				"data type", data_type_label,
+			).Error("could not get data type")
+			return c.JSON(http.StatusInternalServerError, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_DB_QUERY,
+				Message:   "Could not get data type",
+				Payload:   nil,
+			})
+		}
+		if !valid {
+			return c.JSON(http.StatusNotFound, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_ENTITY_NOT_FOUND,
+				Message:   "Data type does not exist",
+				Payload:   nil,
+			})
+		}
+		data_type = dtype
+	} else {
+		dtype, valid, err := h.data_service.DataTypeById(data_type_id)
 		if err != nil {
 			c.Logger().With(
 				"error", err,
@@ -258,27 +291,110 @@ func (h *ApiClientHandler) DataType(c *echo.Context) error {
 			})
 		}
 		if !valid {
-			return c.NoContent(http.StatusNotFound)
+			return c.JSON(http.StatusNotFound, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_ENTITY_NOT_FOUND,
+				Message:   "Data type does not exist",
+				Payload:   nil,
+			})
 		}
 		data_type = dtype
-	} else {
-		dtype, valid, err := h.data_service.DataTypeById(data_type_id)
+	}
+
+	var origin service.DataOrigin
+	data_origin_id, err := lib.ParseId[lib.DataOriginId](data_origin_label)
+	if err != nil {
+		orig, valid, err := h.data_service.DataOriginByLabel(data_origin_label)
 		if err != nil {
 			c.Logger().With(
 				"error", err,
-				"data type", data_type_id,
-			).Error("could not get data type")
-			return c.NoContent(http.StatusNotFound)
+				"data origin", data_origin_label,
+			).Error("could not get data origin")
+			return c.JSON(http.StatusInternalServerError, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_DB_QUERY,
+				Message:   "Could not get data origin",
+				Payload:   nil,
+			})
 		}
 		if !valid {
-			return c.NoContent(http.StatusNotFound)
+			return c.JSON(http.StatusNotFound, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_ENTITY_NOT_FOUND,
+				Message:   "Data origin does not exist",
+				Payload:   nil,
+			})
 		}
-		data_type = dtype
+		origin = orig
+	} else {
+		orig, valid, err := h.data_service.DataOriginById(data_origin_id)
+		if err != nil {
+			c.Logger().With(
+				"error", err,
+				"data origin", data_origin_id,
+			).Error("could not get data origin")
+			return c.JSON(http.StatusInternalServerError, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_DB_QUERY,
+				Message:   "Could not get data origin",
+				Payload:   nil,
+			})
+		}
+		if !valid {
+			return c.JSON(http.StatusNotFound, AppError{
+				RequestId: requestId(c),
+				Code:      APP_ERR_ENTITY_NOT_FOUND,
+				Message:   "Data origin does not exist",
+				Payload:   nil,
+			})
+		}
+		origin = orig
+	}
+
+	if !origin.Active {
+		c.Logger().With(
+			"data origin", origin.Id,
+		).Info("data origin not active")
+		return c.JSON(http.StatusUnprocessableEntity, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_ITEM,
+			Message:   "Data origin is inactive",
+			Payload:   nil,
+		})
 	}
 
 	switch data_type.DataStorage() {
 	case service.DataStorageFiles:
 		dtype := data_type.(service.DataTypeFiles)
+		data_type_id = dtype.Id
+	case service.DataStorageTable:
+		dtype := data_type.(service.DataTypeTable)
+		data_type_id = dtype.Id
+	default:
+		panic("unexpected service.DataStorage")
+	}
+	if !slices.Contains(origin.DataTypes, data_type_id) {
+		c.Logger().With(
+			"data origin", origin.Id,
+			"data type", data_type_id,
+		).Info("data origin not active")
+		return c.JSON(http.StatusUnprocessableEntity, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_ITEM,
+			Message:   "Data origin does not support data type",
+			Payload:   nil,
+		})
+	}
+
+	info := make(map[string]any, 4)
+	info["origin"] = origin.Id
+
+	switch data_type.DataStorage() {
+	case service.DataStorageFiles:
+		dtype := data_type.(service.DataTypeFiles)
+		info["type"] = dtype.Id
+		info["storage"] = service.DataStorageFiles
+
 		sources := make([]dataSource, len(dtype.Sources))
 		for idx, source := range dtype.Sources {
 			sources[idx] = dataSource{
@@ -289,14 +405,14 @@ func (h *ApiClientHandler) DataType(c *echo.Context) error {
 			}
 		}
 
-		info := make(map[string]any, 3)
-		info["storage"] = service.DataStorageFiles
-		info["id"] = dtype.Id
 		info["sources"] = sources
 		return c.JSON(http.StatusOK, info)
 
 	case service.DataStorageTable:
 		dtype := data_type.(service.DataTypeTable)
+		info["type"] = dtype.Id
+		info["storage"] = service.DataStorageTable
+
 		dschema, valid, err := h.data_service.DataSchemaById(dtype.Schema)
 		if err != nil {
 			c.Logger().With(
@@ -336,9 +452,6 @@ func (h *ApiClientHandler) DataType(c *echo.Context) error {
 			Fields:      fields,
 		}
 
-		info := make(map[string]any, 3)
-		info["storage"] = service.DataStorageTable
-		info["id"] = dtype.Id
 		info["schema"] = schema
 		return c.JSON(http.StatusOK, info)
 
@@ -362,7 +475,7 @@ type dataSource struct {
 }
 type dataCreate struct {
 	Type       lib.DataTypeId           `json:"type"`
-	Origin     string                   `json:"origin"`
+	Origin     lib.DataOriginId         `json:"origin"`
 	Visibility service.Visibility       `json:"visibility"`
 	Timestamp  time.Time                `json:"timestamp"`
 	Properties []propertyValue          `json:"properties"`
@@ -402,70 +515,53 @@ func (h *ApiClientHandler) DataCreate(c *echo.Context) error {
 		})
 	}
 
-	var origin service.DataOrigin
-	origin_id, err := lib.ParseId[lib.DataOriginId](data.Origin)
+	origin, valid, err := h.data_service.DataOriginById(data.Origin)
 	if err != nil {
-		orig, valid, err := h.data_service.DataOriginByLabel(data.Origin)
-		if err != nil {
-			c.Logger().With(
-				"error", err,
-				"origin", data.Origin,
-			).Error("could not get data origin")
-			return c.JSON(http.StatusInternalServerError, AppError{
-				RequestId: requestId(c),
-				Code:      APP_ERR_DB_QUERY,
-				Message:   "Could not get data origin",
-				Payload:   nil,
-			})
-		}
-		if !valid {
-			c.Logger().With(
-				"error", err,
-				"origin", data.Origin,
-			).Error("data origin not found")
-			return c.JSON(http.StatusBadRequest, AppError{
-				RequestId: requestId(c),
-				Code:      APP_ERR_ENTITY_NOT_FOUND,
-				Message:   "Data origin not found",
-				Payload:   nil,
-			})
-		}
-		origin = orig
-	} else {
-		orig, valid, err := h.data_service.DataOriginById(origin_id)
-		if err != nil {
-			c.Logger().With(
-				"error", err,
-				"origin", data.Origin,
-			).Error("could not get data origin")
-			return c.JSON(http.StatusInternalServerError, AppError{
-				RequestId: requestId(c),
-				Code:      APP_ERR_DB_QUERY,
-				Message:   "Could not get data origin",
-				Payload:   nil,
-			})
-		}
-		if !valid {
-			c.Logger().With(
-				"error", err,
-				"origin", data.Origin,
-			).Error("data origin not found")
-			return c.JSON(http.StatusBadRequest, AppError{
-				RequestId: requestId(c),
-				Code:      APP_ERR_ENTITY_NOT_FOUND,
-				Message:   "Data origin not found",
-				Payload:   nil,
-			})
-		}
-		origin = orig
+		c.Logger().With(
+			"error", err,
+			"origin", data.Origin,
+		).Error("could not get data origin")
+		return c.JSON(http.StatusInternalServerError, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_DB_QUERY,
+			Message:   "Could not get data origin",
+			Payload:   nil,
+		})
+	}
+	if !valid {
+		c.Logger().With(
+			"error", err,
+			"origin", data.Origin,
+		).Error("data origin not found")
+		return c.JSON(http.StatusUnprocessableEntity, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_ENTITY_NOT_FOUND,
+			Message:   "Data origin does not exist",
+			Payload:   nil,
+		})
 	}
 
 	if !origin.Active {
-		c.Logger().With("data origin", data.Origin).Info("data origin not active")
+		c.Logger().With(
+			"data origin", data.Origin,
+		).Info("data origin not active")
 		return c.JSON(http.StatusUnprocessableEntity, AppError{
 			RequestId: requestId(c),
 			Code:      APP_ERR_INVALID_ITEM,
 			Message:   "Data origin is inactive",
+			Payload:   nil,
+		})
+	}
+
+	if !slices.Contains(origin.DataTypes, data.Type) {
+		c.Logger().With(
+			"data origin", data.Origin,
+			"data type", data.Type,
+		).Info("data origin not active")
+		return c.JSON(http.StatusUnprocessableEntity, AppError{
+			RequestId: requestId(c),
+			Code:      APP_ERR_INVALID_ITEM,
+			Message:   "Data origin does not support data type",
 			Payload:   nil,
 		})
 	}

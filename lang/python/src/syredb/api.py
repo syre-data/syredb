@@ -9,18 +9,15 @@ from typing import Any, Literal
 
 import requests
 
+from . import lib
 from ._data import (
-    QUANTITY_MAGNITUDE_KEY,
-    QUANTITY_UNIT_KEY,
+    Data as DataBase,
+)
+from ._data import (
     DataSchema,
     DataSchemaCardinality,
     DataSchemaField,
-    PropertyType,
     Storage,
-    ValueType,
-)
-from ._data import (
-    Data as DataBase,
 )
 
 HTTP = "http://"
@@ -75,7 +72,7 @@ class Data(DataBase):
     def __init__(
         self,
         client: "Client",
-        data_type: uuid.UUID | str,
+        type: uuid.UUID | str,
         origin: uuid.UUID | str,
         visiblility: Visibility = Visibility.Private,
         timestamp: dt.datetime | None = None,
@@ -84,18 +81,33 @@ class Data(DataBase):
             timestamp = dt.datetime.now(tz=dt.UTC)
 
         try:
-            dtype = client._data_type(data_type)
+            info = client._data_info(type, origin)
         except requests.exceptions.HTTPError as err:
-            if err.response.status_code == requests.codes.not_found:
-                err.add_note(f"Data type `{data_type}` does not exist")
-                raise
-            else:
+            res = err.response
+            if res is None:
                 raise
 
-        match dtype["storage"]:
+            res_err = res.json()
+            app_err = lib.AppError(
+                request_id=res_err["requestId"],
+                code=res_err["code"],
+                message=res_err["message"],
+                payload=res_err["payload"],
+            )
+            if (
+                res.status_code == requests.codes.not_found
+                or res.status_code == requests.codes.unprocessable_entity
+            ):
+                err.add_note(app_err.message)
+
+            raise
+        except:
+            raise
+
+        match info["storage"]:
             case Storage.Table:
-                cardinality = DataSchemaCardinality(dtype["schema"]["cardinality"])
-                schema_fields = dtype["schema"]["fields"]
+                cardinality = DataSchemaCardinality(info["schema"]["cardinality"])
+                schema_fields = info["schema"]["fields"]
                 fields = [
                     DataSchemaField(
                         field["label"],
@@ -109,13 +121,13 @@ class Data(DataBase):
 
                 super().__init__(schema=(cardinality, schema))
             case Storage.Files:
-                sources = dtype["sources"]
+                sources = info["sources"]
                 super().__init__(sources=sources)
 
-        self.__data_type_id = dtype["id"]
+        self.__data_type_id = info["type"]
         self._notes: list[tuple[Visibility, dt.datetime, str]] = []
 
-        self.origin = origin
+        self.__data_origin_id = info["origin"]
         self.visibility = visiblility
         self.timestamp = timestamp
 
@@ -152,7 +164,7 @@ class Data(DataBase):
         ]
         data = {
             "type": self.__data_type_id,
-            "origin": self.origin,
+            "origin": self.__data_origin_id,
             "visibility": self.visibility,
             "timestamp": self.timestamp.isoformat(),
             "properties": properties,
@@ -212,7 +224,8 @@ class Client:
         password: str,
         expiration: dt.datetime,
     ):
-        url = urllib.parse.urljoin(self.api_url, "authenticate")
+        REL_PATH = "authenticate"
+        url = urllib.parse.urljoin(self.api_url, REL_PATH)
         data = {
             "email": email,
             "password": password,
@@ -223,18 +236,23 @@ class Client:
 
         self.__token = res.text
 
-    def _data_type(self, data_type: uuid.UUID | str) -> dict[str, Any]:
-        url = urllib.parse.urljoin(self.api_url, "data-type")
+    def _data_info(
+        self, data_type: uuid.UUID | str, origin: uuid.UUID | str
+    ) -> dict[str, Any]:
+        REL_PATH = "data/info"
+        url = urllib.parse.urljoin(self.api_url, REL_PATH)
         params = {
             "token": self.__token,
             "data_type": data_type,
+            "data_origin": origin,
         }
         res = requests.get(url, params=params)
         res.raise_for_status()
         return res.json()
 
     def user(self) -> User:
-        url = urllib.parse.urljoin(self.api_url, "user")
+        REL_PATH = "user"
+        url = urllib.parse.urljoin(self.api_url, REL_PATH)
         params = {"token": self.__token}
         res = requests.get(url, params=params)
         res.raise_for_status()
@@ -247,7 +265,8 @@ class Client:
         )
 
     def user_projects(self) -> UserProjectResources:
-        url = urllib.parse.urljoin(self.api_url, "user-projects")
+        REL_PATH = "user-projects"
+        url = urllib.parse.urljoin(self.api_url, REL_PATH)
         params = {"token": self.__token}
         res = requests.get(url, params=params)
         res.raise_for_status()
@@ -275,10 +294,11 @@ class Client:
         self,
         data: Data,
     ):
+        REL_PATH = "data"
         if len(data._values) == 0:
             raise ValueError("data values can not be empty")
 
-        url = urllib.parse.urljoin(self.api_url, "data")
+        url = urllib.parse.urljoin(self.api_url, REL_PATH)
         fields = {
             "token": self.__token,
             "data": json.dumps(data.to_dict()),

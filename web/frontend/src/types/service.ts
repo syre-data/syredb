@@ -618,9 +618,6 @@ export interface ProjectResources {
   DataSchemas: DataSchema[];
   DataOrigins: DataOriginRx[];
   DataRelations: { [key: any /* lib.DataId */]: any /* lib.DataId */[]};
-  /**
-   * DataGroups          []ProjectDataGroup // remove
-   */
   DataGroupRelations: DataGroupRelation[];
   UserDataPermissions: { [key: any /* lib.DataId */]: DataPermission[]};
   ProjectNoteCount: number /* uint */;

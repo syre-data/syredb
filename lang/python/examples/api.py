@@ -18,7 +18,7 @@ projects = c.user_projects()
 print(projects)
 
 # %%
-data = api.Data(c, "PL", "pl_setup")
+data = api.Data(c, type="PL", origin="pl_setup")
 # %%
 data.set_values(
     {"wavelength": [500, 600, 700, 800, 900], "counts": [1000, 1100, 1500, 1100, 1000]}

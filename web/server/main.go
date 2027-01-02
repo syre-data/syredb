@@ -411,7 +411,7 @@ func register_routes(
 
 	client.POST("/deactivate", api_client.Deactivate)
 	client.GET("/user", api_client.User)
-	client.GET("/data-type", api_client.DataType)
+	client.GET("/data/info", api_client.DataInfo)
 	client.POST("/data", api_client.DataCreate)
 	client.GET("/user-projects", api_client.UserProjects)
 }
