@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"syredb/database"
+	"syredb/lib"
 	"syredb/service"
 	"time"
 
@@ -31,17 +32,6 @@ import (
 const pollInteraval = 1500 * time.Millisecond
 const listenAttempts = 10
 const listenSleepBase = 100 * time.Millisecond
-
-type Revision int64
-
-func NextRevision(current Revision) Revision {
-	new := time.Now().UnixMilli()
-	if new <= int64(current) {
-		return current + 1
-	}
-
-	return Revision(new)
-}
 
 func NewScriptDaemon(
 	ctx context.Context,
@@ -79,11 +69,11 @@ func (d *ScriptDaemon) Start(ctx context.Context) error {
 }
 
 type cmdId struct {
-	Id       uuid.UUID
-	Revision Revision
+	Id       lib.DataTypeTransformId
+	Revision lib.RevisionId
 }
 
-func (cmd cmdId) EqualParts(id uuid.UUID, revision Revision) bool {
+func (cmd cmdId) EqualParts(id lib.DataTypeTransformId, revision lib.RevisionId) bool {
 	return cmd.Id == id && cmd.Revision == revision
 }
 
@@ -144,11 +134,17 @@ const (
 	transformJobStatusFailed    transformJobStatus = "failed"
 )
 
+type TransformJobId uuid.UUID
+
+func (t TransformJobId) String() string {
+	return uuid.UUID(t).String()
+}
+
 type transformJobRx struct {
-	Id          uuid.UUID `db:"_id"`
-	Cmd         uuid.UUID `db:"_cmd"`
-	CmdRevision Revision  `db:"_cmd_revision"`
-	Payload     uuid.UUID `db:"_payload"`
+	Id          TransformJobId          `db:"_id"`
+	Cmd         lib.DataTypeTransformId `db:"_cmd"`
+	CmdRevision lib.RevisionId          `db:"_cmd_revision"`
+	Payload     lib.DataId              `db:"_payload"`
 }
 
 func (d *ScriptDaemon) pollPendingTransforms() ([]transformJobRx, error) {
@@ -167,32 +163,32 @@ func (d *ScriptDaemon) pollPendingTransforms() ([]transformJobRx, error) {
 }
 
 type dataTypeTransformCmdInfo struct {
-	Id       uuid.UUID `db:"_id"`
-	Revision Revision  `db:"_revision"`
-	Creator  uuid.UUID `db:"_creator"`
-	Path     string    `db:"_path"`
-	Cmd      string    `db:"_cmd"`
-	Args     []string  `db:"_args"`
+	Id       lib.DataTypeTransformId `db:"_id"`
+	Revision lib.RevisionId          `db:"_revision"`
+	Creator  lib.UserId              `db:"_creator"`
+	Path     string                  `db:"_path"`
+	Cmd      string                  `db:"_cmd"`
+	Args     []string                `db:"_args"`
 }
 
 type transformInfoRx struct {
-	Id          uuid.UUID `db:"_id"`
-	Source      uuid.UUID `db:"_source"`
-	Destination uuid.UUID `db:"_destination"`
+	Id          lib.DataTypeTransformId `db:"_id"`
+	Source      lib.DataTypeId          `db:"_source"`
+	Destination lib.DataTypeId          `db:"_destination"`
 }
 
 // transformInfo
 // .Source and .Destination are dataTypeInfoTable or dataTypeInfoFiles.
 type transformInfo struct {
-	Id          uuid.UUID
+	Id          lib.DataTypeTransformId
 	Cmd         dataTypeTransformCmdInfo
 	Source      service.DataType
 	Destination service.DataType
 }
 
 func (d *ScriptDaemon) transformsById(ids []cmdId) ([]transformInfo, error) {
-	cmd_ids := make(uuid.UUIDs, len(ids))
-	revisions := make([]Revision, len(ids))
+	cmd_ids := make([]lib.DataTypeTransformId, len(ids))
+	revisions := make([]lib.RevisionId, len(ids))
 	for idx, id := range ids {
 		cmd_ids[idx] = id.Id
 		revisions[idx] = id.Revision
@@ -210,7 +206,7 @@ func (d *ScriptDaemon) transformsById(ids []cmdId) ([]transformInfo, error) {
 		return nil, err
 	}
 
-	data_type_ids := make(uuid.UUIDs, 0, len(transform_rxs)*2)
+	data_type_ids := make([]lib.DataTypeId, 0, len(transform_rxs)*2)
 	for _, rx := range transform_rxs {
 		if !slices.Contains(data_type_ids, rx.Source) {
 			data_type_ids = append(data_type_ids, rx.Source)
@@ -295,14 +291,14 @@ func (d *ScriptDaemon) transformsById(ids []cmdId) ([]transformInfo, error) {
 }
 
 type dataTypeInfoBasic struct {
-	Id      uuid.UUID           `db:"_id"`
+	Id      lib.DataTypeId      `db:"_id"`
 	Storage service.DataStorage `db:"_storage"`
 }
 
 type dataTypeInfoTable struct {
-	Id          uuid.UUID
+	Id          lib.DataTypeId
 	Cardinality service.DataSchemaCardinality
-	SchemaId    uuid.UUID
+	SchemaId    lib.DataSchemaId
 	Schema      []service.DataSchemaField
 }
 
@@ -311,7 +307,7 @@ func (d *dataTypeInfoTable) DataStorage() service.DataStorage {
 }
 
 type dataTypeInfoFiles struct {
-	Id      uuid.UUID
+	Id      lib.DataTypeId
 	Sources []dataSourceInfo
 }
 
@@ -320,7 +316,7 @@ func (d *dataTypeInfoFiles) DataStorage() service.DataStorage {
 }
 
 // dataTypesById returns dataTypeInfoTable and dataTypeInfoFiles.
-func (d *ScriptDaemon) dataTypesById(type_ids uuid.UUIDs) ([]service.DataType, error) {
+func (d *ScriptDaemon) dataTypesById(type_ids []lib.DataTypeId) ([]service.DataType, error) {
 	query := "SELECT _id, _storage FROM data_type_ WHERE _id=ANY($1)"
 	rows, _ := d.db.Conn.Query(d.ctx, query, type_ids)
 	types_info, err := pgx.CollectRows(rows, pgx.RowToStructByName[dataTypeInfoBasic])
@@ -332,8 +328,8 @@ func (d *ScriptDaemon) dataTypesById(type_ids uuid.UUIDs) ([]service.DataType, e
 		return nil, err
 	}
 
-	table_storage_ids := make(uuid.UUIDs, 0, len(type_ids))
-	files_storage_ids := make(uuid.UUIDs, 0, len(type_ids))
+	table_storage_ids := make([]lib.DataTypeId, 0, len(type_ids))
+	files_storage_ids := make([]lib.DataTypeId, 0, len(type_ids))
 	for _, data := range types_info {
 		switch data.Storage {
 		case service.DataStorageTable:
@@ -408,13 +404,13 @@ func (d *ScriptDaemon) dataTypesById(type_ids uuid.UUIDs) ([]service.DataType, e
 }
 
 type dataTypeSchemaInfo struct {
-	DataType    uuid.UUID                     `db:"_data_type"`
+	DataType    lib.DataTypeId                `db:"_data_type"`
 	Cardinality service.DataSchemaCardinality `db:"_cardinality"`
-	Schema      uuid.UUID                     `db:"_schema"`
+	Schema      lib.DataSchemaId              `db:"_schema"`
 }
 
 type dataSchemaFieldRx struct {
-	Id          uuid.UUID         `db:"_id"`
+	Id          lib.DataSchemaId  `db:"_id"`
 	Key         string            `db:"_key"`
 	Dtype       service.ValueType `db:"_dtype"`
 	Label       string            `db:"label"`
@@ -423,13 +419,13 @@ type dataSchemaFieldRx struct {
 }
 
 type schemaInfo struct {
-	DataType    uuid.UUID
-	Id          uuid.UUID
+	DataType    lib.DataTypeId
+	Id          lib.DataSchemaId
 	Cardinality service.DataSchemaCardinality
 	Schema      []service.DataSchemaField
 }
 
-func (d *ScriptDaemon) dataSchemasByTypeId(types uuid.UUIDs) ([]schemaInfo, error) {
+func (d *ScriptDaemon) dataSchemasByTypeId(types []lib.DataTypeId) ([]schemaInfo, error) {
 	data_type_query :=
 		`SELECT d._data_type, d._schema, s._cardinality
 		FROM data_type_schema_ d JOIN data_schema_ s ON d._schema=s._id
@@ -444,7 +440,7 @@ func (d *ScriptDaemon) dataSchemasByTypeId(types uuid.UUIDs) ([]schemaInfo, erro
 		return nil, err
 	}
 
-	schema_ids := make(uuid.UUIDs, 0, len(dt_schemas))
+	schema_ids := make([]lib.DataSchemaId, 0, len(dt_schemas))
 	for _, schema := range dt_schemas {
 		if !slices.Contains(schema_ids, schema.Schema) {
 			schema_ids = append(schema_ids, schema.Schema)
@@ -464,7 +460,7 @@ func (d *ScriptDaemon) dataSchemasByTypeId(types uuid.UUIDs) ([]schemaInfo, erro
 		return nil, err
 	}
 
-	schema_fields := make(map[uuid.UUID][]service.DataSchemaField, len(schema_ids))
+	schema_fields := make(map[lib.DataSchemaId][]service.DataSchemaField, len(schema_ids))
 	for _, field := range fields {
 		info := service.DataSchemaField{
 			Label:       field.Label,
@@ -493,15 +489,15 @@ func (d *ScriptDaemon) dataSchemasByTypeId(types uuid.UUIDs) ([]schemaInfo, erro
 }
 
 type dataSourceInfo struct {
-	Id          uuid.UUID                     `db:"_id"`
-	DataType    uuid.UUID                     `db:"_data_type"`
+	Id          lib.DataTypeSourceId          `db:"_id"`
+	DataType    lib.DataTypeId                `db:"_data_type"`
 	Label       string                        `db:"_label"`
 	Required    bool                          `db:"_required"`
 	Cardinality service.DataSourceCardinality `db:"_cardinality"`
 	MediaTypes  []string                      `db:"media_types"`
 }
 
-func (d *ScriptDaemon) dataSourcesByTypeId(types uuid.UUIDs) ([]dataSourceInfo, error) {
+func (d *ScriptDaemon) dataSourcesByTypeId(types []lib.DataTypeId) ([]dataSourceInfo, error) {
 	query :=
 		`SELECT _id, _data_type, _label, _required, _cardinality, media_types 
 		FROM data_type_source_ WHERE _data_type=ANY($1)`
@@ -519,22 +515,22 @@ func (d *ScriptDaemon) dataSourcesByTypeId(types uuid.UUIDs) ([]dataSourceInfo, 
 }
 
 type DataSchemaInfo struct {
-	Id     uuid.UUID
+	Id     lib.DataSchemaId
 	Schema []service.DataSchemaField
 }
 
 func (d *ScriptDaemon) runTransform(
-	job uuid.UUID,
+	job TransformJobId,
 	transform transformInfo,
-	payload uuid.UUID,
+	payload lib.DataId,
 ) {
-	start_query := fmt.Sprintf(
-		"UPDATE _data_type_transform_queue_ SET status='%s', started=$1 WHERE _id=$2",
-		transformJobStatusRunning,
-	)
+	start_query :=
+		`UPDATE _data_type_transform_queue_ 
+		SET status=$1, started=$2 WHERE _id=$3`
 	_, err := d.db.Conn.Exec(
 		d.ctx,
 		start_query,
+		transformJobStatusRunning,
 		time.Now().Format(time.RFC3339),
 		job,
 	)
@@ -676,7 +672,7 @@ func readMessage[F any](reader io.Reader) (clientMessage[F], error) {
 }
 
 type outputData struct {
-	Token      uuid.UUID       `json:"token"`
+	Token      TransformJobId  `json:"token"`
 	Properties []PropertyValue `json:"properties"`
 	Tags       []string        `json:"tags"`
 	Values     map[string]any  `json:"values"`
@@ -734,16 +730,16 @@ const (
 )
 
 type clientMessage[F any] struct {
-	Token uuid.UUID `json:"token"`
-	Fn    F         `json:"fn"`
+	Token TransformJobId `json:"token"`
+	Fn    F              `json:"fn"`
 }
 
 // `token` is the job id.
 // `payload` is the id of the input data.
 func (d *ScriptDaemon) transformListener(
 	listener net.Listener,
-	token uuid.UUID,
-	payload uuid.UUID,
+	token TransformJobId,
+	payload lib.DataId,
 	info transformInfo,
 	data transformData,
 ) error {
@@ -997,7 +993,7 @@ const (
 
 func (d *ScriptDaemon) transformListenerFnGetValues(
 	conn net.Conn,
-	payload uuid.UUID,
+	payload lib.DataId,
 	format ValuesFileFormat,
 ) (*os.File, error) {
 	switch format {
@@ -1048,7 +1044,11 @@ type PropertyValue struct {
 	Value any                  `json:"value"`
 }
 
-func (d *ScriptDaemon) setJobError(job uuid.UUID, finish_time string, err error) error {
+func (d *ScriptDaemon) setJobError(
+	job TransformJobId,
+	finish_time string,
+	err error,
+) error {
 	err_query := fmt.Sprintf(
 		`UPDATE _data_type_transform_queue_ 
 			SET status='%s', finished=$2, error=$3
@@ -1119,7 +1119,7 @@ type transformScriptOutputDataFiles struct {
 
 // TODO: Include project specific properties?
 func (d *ScriptDaemon) createTransformData(
-	payload uuid.UUID,
+	payload lib.DataId,
 	transform transformInfo,
 ) (transformData, error) {
 	properties_query :=
@@ -1232,7 +1232,7 @@ func (d *ScriptDaemon) createTransformData(
 }
 
 func (d *ScriptDaemon) createTransformDataSources(
-	data uuid.UUID,
+	data lib.DataId,
 ) (map[string]dataSourceFileValue, error) {
 	values, err := d.data_service.DataValuesById(data)
 	if err != nil {
@@ -1299,10 +1299,10 @@ func transformDataSourcesCreateTemp(sources []service.DataSource) (map[string]da
 }
 
 func (d *ScriptDaemon) createTransformDataValues(
-	data uuid.UUID,
+	data lib.DataId,
 	format ValuesFileFormat,
 ) (*os.File, error) {
-	values_arr, err := d.data_service.DataValuesByIds(uuid.UUIDs{data})
+	values, err := d.data_service.DataValuesById(data)
 	if err != nil {
 		d.logger.With(
 			"error", err,
@@ -1310,7 +1310,6 @@ func (d *ScriptDaemon) createTransformDataValues(
 		).Error("could not get data values")
 		return nil, err
 	}
-	values := values_arr[0]
 
 	if values.Storage != service.DataStorageTable {
 		panic("should not be called on data that is not table stored")
@@ -1657,8 +1656,8 @@ func (d *ScriptDaemon) transformListenerFnGetOutputDataInfo(
 
 func (d *ScriptDaemon) transformListenerFnSaveData(
 	conn net.Conn,
-	token uuid.UUID,
-	payload uuid.UUID,
+	token TransformJobId,
+	payload lib.DataId,
 	transform_info transformInfo,
 ) error {
 	err := writeMessage(conn, map[string]string{"status": "ok"})
@@ -1721,7 +1720,7 @@ func (d *ScriptDaemon) transformListenerFnSaveData(
 }
 
 func (d *ScriptDaemon) dataCreate(
-	payload uuid.UUID,
+	payload lib.DataId,
 	transform_info transformInfo,
 	data outputData,
 ) error {
@@ -1748,7 +1747,7 @@ func (d *ScriptDaemon) dataCreate(
 		service.DataPermissionOwner,
 	)
 	rows, err := tx.Query(d.ctx, owners_query, payload)
-	data_owners, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	data_owners, err := pgx.CollectRows(rows, pgx.RowTo[lib.UserId])
 	if err != nil {
 		d.logger.With(
 			"error", err,
@@ -1757,8 +1756,8 @@ func (d *ScriptDaemon) dataCreate(
 		return err
 	}
 
-	var project_id uuid.UUID
-	var membership_creator_id uuid.UUID
+	var project_id lib.ProjectId
+	var membership_creator_id lib.UserId
 	project_query :=
 		`SELECT _project, _creator FROM project_data_membership_ 
 		WHERE _data=$1`
@@ -1777,7 +1776,7 @@ func (d *ScriptDaemon) dataCreate(
 		}
 	}
 
-	var data_type uuid.UUID
+	var data_type lib.DataTypeId
 	switch transform_info.Destination.DataStorage() {
 	case service.DataStorageFiles:
 		output := transform_info.Destination.(*dataTypeInfoFiles)
@@ -1789,16 +1788,16 @@ func (d *ScriptDaemon) dataCreate(
 		panic("unexpected service.DataStorage")
 	}
 
-	var data_id uuid.UUID
-	data_query := fmt.Sprintf(
+	var data_id lib.DataId
+	data_query :=
 		`INSERT INTO data_ (_type, _creator_type, timestamp, visibility)
-		VALUES ($1, '%s', $2, $3) RETURNING _id`,
-		service.DataCreatorTypeTransform,
-	)
+		VALUES ($1, $2, $3, $4) RETURNING _id`
+
 	err = tx.QueryRow(
 		d.ctx,
 		data_query,
 		data_type,
+		service.DataCreatorTypeTransform,
 		time.Now(),
 		visibility,
 	).Scan(&data_id)
@@ -1852,10 +1851,10 @@ func (d *ScriptDaemon) dataCreate(
 		return err
 	}
 
-	if project_id != uuid.Nil {
+	if !project_id.IsNil() {
 		membership_query :=
 			`INSERT INTO project_data_membership_ (_project, _data, _creator)
-		VALUES ($1, $2 ,$3)`
+			VALUES ($1, $2 ,$3)`
 		_, err = tx.Exec(d.ctx, membership_query, project_id, data_id, membership_creator_id)
 		if err != nil {
 			d.logger.With(
@@ -1966,7 +1965,7 @@ func (d *ScriptDaemon) dataCreate(
 func (d *ScriptDaemon) dataCreateValues(
 	tx pgx.Tx,
 	dst_info service.DataType,
-	data_id uuid.UUID,
+	data_id lib.DataId,
 	values map[string]any,
 ) error {
 	switch dst_info.DataStorage() {
@@ -1984,7 +1983,7 @@ func (d *ScriptDaemon) dataCreateValues(
 func (d *ScriptDaemon) dataCreateValuesFiles(
 	tx pgx.Tx,
 	dst *dataTypeInfoFiles,
-	data_id uuid.UUID,
+	data_id lib.DataId,
 	values map[string]any,
 ) error {
 	panic("TODO: dataCreateValuesFiles")
@@ -1993,7 +1992,7 @@ func (d *ScriptDaemon) dataCreateValuesFiles(
 func (d *ScriptDaemon) dataCreateValuesTable(
 	tx pgx.Tx,
 	dst *dataTypeInfoTable,
-	data_id uuid.UUID,
+	data_id lib.DataId,
 	values map[string]any,
 ) error {
 	table := service.DataStorageTableNameFromSchemaId(dst.SchemaId)
@@ -2032,7 +2031,7 @@ func (d *ScriptDaemon) dataCreateValuesTable(
 	return nil
 }
 
-func script_path_from_tranform_id(app_dir string, id uuid.UUID) string {
+func script_path_from_tranform_id(app_dir string, id lib.DataTypeTransformId) string {
 	// TODO: Update to match creation.
 	script_name := fmt.Sprintf("%s.%s", id.String(), "py")
 	return filepath.Join(app_dir, string(service.AppDataDirTransform), script_name)

@@ -2,10 +2,10 @@ package query
 
 import (
 	"strings"
+	"syredb/lib"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/google/uuid"
 )
 
 func compareSql(t *testing.T, expect string, sql string) bool {
@@ -50,7 +50,7 @@ func compareQuery(t *testing.T, sql string, args []any, q QueryParams) {
 }
 
 func TestQueryEmpty(t *testing.T) {
-	user, err := uuid.NewV7()
+	user, err := lib.NewUserId()
 	if err != nil {
 		panic(err)
 	}
@@ -66,11 +66,11 @@ func TestQueryEmpty(t *testing.T) {
 }
 
 func TestProjectQueryEmpty(t *testing.T) {
-	user, err := uuid.NewV7()
+	user, err := lib.NewUserId()
 	if err != nil {
 		panic(err)
 	}
-	project, err := uuid.NewV7()
+	project, err := lib.NewProjectId()
 	if err != nil {
 		panic(err)
 	}
@@ -90,7 +90,7 @@ func TestProjectQueryEmpty(t *testing.T) {
 }
 
 func TestQueryProperty(t *testing.T) {
-	user, err := uuid.NewV7()
+	user, err := lib.NewUserId()
 	if err != nil {
 		panic(err)
 	}
@@ -119,11 +119,11 @@ func TestQueryProperty(t *testing.T) {
 }
 
 func TestProjectQueryProperty(t *testing.T) {
-	user, err := uuid.NewV7()
+	user, err := lib.NewUserId()
 	if err != nil {
 		panic(err)
 	}
-	project, err := uuid.NewV7()
+	project, err := lib.NewProjectId()
 	if err != nil {
 		panic(err)
 	}
@@ -155,7 +155,7 @@ func TestProjectQueryProperty(t *testing.T) {
 }
 
 func TestQueryType(t *testing.T) {
-	user, err := uuid.NewV7()
+	user, err := lib.NewUserId()
 	if err != nil {
 		panic(err)
 	}
@@ -181,11 +181,11 @@ func TestQueryType(t *testing.T) {
 }
 
 func TestProjectQueryType(t *testing.T) {
-	user, err := uuid.NewV7()
+	user, err := lib.NewUserId()
 	if err != nil {
 		panic(err)
 	}
-	project, err := uuid.NewV7()
+	project, err := lib.NewProjectId()
 	if err != nil {
 		panic(err)
 	}
@@ -214,7 +214,7 @@ func TestProjectQueryType(t *testing.T) {
 }
 
 func TestQueryTag(t *testing.T) {
-	user, err := uuid.NewV7()
+	user, err := lib.NewUserId()
 	if err != nil {
 		panic(err)
 	}
@@ -240,11 +240,11 @@ func TestQueryTag(t *testing.T) {
 }
 
 func TestProjectQueryTag(t *testing.T) {
-	user, err := uuid.NewV7()
+	user, err := lib.NewUserId()
 	if err != nil {
 		panic(err)
 	}
-	project, err := uuid.NewV7()
+	project, err := lib.NewProjectId()
 	if err != nil {
 		panic(err)
 	}
@@ -273,7 +273,7 @@ func TestProjectQueryTag(t *testing.T) {
 }
 
 func TestQueryNote(t *testing.T) {
-	user, err := uuid.NewV7()
+	user, err := lib.NewUserId()
 	if err != nil {
 		panic(err)
 	}
@@ -299,11 +299,11 @@ func TestQueryNote(t *testing.T) {
 }
 
 func TestProjectQueryNote(t *testing.T) {
-	user, err := uuid.NewV7()
+	user, err := lib.NewUserId()
 	if err != nil {
 		panic(err)
 	}
-	project, err := uuid.NewV7()
+	project, err := lib.NewProjectId()
 	if err != nil {
 		panic(err)
 	}

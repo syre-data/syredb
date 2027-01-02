@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	echojwt "github.com/labstack/echo-jwt/v5"
 	"github.com/labstack/echo/v5"
@@ -27,6 +26,7 @@ import (
 
 	"syredb/database"
 	"syredb/handler"
+	"syredb/lib"
 	"syredb/service"
 )
 
@@ -239,9 +239,8 @@ func (m *ApiMiddleware) UserIdFromSessionToken(next echo.HandlerFunc) echo.Handl
 		if session_token == nil {
 			panic("session token not set on context")
 		}
-		session_token = session_token.(uuid.UUID)
 
-		var user uuid.UUID
+		var user lib.UserId
 		query := "SELECT _user FROM _user_session_ WHERE _token=$1 AND _expires>$2 AND active=true"
 		err := m.db.Conn.QueryRow(m.ctx, query, session_token, time.Now()).Scan(&user)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -299,10 +298,11 @@ func (m *ApiClientMiddleware) UserIdFromToken(next echo.HandlerFunc) echo.Handle
 		if token == nil {
 			panic("token not set on context")
 		}
-		token = token.(string)
 
-		var user uuid.UUID
-		query := "SELECT _user FROM _user_session_ WHERE _token=$1 AND _expires>$2 AND active=true"
+		var user lib.UserId
+		query :=
+			`SELECT _user FROM _user_session_ 
+			WHERE _token=$1 AND _expires>$2 AND active=true`
 		err := m.db.Conn.QueryRow(m.ctx, query, token, time.Now()).Scan(&user)
 		if err != nil {
 			c.Logger().With(
@@ -436,15 +436,15 @@ func proxy_to_vite(e *echo.Echo) {
 // First return value is the origin, if valid.
 // Second return value is whether the origin is valid. i.e. If it was found.
 // Third return value is an error that ocurred.
-func dataOriginWebClientId(ctx context.Context, db *database.DBConnection) (uuid.UUID, bool, error) {
-	var id uuid.UUID
+func dataOriginWebClientId(ctx context.Context, db *database.DBConnection) (lib.DataOriginId, bool, error) {
+	var id lib.DataOriginId
 	query := "SELECT _id FROM data_origin_ WHERE label=$1"
 	err := db.Conn.QueryRow(ctx, query, service.DATA_ORIGIN_WEB_CLIENT_LABEL).Scan(&id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, false, nil
+			return lib.DataOriginId{}, false, nil
 		} else {
-			return uuid.Nil, false, err
+			return lib.DataOriginId{}, false, err
 		}
 	}
 

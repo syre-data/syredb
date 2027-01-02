@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 	"syredb/database"
+	"syredb/lib"
 	"syredb/query"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -33,10 +33,10 @@ func NewQueryService(
 }
 
 // Get ids of data matching the query expressions.
-func (s *QueryService) QueryData(user uuid.UUID, exprs []query.Expr) (uuid.UUIDs, error) {
+func (s *QueryService) QueryData(user lib.UserId, exprs []query.Expr) ([]lib.DataId, error) {
 	q := query.BuildQuery(user, exprs)
 	rows, _ := s.db.Conn.Query(s.ctx, q.Sql.String(), q.Args...)
-	data, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	data, err := pgx.CollectRows(rows, pgx.RowTo[lib.DataId])
 	if err != nil {
 		s.logger.With("error", err).Error("could not query data")
 		return nil, err
@@ -45,7 +45,13 @@ func (s *QueryService) QueryData(user uuid.UUID, exprs []query.Expr) (uuid.UUIDs
 }
 
 // Get ids of data matching the query expressions.
-func (s *QueryService) QueryDataScan(user uuid.UUID, exprs []query.Expr, limit int, offset int, orderby []OrderClause) (uuid.UUIDs, error) {
+func (s *QueryService) QueryDataScan(
+	user lib.UserId,
+	exprs []query.Expr,
+	limit int,
+	offset int,
+	orderby []OrderClause,
+) ([]lib.DataId, error) {
 	q := query.BuildQuery(user, exprs)
 	fmt.Fprintf(
 		&q.Sql,
@@ -78,7 +84,7 @@ func (s *QueryService) QueryDataScan(user uuid.UUID, exprs []query.Expr, limit i
 	}
 
 	rows, _ := s.db.Conn.Query(s.ctx, q.Sql.String(), q.Args...)
-	data, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	data, err := pgx.CollectRows(rows, pgx.RowTo[lib.DataId])
 	if err != nil {
 		s.logger.With("error", err).Error("could not query data")
 		return nil, err
@@ -87,10 +93,14 @@ func (s *QueryService) QueryDataScan(user uuid.UUID, exprs []query.Expr, limit i
 }
 
 // Get ids of data n the project matching the query expressions.
-func (s *QueryService) QueryProjectData(user uuid.UUID, project uuid.UUID, exprs []query.Expr) (uuid.UUIDs, error) {
+func (s *QueryService) QueryProjectData(
+	user lib.UserId,
+	project lib.ProjectId,
+	exprs []query.Expr,
+) ([]lib.DataId, error) {
 	q := query.BuildProjectQuery(user, project, exprs)
 	rows, _ := s.db.Conn.Query(s.ctx, q.Sql.String(), q.Args...)
-	data, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	data, err := pgx.CollectRows(rows, pgx.RowTo[lib.DataId])
 	if err != nil {
 		s.logger.With("error", err).Error("could not query project data")
 		return nil, err

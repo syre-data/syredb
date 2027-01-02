@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"syredb/database"
+	"syredb/lib"
 	"time"
 
 	"github.com/google/uuid"
@@ -77,16 +78,17 @@ func orderByDataColumnToField(col OrderByDataColumn) string {
 	}
 }
 
+// TODO: Rename `DataIdRevision`
 // Primary key for entities with both an id and a revision.
 type IdRevision struct {
-	Id       uuid.UUID `db:"_id"`
-	Revision Revision  `db:"_revision"`
+	Id       lib.DataId     `db:"_id"`
+	Revision lib.RevisionId `db:"_revision"`
 }
 
 type DataRx struct {
-	Id          uuid.UUID       `db:"_id"`
-	Revision    Revision        `db:"_revision"`
-	Type        uuid.UUID       `db:"_type"`
+	Id          lib.DataId      `db:"_id"`
+	Revision    lib.RevisionId  `db:"_revision"`
+	Type        lib.DataTypeId  `db:"_type"`
 	CreatorType DataCreatorType `db:"_creator_type"`
 	Timestamp   time.Time       `db:"timestamp"`
 	Visibility  Visibility      `db:"visibility"`
@@ -94,13 +96,14 @@ type DataRx struct {
 
 type DataWithOrigin struct {
 	Data   DataRx
-	Origin uuid.UUID
+	Origin lib.DataOriginId
 }
 
+// NB: Creator can be id of either a user or data type transform
 type DataWithCreatorAndOrigin struct {
 	Data    DataRx
 	Creator uuid.UUID
-	Origin  uuid.UUID
+	Origin  lib.DataOriginId
 }
 
 func ParseSaveDataHierarchy(value string) (SaveDataHierarchy, error) {
@@ -170,13 +173,13 @@ const (
 )
 
 type DataTypeTableStorageRx struct {
-	DataType uuid.UUID `db:"_data_type"`
-	Schema   uuid.UUID `db:"_schema"`
+	DataType lib.DataTypeId   `db:"_data_type"`
+	Schema   lib.DataSchemaId `db:"_schema"`
 }
 
 type DataTypeFilesSourceRx struct {
-	Id          uuid.UUID             `db:"_id"`
-	DataType    uuid.UUID             `db:"_data_type"`
+	Id          lib.DataTypeSourceId  `db:"_id"`
+	DataType    lib.DataTypeId        `db:"_data_type"`
 	Label       string                `db:"_label"`
 	Required    bool                  `db:"_required"`
 	Cardinality DataSourceCardinality `db:"_cardinality"`
@@ -185,12 +188,12 @@ type DataTypeFilesSourceRx struct {
 }
 
 type DataTypeRx struct {
-	Id          uuid.UUID   `db:"_id"`
-	Creator     uuid.UUID   `db:"_creator"`
-	Storage     DataStorage `db:"_storage"`
-	Label       string      `db:"label"`
-	Description string      `db:"description"`
-	Active      bool        `db:"active"`
+	Id          lib.DataTypeId `db:"_id"`
+	Creator     lib.UserId     `db:"_creator"`
+	Storage     DataStorage    `db:"_storage"`
+	Label       string         `db:"label"`
+	Description string         `db:"description"`
+	Active      bool           `db:"active"`
 }
 
 type DataType interface {
@@ -198,13 +201,13 @@ type DataType interface {
 }
 
 type DataTypeTable struct {
-	Id          uuid.UUID
-	Creator     uuid.UUID
+	Id          lib.DataTypeId
+	Creator     lib.UserId
 	Storage     DataStorage
 	Label       string
 	Description string
 	Active      bool
-	Schema      uuid.UUID
+	Schema      lib.DataSchemaId
 }
 
 func (t DataTypeTable) DataStorage() DataStorage {
@@ -212,8 +215,8 @@ func (t DataTypeTable) DataStorage() DataStorage {
 }
 
 type DataTypeFiles struct {
-	Id          uuid.UUID
-	Creator     uuid.UUID
+	Id          lib.DataTypeId
+	Creator     lib.UserId
 	Storage     DataStorage
 	Label       string
 	Description string
@@ -228,7 +231,7 @@ const (
 	UserOriginDirect    UserOriginType = "direct"
 )
 
-func UserOriginTypeFromId(id uuid.UUID, origin_web_client uuid.UUID) UserOriginType {
+func UserOriginTypeFromId(id lib.DataOriginId, origin_web_client lib.DataOriginId) UserOriginType {
 	if id == origin_web_client {
 		return UserOriginWebClient
 	} else {
@@ -245,9 +248,9 @@ type DataCreator interface {
 }
 
 type DataCreatorUser struct {
-	Id         uuid.UUID
+	Id         lib.UserId
 	OriginType UserOriginType
-	Origin     uuid.UUID
+	Origin     lib.DataOriginId
 }
 
 func (t DataCreatorUser) Type() DataCreatorType {
@@ -255,10 +258,10 @@ func (t DataCreatorUser) Type() DataCreatorType {
 }
 
 type DataCreatorUserJson struct {
-	Type       DataCreatorType `json:"_type"`
-	Id         uuid.UUID       `json:"id"`
-	OriginType UserOriginType  `json:"originType"`
-	Origin     uuid.UUID       `json:"origin"`
+	Type       DataCreatorType  `json:"_type"`
+	Id         lib.UserId       `json:"id"`
+	OriginType UserOriginType   `json:"originType"`
+	Origin     lib.DataOriginId `json:"origin"`
 }
 
 func (c DataCreatorUser) MarshalJSON() ([]byte, error) {
@@ -291,8 +294,8 @@ func (c *DataCreatorUser) UnmarshalJSON(data []byte) error {
 }
 
 type DataCreatorTransform struct {
-	Id       uuid.UUID
-	Revision Revision
+	Id       lib.DataTypeTransformId
+	Revision lib.RevisionId
 }
 
 func (t DataCreatorTransform) Type() DataCreatorType {
@@ -300,9 +303,9 @@ func (t DataCreatorTransform) Type() DataCreatorType {
 }
 
 type DataCreatorTransformJson struct {
-	Type     DataCreatorType `json:"_type"`
-	Id       uuid.UUID       `json:"id"`
-	Revision Revision        `json:"revision"`
+	Type     DataCreatorType         `json:"_type"`
+	Id       lib.DataTypeTransformId `json:"id"`
+	Revision lib.RevisionId          `json:"revision"`
 }
 
 func (c DataCreatorTransform) MarshalJSON() ([]byte, error) {
@@ -330,9 +333,9 @@ func (c *DataCreatorTransform) UnmarshalJSON(data []byte) error {
 }
 
 type DataCreatorUserRx struct {
-	Data    uuid.UUID `db:"_data"`
-	Creator uuid.UUID `db:"_creator"`
-	Origin  uuid.UUID `db:"_origin"`
+	Data    lib.DataId       `db:"_data"`
+	Creator lib.UserId       `db:"_creator"`
+	Origin  lib.DataOriginId `db:"_origin"`
 }
 
 func (t DataCreatorUserRx) Type() DataCreatorType {
@@ -341,10 +344,10 @@ func (t DataCreatorUserRx) Type() DataCreatorType {
 
 // Data user creator with data id
 type DataCreatorUserWithId struct {
-	Data       uuid.UUID
-	Creator    uuid.UUID
+	Data       lib.DataId
+	Creator    lib.UserId
 	OriginType UserOriginType
-	Origin     uuid.UUID
+	Origin     lib.DataOriginId
 }
 
 func (t DataCreatorUserWithId) Type() DataCreatorType {
@@ -352,9 +355,9 @@ func (t DataCreatorUserWithId) Type() DataCreatorType {
 }
 
 type DataCreatorTransformRx struct {
-	Data     uuid.UUID `db:"_data"`
-	Creator  uuid.UUID `db:"_creator"`
-	Revision Revision  `db:"_revision"`
+	Data     lib.DataId              `db:"_data"`
+	Creator  lib.DataTypeTransformId `db:"_creator"`
+	Revision lib.RevisionId          `db:"_revision"`
 }
 
 func (t DataCreatorTransformRx) Type() DataCreatorType {
@@ -362,8 +365,8 @@ func (t DataCreatorTransformRx) Type() DataCreatorType {
 }
 
 func (s *DataService) UserHasDataPermission(
-	user uuid.UUID,
-	data uuid.UUID,
+	user lib.UserId,
+	data lib.DataId,
 	permission DataPermission,
 ) (bool, error) {
 	query :=
@@ -426,7 +429,7 @@ func (s *DataService) DataTypesAll() ([]DataType, error) {
 		}
 	}
 
-	table_ids := make(uuid.UUIDs, len(data_type_table))
+	table_ids := make([]lib.DataTypeId, len(data_type_table))
 	for idx, rx := range data_type_table {
 		table_ids[idx] = rx.Id
 	}
@@ -453,7 +456,7 @@ func (s *DataService) DataTypesAll() ([]DataType, error) {
 		data_type_table[idx].Schema = rx.Schema
 	}
 
-	files_ids := make(uuid.UUIDs, len(data_type_files))
+	files_ids := make([]lib.DataTypeId, len(data_type_files))
 	for idx, rx := range data_type_files {
 		files_ids[idx] = rx.Id
 	}
@@ -491,7 +494,7 @@ func (s *DataService) DataTypesAll() ([]DataType, error) {
 	return data_types, nil
 }
 
-func (s *DataService) DataTypesById(ids uuid.UUIDs) ([]DataType, error) {
+func (s *DataService) DataTypesById(ids []lib.DataTypeId) ([]DataType, error) {
 	if len(ids) == 0 {
 		return []DataType{}, nil
 	}
@@ -533,7 +536,7 @@ func (s *DataService) DataTypesById(ids uuid.UUIDs) ([]DataType, error) {
 		}
 	}
 
-	table_ids := make(uuid.UUIDs, len(data_type_table))
+	table_ids := make([]lib.DataTypeId, len(data_type_table))
 	for idx, rx := range data_type_table {
 		table_ids[idx] = rx.Id
 	}
@@ -560,7 +563,7 @@ func (s *DataService) DataTypesById(ids uuid.UUIDs) ([]DataType, error) {
 		data_type_table[idx].Schema = rx.Schema
 	}
 
-	files_ids := make(uuid.UUIDs, len(data_type_files))
+	files_ids := make([]lib.DataTypeId, len(data_type_files))
 	for idx, rx := range data_type_files {
 		files_ids[idx] = rx.Id
 	}
@@ -602,7 +605,7 @@ func (s *DataService) DataTypesById(ids uuid.UUIDs) ([]DataType, error) {
 // First return value is the data type, if valid.
 // Second return value is whether the data type is valid. i.e. Was the data type found.
 // Third return value is any error.
-func (s *DataService) DataTypeById(id uuid.UUID) (DataType, bool, error) {
+func (s *DataService) DataTypeById(id lib.DataTypeId) (DataType, bool, error) {
 	q :=
 		`SELECT _id, _creator, _storage, label, description, active
 		FROM data_type_ WHERE _id=$1`
@@ -722,8 +725,8 @@ type DataTypeResources struct {
 // Second return value is whether the data type is valid. i.e. Was the data type found.
 // Third return value is any error.
 func (s *DataService) DataTypeResources(
-	id uuid.UUID,
-	user_id uuid.UUID,
+	id lib.DataTypeId,
+	user_id lib.UserId,
 	data_limit int,
 ) (DataTypeResources, bool, error) {
 	var type_exists bool
@@ -756,8 +759,8 @@ func (s *DataService) DataTypeResources(
 		return DataTypeResources{}, false, err
 	}
 
-	created_by_user := uuid.UUIDs{}
-	created_by_transform := uuid.UUIDs{}
+	created_by_user := []lib.DataId{}
+	created_by_transform := []lib.DataId{}
 	for _, datum := range recent_data_rx {
 		switch datum.CreatorType {
 		case DataCreatorTypeTransform:
@@ -780,7 +783,7 @@ func (s *DataService) DataTypeResources(
 		return DataTypeResources{}, false, err
 	}
 
-	user_ids := make(uuid.UUIDs, len(creator_users))
+	user_ids := make([]lib.UserId, len(creator_users))
 	for idx, creator := range creator_users {
 		user_ids[idx] = creator.Creator
 	}
@@ -793,9 +796,11 @@ func (s *DataService) DataTypeResources(
 		return DataTypeResources{}, false, err
 	}
 
-	query_transforms := "SELECT _data, _creator FROM data_creator_transform_ WHERE _data=ANY($1)"
+	query_transforms :=
+		`SELECT _data, _creator, _revision FROM data_creator_transform_ 
+		WHERE _data=ANY($1)`
 	rows, _ = s.db.Conn.Query(s.ctx, query_transforms, created_by_transform)
-	creator_transforms, err := pgx.CollectRows(rows, pgx.RowTo[DataCreatorTransformRx])
+	creator_transforms, err := pgx.CollectRows(rows, pgx.RowToStructByName[DataCreatorTransformRx])
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -804,9 +809,9 @@ func (s *DataService) DataTypeResources(
 		return DataTypeResources{}, false, err
 	}
 
-	transform_ids := make(uuid.UUIDs, len(creator_transforms))
+	transform_ids := make([]lib.DataTypeTransformId, len(creator_transforms))
 	for idx, creator := range creator_transforms {
-		user_ids[idx] = creator.Creator
+		transform_ids[idx] = creator.Creator
 	}
 	transforms, err := s.transform_service.DataTypeTransformRxs(transform_ids)
 	if err != nil {
@@ -820,18 +825,18 @@ func (s *DataService) DataTypeResources(
 	recent_data := make([]DataWithCreatorAndOrigin, len(recent_data_rx))
 	for idx, datum := range recent_data_rx {
 		var creator uuid.UUID
-		origin := uuid.Nil
+		origin := lib.DataOriginId{}
 		switch datum.CreatorType {
 		case DataCreatorTypeTransform:
 			idx_created_by := slices.IndexFunc(creator_transforms, func(rx DataCreatorTransformRx) bool {
 				return rx.Data == datum.Id
 			})
-			creator = creator_transforms[idx_created_by].Creator
+			creator = uuid.UUID(creator_transforms[idx_created_by].Creator)
 		case DataCreatorTypeUser:
 			idx_created_by := slices.IndexFunc(creator_users, func(rx DataCreatorUserRx) bool {
 				return rx.Data == datum.Id
 			})
-			creator = creator_users[idx_created_by].Creator
+			creator = uuid.UUID(creator_users[idx_created_by].Creator)
 			origin = creator_users[idx_created_by].Origin
 		default:
 			panic(fmt.Sprintf("unexpected service.DataCreatorType: %#v", datum.CreatorType))
@@ -855,7 +860,11 @@ func (s *DataService) DataTypeResources(
 // Get a data type's resources.
 // user_id is used to filter out data.
 // If data_limit < 0, get all data.
-func (s *DataService) dataTypeRecentData(id uuid.UUID, user_id uuid.UUID, data_limit int) ([]DataRx, error) {
+func (s *DataService) dataTypeRecentData(
+	id lib.DataTypeId,
+	user_id lib.UserId,
+	data_limit int,
+) ([]DataRx, error) {
 	query :=
 		`SELECT d._id, d._revision, d._type, d._creator_type, d.timestamp, d.visibility
 		FROM data_ AS d 
@@ -893,11 +902,11 @@ type DataTypeSourceCreate struct {
 
 func (s *DataService) dataTypeSourcesCreate(
 	tx pgx.Tx,
-	data_type uuid.UUID,
+	data_type lib.DataTypeId,
 	sources []DataTypeSourceCreate,
-) (uuid.UUIDs, error) {
+) ([]lib.DataTypeSourceId, error) {
 	if len(sources) == 0 {
-		return uuid.UUIDs{}, nil
+		return []lib.DataTypeSourceId{}, nil
 	}
 
 	var query strings.Builder
@@ -944,7 +953,7 @@ func (s *DataService) dataTypeSourcesCreate(
 	query.WriteString(" RETURNING _id")
 
 	rows, _ := tx.Query(s.ctx, query.String(), args...)
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[lib.DataTypeSourceId])
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -959,12 +968,12 @@ func (s *DataService) dataTypeSourcesCreate(
 
 func (s *DataService) dataTypeCreate(
 	tx pgx.Tx,
-	creator uuid.UUID,
+	creator lib.UserId,
 	storage DataStorage,
 	label string,
 	description *string,
-) (uuid.UUID, error) {
-	var type_id uuid.UUID
+) (lib.DataTypeId, error) {
+	var type_id lib.DataTypeId
 	type_query :=
 		`INSERT INTO data_type_ (_creator, _storage, label, description)
 		VALUES ($1, $2, $3, $4) RETURNING _id`
@@ -984,22 +993,22 @@ func (s *DataService) dataTypeCreate(
 			"label", label,
 			"description", description,
 		).Error("could not create data type")
-		return uuid.Nil, err
+		return lib.DataTypeId{}, err
 	}
 
 	return type_id, nil
 }
 
 func (s *DataService) DataTypeCreateTable(
-	creator uuid.UUID,
+	creator lib.UserId,
 	label string,
 	description *string,
-	data_schema uuid.UUID,
-) (uuid.UUID, error) {
+	data_schema lib.DataSchemaId,
+) (lib.DataTypeId, error) {
 	tx, err := s.db.Conn.Begin(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not begin transaction")
-		return uuid.Nil, err
+		return lib.DataTypeId{}, err
 	}
 	defer tx.Rollback(s.ctx)
 
@@ -1011,7 +1020,7 @@ func (s *DataService) DataTypeCreateTable(
 		description,
 	)
 	if err != nil {
-		return uuid.Nil, err
+		return lib.DataTypeId{}, err
 	}
 
 	storage_query := "INSERT INTO data_type_schema_ (_data_type, _schema) VALUES ($1, $2)"
@@ -1021,32 +1030,32 @@ func (s *DataService) DataTypeCreateTable(
 			"error", err,
 			"data schema", data_schema,
 		).Error("could not create data type storage")
-		return uuid.Nil, err
+		return lib.DataTypeId{}, err
 	}
 
 	err = tx.Commit(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not commit transaction")
-		return uuid.Nil, err
+		return lib.DataTypeId{}, err
 	}
 
 	return type_id, nil
 }
 
 func (s *DataService) DataTypeCreateFiles(
-	creator uuid.UUID,
+	creator lib.UserId,
 	label string,
 	description *string,
 	sources []DataTypeSourceCreate,
-) (uuid.UUID, error) {
+) (lib.DataTypeId, error) {
 	tx, err := s.db.Conn.Begin(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not begin transaction")
-		return uuid.Nil, err
+		return lib.DataTypeId{}, err
 	}
 	defer tx.Rollback(s.ctx)
 
-	var id uuid.UUID
+	var id lib.DataTypeId
 	query := fmt.Sprintf(
 		`INSERT INTO data_type_ (_creator, _storage, label, description) 
 		VALUES ($1, '%s', $2, $3) RETURNING _id`,
@@ -1055,7 +1064,7 @@ func (s *DataService) DataTypeCreateFiles(
 	err = tx.QueryRow(s.ctx, query, creator, label, description).Scan(&id)
 	if err != nil {
 		s.logger.With("error", err).Error("could not create data type")
-		return uuid.Nil, err
+		return lib.DataTypeId{}, err
 	}
 
 	_, err = s.dataTypeSourcesCreate(tx, id, sources)
@@ -1063,26 +1072,26 @@ func (s *DataService) DataTypeCreateFiles(
 		s.logger.With(
 			"error", err,
 		).Error("could not create data type sources")
-		return uuid.Nil, err
+		return lib.DataTypeId{}, err
 	}
 
 	err = tx.Commit(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not commit transaction")
-		return uuid.Nil, err
+		return lib.DataTypeId{}, err
 	}
 
 	return id, nil
 }
 
 type DataTypeSourceUpdate struct {
-	Id          uuid.UUID
+	Id          lib.DataTypeSourceId
 	Description string
 	MediaTypes  []string
 }
 
 type DataTypeUpdate struct {
-	Id          uuid.UUID
+	Id          lib.DataTypeId
 	Active      bool
 	Label       string
 	Description string
@@ -1156,22 +1165,22 @@ const (
 )
 
 type DataSchemaRx struct {
-	Id          uuid.UUID             `db:"_id"`
-	Creator     uuid.UUID             `db:"_creator"`
+	Id          lib.DataSchemaId      `db:"_id"`
+	Creator     lib.UserId            `db:"_creator"`
 	Cardinality DataSchemaCardinality `db:"_cardinality"`
 	Label       string                `db:"label"`
 	Description string                `db:"description"`
 }
 
 type DataSchemaFieldRx struct {
-	Id          uuid.UUID `db:"_id"`
-	Key         string    `db:"_key"`
-	DType       ValueType `db:"_dtype"`
-	Required    bool      `db:"_required"`
-	Nullable    bool      `db:"_nullable"`
-	Label       string    `db:"label"`
-	Index       uint      `db:"index"`
-	Description string    `db:"description"`
+	Id          lib.DataSchemaId `db:"_id"`
+	Key         string           `db:"_key"`
+	DType       ValueType        `db:"_dtype"`
+	Required    bool             `db:"_required"`
+	Nullable    bool             `db:"_nullable"`
+	Label       string           `db:"label"`
+	Index       uint             `db:"index"`
+	Description string           `db:"description"`
 }
 
 type DataSchemaField struct {
@@ -1185,8 +1194,8 @@ type DataSchemaField struct {
 }
 
 type DataSchema struct {
-	Id          uuid.UUID
-	Creator     uuid.UUID
+	Id          lib.DataSchemaId
+	Creator     lib.UserId
 	Cardinality DataSchemaCardinality
 	Label       string
 	Description string
@@ -1254,7 +1263,7 @@ func (s *DataService) DataSchemasGetAll() ([]DataSchema, error) {
 	return schemas, nil
 }
 
-func (s *DataService) DataSchemasById(schema_ids uuid.UUIDs) ([]DataSchema, error) {
+func (s *DataService) DataSchemasById(schema_ids []lib.DataSchemaId) ([]DataSchema, error) {
 	if len(schema_ids) == 0 {
 		return nil, nil
 	}
@@ -1329,7 +1338,7 @@ func (s *DataService) DataSchemasById(schema_ids uuid.UUIDs) ([]DataSchema, erro
 // First return value is the data schema, if valid.
 // Second return value is if the schema is valid. i.e. It was found.
 // Third return type is any error.
-func (s *DataService) DataSchemaById(schema_id uuid.UUID) (DataSchema, bool, error) {
+func (s *DataService) DataSchemaById(schema_id lib.DataSchemaId) (DataSchema, bool, error) {
 	schemas_query :=
 		`SELECT _id, _creator, _cardinality, label, description
 		FROM data_schema_ WHERE _id=$1`
@@ -1435,28 +1444,31 @@ type DataSchemaCreate struct {
 	Description string
 }
 
-func (s *DataService) DataSchemaCreate(user_id uuid.UUID, data_schema DataSchemaCreate) (uuid.UUID, error) {
+func (s *DataService) DataSchemaCreate(
+	user_id lib.UserId,
+	data_schema DataSchemaCreate,
+) (lib.DataSchemaId, error) {
 	err := validateDataSchemaStorageTableColumnLabels(data_schema.Schema)
 	if err != nil {
 		s.logger.With("error", err).Error("invalid data schema column labels")
-		return uuid.Nil, err
+		return lib.DataSchemaId{}, err
 	}
 
 	tx, err := s.db.Conn.Begin(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not begin transaction to create data schema")
-		return uuid.Nil, err
+		return lib.DataSchemaId{}, err
 	}
 	defer tx.Rollback(s.ctx)
 
 	schema_id, err := s.dataSchemaCreate(tx, user_id, data_schema)
 	if err != nil {
-		return uuid.Nil, err
+		return lib.DataSchemaId{}, err
 	}
 
 	err = s.dataSchemaCreateSchema(tx, schema_id, data_schema.Schema)
 	if err != nil {
-		return uuid.Nil, err
+		return lib.DataSchemaId{}, err
 	}
 
 	err = s.dataSchemaStorageTableCreate(
@@ -1466,13 +1478,13 @@ func (s *DataService) DataSchemaCreate(user_id uuid.UUID, data_schema DataSchema
 		data_schema.Schema,
 	)
 	if err != nil {
-		return uuid.Nil, err
+		return lib.DataSchemaId{}, err
 	}
 
 	err = tx.Commit(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not commit transaction")
-		return uuid.Nil, err
+		return lib.DataSchemaId{}, err
 	}
 
 	return schema_id, nil
@@ -1480,13 +1492,13 @@ func (s *DataService) DataSchemaCreate(user_id uuid.UUID, data_schema DataSchema
 
 func (s *DataService) dataSchemaCreate(
 	tx pgx.Tx,
-	user_id uuid.UUID,
+	user_id lib.UserId,
 	data_schema DataSchemaCreate,
-) (uuid.UUID, error) {
+) (lib.DataSchemaId, error) {
 	create_schema_query :=
 		`INSERT INTO data_schema_ (_creator, _cardinality, label, description) 
 		VALUES ($1, $2, $3, $4) RETURNING _id`
-	var schema_id uuid.UUID
+	var schema_id lib.DataSchemaId
 	err := tx.QueryRow(
 		s.ctx,
 		create_schema_query,
@@ -1498,7 +1510,7 @@ func (s *DataService) dataSchemaCreate(
 
 	if err != nil {
 		s.logger.With("error", err).Error("could not create data schema")
-		return uuid.Nil, err
+		return lib.DataSchemaId{}, err
 	}
 
 	return schema_id, nil
@@ -1506,7 +1518,7 @@ func (s *DataService) dataSchemaCreate(
 
 func (s *DataService) dataSchemaCreateSchema(
 	tx pgx.Tx,
-	schema_id uuid.UUID,
+	schema_id lib.DataSchemaId,
 	schema []DataSchemaField,
 ) error {
 	var query strings.Builder
@@ -1613,7 +1625,7 @@ func dataStorageTableColumnsFromSchema(
 	return table_cols
 }
 
-func DataStorageTableNameFromSchemaId(schema_id uuid.UUID) string {
+func DataStorageTableNameFromSchemaId(schema_id lib.DataSchemaId) string {
 	const tableNamePrefix = "data_schema"
 	schema_name := strings.ReplaceAll(schema_id.String(), "-", "_")
 	return fmt.Sprintf(
@@ -1648,7 +1660,7 @@ func dataSchemaTableEqualColumnLengthConstraintQuery(
 
 func (s *DataService) dataSchemaStorageTableCreate(
 	tx pgx.Tx,
-	schema_id uuid.UUID,
+	schema_id lib.DataSchemaId,
 	cardinality DataSchemaCardinality,
 	schema []DataSchemaField,
 ) error {
@@ -1702,7 +1714,7 @@ func (s *DataService) dataSchemaStorageTableCreate(
 }
 
 type DataSchemaUpdate struct {
-	Id          uuid.UUID
+	Id          lib.DataSchemaId
 	Label       string
 	Description *string
 }
@@ -1725,7 +1737,7 @@ type DataSchemaResources struct {
 	Creator    User
 }
 
-func (s *DataService) DataSchema(schema_id uuid.UUID) (DataSchemaResources, error) {
+func (s *DataService) DataSchema(schema_id lib.DataSchemaId) (DataSchemaResources, error) {
 	schema_query := `
 		SELECT _id, _creator, _cardinality, label, description
 		FROM data_schema_ WHERE _id=$1 ORDER BY _id DESC`
@@ -1809,7 +1821,10 @@ func (s *DataService) DataSchema(schema_id uuid.UUID) (DataSchemaResources, erro
 	}, nil
 }
 
-func (s *DataService) ParseDataFileToSchema(file_path string, schema_id uuid.UUID) ([]SchemaFieldValues, error) {
+func (s *DataService) ParseDataFileToSchema(
+	file_path string,
+	schema_id lib.DataSchemaId,
+) ([]SchemaFieldValues, error) {
 	file, err := os.Open(file_path)
 	if err != nil {
 		s.logger.With("error", err, "file", file_path).Error("could not open data file")
@@ -1830,7 +1845,7 @@ func (s *DataService) ParseDataFileToSchema(file_path string, schema_id uuid.UUI
 	return data, nil
 }
 
-func (s *DataService) getDataSchemaFields(schema_id uuid.UUID) ([]DataSchemaField, error) {
+func (s *DataService) getDataSchemaFields(schema_id lib.DataSchemaId) ([]DataSchemaField, error) {
 	query :=
 		`SELECT _key, _dtype, _required, _nullable, label, index, description 
 		FROM data_schema_field_ WHERE _id=$1`
@@ -2006,32 +2021,32 @@ func parseDataFileToSchemaCsv(file *os.File, fields []DataSchemaField) ([]Schema
 const DATA_ORIGIN_WEB_CLIENT_LABEL = "__web_client__"
 
 type DataOriginRx struct {
-	Id          uuid.UUID `db:"_id"`
-	Creator     uuid.UUID `db:"_creator"`
-	Label       string    `db:"label"`
-	Description string    `db:"description"`
-	Active      bool      `db:"active"`
+	Id          lib.DataOriginId `db:"_id"`
+	Creator     lib.UserId       `db:"_creator"`
+	Label       string           `db:"label"`
+	Description string           `db:"description"`
+	Active      bool             `db:"active"`
 }
 
 type DataOriginTypeRx struct {
-	Id   uuid.UUID `db:"_id"`
-	Type uuid.UUID `db:"_type"`
+	Id   lib.DataOriginId `db:"_id"`
+	Type lib.DataTypeId   `db:"_type"`
 }
 
 type DataOrigin struct {
-	Id          uuid.UUID
+	Id          lib.DataOriginId
 	Label       string
 	Description string
 	Active      bool
-	DataTypes   uuid.UUIDs
+	DataTypes   []lib.DataTypeId
 }
 
-func (s *DataService) DataOriginTypes(origin uuid.UUID) (uuid.UUIDs, error) {
+func (s *DataService) DataOriginTypes(origin lib.DataOriginId) ([]lib.DataTypeId, error) {
 	query :=
 		`SELECT _type FROM data_origin_type_
 		WHERE _id=$1`
 	rows, _ := s.db.Conn.Query(s.ctx, query, origin)
-	types, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	types, err := pgx.CollectRows(rows, pgx.RowTo[lib.DataTypeId])
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -2095,7 +2110,7 @@ func (s *DataService) DataOriginByLabel(label string) (DataOrigin, bool, error) 
 }
 
 // Get data origin records by their ids.
-func (s *DataService) DataOriginRxsById(ids uuid.UUIDs) ([]DataOriginRx, error) {
+func (s *DataService) DataOriginRxsById(ids []lib.DataOriginId) ([]DataOriginRx, error) {
 	query :=
 		`SELECT _id, _creator, label, description, active FROM data_origin_
 		WHERE _id=ANY($1)`
@@ -2115,7 +2130,7 @@ func (s *DataService) DataOriginRxsById(ids uuid.UUIDs) ([]DataOriginRx, error) 
 // First return value is the data origin, if valid.
 // Second return value is whether the data origin is valid. i.e. If it was found.
 // Third return value is any error.
-func (s *DataService) DataOriginRxById(id uuid.UUID) (DataOriginRx, bool, error) {
+func (s *DataService) DataOriginRxById(id lib.DataOriginId) (DataOriginRx, bool, error) {
 	query :=
 		`SELECT _id, _creator, label, description, active FROM data_origin_
 		WHERE _id=$1`
@@ -2138,7 +2153,7 @@ func (s *DataService) DataOriginRxById(id uuid.UUID) (DataOriginRx, bool, error)
 // First return value is the data origin, if valid.
 // Second return value is whether the data origin is valid. i.e. If it was found.
 // Third return value is any error.
-func (s *DataService) DataOriginById(id uuid.UUID) (DataOrigin, bool, error) {
+func (s *DataService) DataOriginById(id lib.DataOriginId) (DataOrigin, bool, error) {
 	rx, ok, err := s.DataOriginRxById(id)
 	if err != nil || !ok {
 		return DataOrigin{}, ok, err
@@ -2185,7 +2200,7 @@ func (s *DataService) DataOriginsAll() ([]DataOrigin, error) {
 
 	origins := make([]DataOrigin, len(rxs))
 	for idx, rx := range rxs {
-		origin_types := make(uuid.UUIDs, 0)
+		origin_types := make([]lib.DataTypeId, 0)
 		for _, dtype := range dtypes {
 			if dtype.Id == rx.Id {
 				origin_types = append(origin_types, dtype.Type)
@@ -2205,22 +2220,22 @@ func (s *DataService) DataOriginsAll() ([]DataOrigin, error) {
 }
 
 type DataOriginCreate struct {
-	Creator     uuid.UUID
+	Creator     lib.UserId
 	Label       string
 	Description string
 	Active      bool
-	DataTypes   uuid.UUIDs
+	DataTypes   []lib.DataTypeId
 }
 
-func (s *DataService) DataOriginCreate(origin DataOriginCreate) (uuid.UUID, error) {
+func (s *DataService) DataOriginCreate(origin DataOriginCreate) (lib.DataOriginId, error) {
 	tx, err := s.db.Conn.Begin(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not begin transaction")
-		return uuid.Nil, err
+		return lib.DataOriginId{}, err
 	}
 	defer tx.Rollback(s.ctx)
 
-	var id uuid.UUID
+	var id lib.DataOriginId
 	query :=
 		`INSERT INTO data_origin_ (_creator, label, description, active)
 		VALUES ($1, $2, $3, $4) RETURNING _id`
@@ -2238,7 +2253,7 @@ func (s *DataService) DataOriginCreate(origin DataOriginCreate) (uuid.UUID, erro
 			"user", origin.Creator,
 			"origin", origin,
 		).Error("could not create data origin")
-		return uuid.Nil, err
+		return lib.DataOriginId{}, err
 	}
 
 	if len(origin.DataTypes) > 0 {
@@ -2265,14 +2280,14 @@ func (s *DataService) DataOriginCreate(origin DataOriginCreate) (uuid.UUID, erro
 				"error", err,
 				"data types", origin.DataTypes,
 			).Error("could not create data origin types")
-			return uuid.Nil, err
+			return lib.DataOriginId{}, err
 		}
 	}
 
 	err = tx.Commit(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not commit transaction")
-		return uuid.Nil, err
+		return lib.DataOriginId{}, err
 	}
 
 	return id, nil
@@ -2349,17 +2364,17 @@ func (s *DataService) DataOriginUpdate(update DataOrigin) error {
 // Values is `[]SchemaFieldValues` if `Storage“ is `table`,
 // `[]DataSource“ if `files`.
 type DataValues struct {
-	Data    uuid.UUID
+	Data    lib.DataId
 	Storage DataStorage
 	Values  any
 }
 
 // DataValuesById gets the values associated with a data.
-func (s *DataService) DataValuesById(data uuid.UUID) (DataValues, error) {
+func (s *DataService) DataValuesById(data lib.DataId) (DataValues, error) {
 	type dataStorageInfo struct {
-		Data     uuid.UUID   `db:"data"`
-		DataType uuid.UUID   `db:"type"`
-		Storage  DataStorage `db:"storage"`
+		Data     lib.DataId     `db:"data"`
+		DataType lib.DataTypeId `db:"type"`
+		Storage  DataStorage    `db:"storage"`
 	}
 
 	storage_query :=
@@ -2411,15 +2426,15 @@ func (s *DataService) DataValuesById(data uuid.UUID) (DataValues, error) {
 }
 
 // DataValuesByIds gets the values associated with data.
-func (s *DataService) DataValuesByIds(data_ids uuid.UUIDs) ([]DataValues, error) {
+func (s *DataService) DataValuesByIds(data_ids []lib.DataId) ([]DataValues, error) {
 	if len(data_ids) == 0 {
 		return []DataValues{}, nil
 	}
 
 	type dataStorageInfo struct {
-		Data     uuid.UUID   `db:"data"`
-		DataType uuid.UUID   `db:"type"`
-		Storage  DataStorage `db:"storage"`
+		Data     lib.DataId     `db:"data"`
+		DataType lib.DataTypeId `db:"type"`
+		Storage  DataStorage    `db:"storage"`
 	}
 	storage_query :=
 		`SELECT d._id as data, t._id as type, t._storage as storage
@@ -2490,7 +2505,7 @@ type DataSource struct {
 
 // Get data sources of a files stored data.
 func (s *DataService) dataValuesByIdFilesSource(
-	data uuid.UUID,
+	data lib.DataId,
 ) ([]DataSource, error) {
 	type sourceInfo struct {
 		Cardinality DataSourceCardinality `db:"cardinality"`
@@ -2558,7 +2573,7 @@ func (s *DataService) dataValuesByIdFilesSource(
 }
 
 func (s *DataService) dataValuesByIdTable(
-	data uuid.UUID,
+	data lib.DataId,
 ) ([]SchemaFieldValues, error) {
 	type schemaFieldInfo struct {
 		Key   string    `db:"_key"`
@@ -2567,7 +2582,7 @@ func (s *DataService) dataValuesByIdTable(
 		Index uint      `db:"index"`
 	}
 
-	var schema_id uuid.UUID
+	var schema_id lib.DataSchemaId
 	schema_id_query :=
 		`SELECT s._schema FROM 
 		data_ d JOIN data_type_ t ON d._type=t._id
@@ -2684,13 +2699,13 @@ type DataValuesPreview struct {
 // Second return value is if teh preview is valid. i.e. Was found.
 // Third return value is any error.
 func (s *DataService) DataValuesPreviewById(
-	data uuid.UUID,
+	data lib.DataId,
 	limit int,
 ) (DataValuesPreview, bool, error) {
 	type dataStorageInfo struct {
-		Data     uuid.UUID   `db:"data"`
-		DataType uuid.UUID   `db:"type"`
-		Storage  DataStorage `db:"storage"`
+		Data     lib.DataId     `db:"data"`
+		DataType lib.DataTypeId `db:"type"`
+		Storage  DataStorage    `db:"storage"`
 	}
 
 	storage_query :=
@@ -2797,7 +2812,7 @@ func (s *DataService) DataValuesPreviewById(
 
 // Get preview of an table stored data values.
 func (s *DataService) dataValuesPreviewByIdTableMultiple(
-	data uuid.UUID,
+	data lib.DataId,
 	schema DataSchema,
 	limit int,
 ) (DataValuesPreviewTableMultiple, error) {
@@ -2877,18 +2892,18 @@ func (s *DataService) dataValuesPreviewByIdTableMultiple(
 }
 
 type DataRelationRx struct {
-	Parent uuid.UUID `db:"_parent"`
-	Child  uuid.UUID `db:"_child"`
+	Parent lib.DataId `db:"_parent"`
+	Child  lib.DataId `db:"_child"`
 }
 
 type DataTree struct {
-	Tree       map[uuid.UUID]uuid.UUIDs
+	Tree       map[lib.DataId][]lib.DataId
 	Data       []DataRx
 	Users      []User
 	Transforms []DataTypeTransform
 }
 
-func (s *DataService) DataDescendantsTree(root uuid.UUID) (map[uuid.UUID]uuid.UUIDs, error) {
+func (s *DataService) DataDescendantsTree(root lib.DataId) (map[lib.DataId][]lib.DataId, error) {
 	query :=
 		`WITH RECURSIVE descendants AS (
 			SELECT _parent, _child
@@ -2910,20 +2925,20 @@ func (s *DataService) DataDescendantsTree(root uuid.UUID) (map[uuid.UUID]uuid.UU
 		return nil, err
 	}
 
-	tree := make(map[uuid.UUID]uuid.UUIDs)
+	tree := make(map[lib.DataId][]lib.DataId)
 	for _, rx := range rxs {
 		children, ok := tree[rx.Parent]
 		if ok {
 			tree[rx.Parent] = append(children, rx.Child)
 		} else {
-			tree[rx.Parent] = uuid.UUIDs{rx.Child}
+			tree[rx.Parent] = []lib.DataId{rx.Child}
 		}
 	}
 
 	return tree, nil
 }
 
-func (s *DataService) DataDescendantsTreeManyRoots(roots uuid.UUIDs) (map[uuid.UUID]uuid.UUIDs, error) {
+func (s *DataService) DataDescendantsTreeManyRoots(roots []lib.DataId) (map[lib.DataId][]lib.DataId, error) {
 	query :=
 		`WITH RECURSIVE descendants AS (
 			SELECT _parent, _child
@@ -2945,23 +2960,23 @@ func (s *DataService) DataDescendantsTreeManyRoots(roots uuid.UUIDs) (map[uuid.U
 		return nil, err
 	}
 
-	tree := make(map[uuid.UUID]uuid.UUIDs)
+	tree := make(map[lib.DataId][]lib.DataId)
 	for _, rx := range rxs {
 		children, ok := tree[rx.Parent]
 		if ok && !slices.Contains(children, rx.Child) {
 			tree[rx.Parent] = append(children, rx.Child)
 		} else {
-			tree[rx.Parent] = uuid.UUIDs{rx.Child}
+			tree[rx.Parent] = []lib.DataId{rx.Child}
 		}
 	}
 
 	return tree, nil
 }
 
-func (s *DataService) DataChildren(parent uuid.UUID) (uuid.UUIDs, error) {
+func (s *DataService) DataChildren(parent lib.DataId) ([]lib.DataId, error) {
 	query := "SELECT _child FROM data_relation_ WHERE _parent=$1"
 	rows, _ := s.db.Conn.Query(s.ctx, query, parent)
-	children, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	children, err := pgx.CollectRows(rows, pgx.RowTo[lib.DataId])
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -2973,10 +2988,10 @@ func (s *DataService) DataChildren(parent uuid.UUID) (uuid.UUIDs, error) {
 	return children, nil
 }
 
-func (s *DataService) DataChildrenMany(parents uuid.UUIDs) (map[uuid.UUID]uuid.UUIDs, error) {
+func (s *DataService) DataChildrenMany(parents lib.DataId) (map[lib.DataId][]lib.DataId, error) {
 	type relation struct {
-		Parent uuid.UUID `db:"_parent"`
-		Child  uuid.UUID `db:"_child"`
+		Parent lib.DataId `db:"_parent"`
+		Child  lib.DataId `db:"_child"`
 	}
 
 	query := "SELECT _parent, _child FROM data_relation_ WHERE _parent=ANY($1)"
@@ -2990,11 +3005,11 @@ func (s *DataService) DataChildrenMany(parents uuid.UUIDs) (map[uuid.UUID]uuid.U
 		return nil, err
 	}
 
-	children := make(map[uuid.UUID]uuid.UUIDs, len(parents))
+	children := make(map[lib.DataId][]lib.DataId, len(parents))
 	for _, rx := range rxs {
 		_, exists := children[rx.Parent]
 		if !exists {
-			children[rx.Parent] = uuid.UUIDs{rx.Child}
+			children[rx.Parent] = []lib.DataId{rx.Child}
 		} else {
 			children[rx.Parent] = append(children[rx.Parent], rx.Child)
 		}
@@ -3003,12 +3018,12 @@ func (s *DataService) DataChildrenMany(parents uuid.UUIDs) (map[uuid.UUID]uuid.U
 	return children, nil
 }
 
-func (s *DataService) DataChildrenRxMap(data uuid.UUIDs) (map[uuid.UUID][]DataRx, error) {
+func (s *DataService) DataChildrenRxMap(data []lib.DataId) (map[lib.DataId][]DataRx, error) {
 	type record struct {
-		Parent      uuid.UUID       `db:"parent"`
-		Id          uuid.UUID       `db:"id"`
-		Revision    Revision        `db:"revision"`
-		Type        uuid.UUID       `db:"type"`
+		Parent      lib.DataId      `db:"parent"`
+		Id          lib.DataId      `db:"id"`
+		Revision    lib.RevisionId  `db:"revision"`
+		Type        lib.DataTypeId  `db:"type"`
 		CreatorType DataCreatorType `db:"creator_type"`
 		Timestamp   time.Time       `db:"timestamp"`
 		Visibility  Visibility      `db:"visibility"`
@@ -3035,7 +3050,7 @@ func (s *DataService) DataChildrenRxMap(data uuid.UUIDs) (map[uuid.UUID][]DataRx
 		return nil, err
 	}
 
-	children := make(map[uuid.UUID][]DataRx, len(data))
+	children := make(map[lib.DataId][]DataRx, len(data))
 	for _, rx := range rxs {
 		child := DataRx{
 			Id:          rx.Id,
@@ -3058,8 +3073,8 @@ func (s *DataService) DataChildrenRxMap(data uuid.UUIDs) (map[uuid.UUID][]DataRx
 }
 
 type RecentDataRx struct {
-	Id         uuid.UUID
-	Type       uuid.UUID
+	Id         lib.DataId
+	Type       lib.DataTypeId
 	Timestamp  time.Time
 	Visibility Visibility
 	Creator    DataCreator
@@ -3068,15 +3083,15 @@ type RecentDataRx struct {
 // Get most recently created data the user has permissions for,
 // ordered from most to least recent.
 // Set limit to -1 for no limit.
-func (s *DataService) DataRecentOfUser(user uuid.UUID, limit int) ([]RecentDataRx, error) {
+func (s *DataService) DataRecentOfUser(user lib.UserId, limit int) ([]RecentDataRx, error) {
 	type dataRx struct {
-		Id              uuid.UUID  `db:"id"`
-		Type            uuid.UUID  `db:"type"`
-		Timestamp       time.Time  `db:"timestamp"`
-		Visibility      Visibility `db:"visibility"`
-		Creator         uuid.UUID  `db:"creator"`
-		Origin          uuid.UUID  `db:"origin"`
-		OriginWebClient uuid.UUID  `db:"origin_wc"`
+		Id              lib.DataId       `db:"id"`
+		Type            lib.DataTypeId   `db:"type"`
+		Timestamp       time.Time        `db:"timestamp"`
+		Visibility      Visibility       `db:"visibility"`
+		Creator         lib.UserId       `db:"creator"`
+		Origin          lib.DataOriginId `db:"origin"`
+		OriginWebClient lib.DataOriginId `db:"origin_wc"`
 	}
 
 	if limit == 0 {
@@ -3131,7 +3146,7 @@ func (s *DataService) DataRecentOfUser(user uuid.UUID, limit int) ([]RecentDataR
 	data := make([]RecentDataRx, len(rxs))
 	for idx, rx := range rxs {
 		origin_type := UserOriginTypeFromId(rx.Origin, s.app_ctx.OriginWebClient)
-		var origin uuid.UUID
+		var origin lib.DataOriginId
 		switch origin_type {
 		case UserOriginDirect:
 			origin = rx.Origin
@@ -3266,9 +3281,9 @@ func dataTypeFormatString(dtype ValueType) string {
 	}
 }
 
-func (s *DataService) DataSourceByLabel(data uuid.UUID, source string) (DataSource, error) {
+func (s *DataService) DataSourceByLabel(data lib.DataId, source string) (DataSource, error) {
 	type rxSource struct {
-		Id          uuid.UUID             `db:"id"`
+		Id          lib.DataTypeSourceId  `db:"id"`
 		Cardinality DataSourceCardinality `db:"cardinality"`
 	}
 	type rxSourceInfo struct {
@@ -3364,7 +3379,7 @@ func (s *DataService) dataStorageFilesGetData(file_path string) ([]byte, error) 
 
 // SaveProjectDataAll saves all sample data in a project into a zip archive.
 // It returns the path of the save location.
-func (s *DataService) SaveProjectDataAll(project uuid.UUID, hierarchy []SaveDataHierarchy) (string, error) {
+func (s *DataService) SaveProjectDataAll(project lib.ProjectId, hierarchy []SaveDataHierarchy) (string, error) {
 	panic("TODO: SaveProjectDataAll")
 	// type ProjectSampleRx struct {
 	// 	Sample uuid.UUID
@@ -3578,7 +3593,7 @@ func (s *DataService) save_data_file_path(
 // First return value is the data, if valid.
 // Second return value is if the data is valid. i.e. If it was found.
 // Third return value is any error.
-func (s *DataService) DataById(id uuid.UUID) (DataRx, bool, error) {
+func (s *DataService) DataById(id lib.DataId) (DataRx, bool, error) {
 	query :=
 		`SELECT _id, _revision, _type, _creator_type, timestamp, visibility
 		FROM data_ WHERE _id=$1`
@@ -3605,7 +3620,7 @@ func (s *DataService) DataById(id uuid.UUID) (DataRx, bool, error) {
 	return data, true, nil
 }
 
-func (s *DataService) DataByIds(ids uuid.UUIDs) ([]DataRx, error) {
+func (s *DataService) DataByIds(ids []lib.DataId) ([]DataRx, error) {
 	query :=
 		`SELECT _id, _revision, _type, _creator_type, timestamp, visibility
 		FROM data_ WHERE _id=ANY($1)`
@@ -3629,7 +3644,7 @@ func (s *DataService) DataByIds(ids uuid.UUIDs) ([]DataRx, error) {
 	return data, nil
 }
 
-func (s *DataService) DataProperties(id uuid.UUID) ([]Property, error) {
+func (s *DataService) DataProperties(id lib.DataId) ([]Property, error) {
 	query := "SELECT _key, _type, value FROM data_property_ WHERE _data=$1"
 	rows, _ := s.db.Conn.Query(s.ctx, query, id)
 	properties, err := pgx.CollectRows(rows, pgx.RowToStructByName[Property])
@@ -3645,7 +3660,7 @@ func (s *DataService) DataProperties(id uuid.UUID) ([]Property, error) {
 }
 
 // Get properties for the given data by key.
-func (s *DataService) DataPropertiesByKeys(data uuid.UUID, keys []string) ([]Property, error) {
+func (s *DataService) DataPropertiesByKeys(data lib.DataId, keys []string) ([]Property, error) {
 	if len(keys) == 0 {
 		return []Property{}, nil
 	}
@@ -3667,7 +3682,7 @@ func (s *DataService) DataPropertiesByKeys(data uuid.UUID, keys []string) ([]Pro
 	return properties, nil
 }
 
-func (s *DataService) DataPropertiesById(data uuid.UUIDs) (map[uuid.UUID][]Property, error) {
+func (s *DataService) DataPropertiesById(data []lib.DataId) (map[lib.DataId][]Property, error) {
 	query := "SELECT _data, _key, _type, value FROM data_property_ WHERE _data=ANY($1)"
 	rows, _ := s.db.Conn.Query(s.ctx, query, data)
 	properties, err := pgx.CollectRows(rows, pgx.RowToStructByName[PropertyRx])
@@ -3679,7 +3694,7 @@ func (s *DataService) DataPropertiesById(data uuid.UUIDs) (map[uuid.UUID][]Prope
 		return nil, err
 	}
 
-	data_properties := make(map[uuid.UUID][]Property)
+	data_properties := make(map[lib.DataId][]Property)
 	for _, property := range properties {
 		prop := Property{
 			Key:   property.Key,
@@ -3698,14 +3713,14 @@ func (s *DataService) DataPropertiesById(data uuid.UUIDs) (map[uuid.UUID][]Prope
 	return data_properties, nil
 }
 
-func (s *DataService) DataNotes(id uuid.UUID) ([]DataNote, error) {
+func (s *DataService) DataNotes(id lib.DataId) ([]DataNote, error) {
 	type rxTimestamp struct {
-		Id        uuid.UUID `db:"_id"`
-		Timestamp time.Time `db:"timestamp"`
+		Id        lib.DataNoteId `db:"_id"`
+		Timestamp time.Time      `db:"timestamp"`
 	}
 	type rxContent struct {
-		Id      uuid.UUID `db:"_id"`
-		Content string    `db:"content"`
+		Id      lib.DataNoteId `db:"_id"`
+		Content string         `db:"content"`
 	}
 
 	query_base :=
@@ -3721,7 +3736,7 @@ func (s *DataService) DataNotes(id uuid.UUID) ([]DataNote, error) {
 		return nil, err
 	}
 	notes := make([]DataNote, len(notes_rx))
-	note_ids := make(uuid.UUIDs, len(notes_rx))
+	note_ids := make([]lib.DataNoteId, len(notes_rx))
 	for idx, rx := range notes_rx {
 		note_ids[idx] = rx.Id
 		notes[idx].Id = rx.Id
@@ -3807,7 +3822,10 @@ func (s *DataService) DataNotes(id uuid.UUID) ([]DataNote, error) {
 }
 
 // Get user permissions for data.
-func (s *DataService) DataUserPermissions(user uuid.UUID, data uuid.UUID) ([]DataPermission, error) {
+func (s *DataService) DataUserPermissions(
+	user lib.UserId,
+	data lib.DataId,
+) ([]DataPermission, error) {
 	query :=
 		`SELECT _permission FROM data_user_permission_ 
 		WHERE _data=$1 AND _user=$2`
@@ -3828,11 +3846,11 @@ func (s *DataService) DataUserPermissions(user uuid.UUID, data uuid.UUID) ([]Dat
 // Get user permissions for each data.
 // If no permissions for a data are found, its id is excluded as a key in the return value.
 func (s *DataService) DataUserPermissionMany(
-	user uuid.UUID,
-	data uuid.UUIDs,
-) (map[uuid.UUID][]DataPermission, error) {
+	user lib.UserId,
+	data []lib.DataId,
+) (map[lib.DataId][]DataPermission, error) {
 	type permissionRx struct {
-		Data       uuid.UUID      `db:"_data"`
+		Data       lib.DataId     `db:"_data"`
 		Permission DataPermission `db:"_permission"`
 	}
 
@@ -3850,7 +3868,7 @@ func (s *DataService) DataUserPermissionMany(
 		return nil, err
 	}
 
-	permissions := make(map[uuid.UUID][]DataPermission)
+	permissions := make(map[lib.DataId][]DataPermission)
 	for _, rx := range rxs {
 		data_perms, ok := permissions[rx.Data]
 		if ok {
@@ -3866,15 +3884,15 @@ func (s *DataService) DataUserPermissionMany(
 
 type ProjectDataWithMembership struct {
 	Data              DataRx
-	MembershipCreator uuid.UUID
+	MembershipCreator lib.UserId
 	ProjectLabel      *string
 }
 
-func (s *DataService) ProjectDataAll(project uuid.UUID) ([]ProjectDataWithMembership, error) {
+func (s *DataService) ProjectDataAll(project lib.ProjectId) ([]ProjectDataWithMembership, error) {
 	type dataMembership struct {
-		Data    uuid.UUID `db:"_data"`
-		Creator uuid.UUID `db:"_creator"`
-		Label   *string   `db:"label"`
+		Data    lib.DataId `db:"_data"`
+		Creator lib.UserId `db:"_creator"`
+		Label   *string    `db:"label"`
 	}
 
 	query :=
@@ -3890,7 +3908,7 @@ func (s *DataService) ProjectDataAll(project uuid.UUID) ([]ProjectDataWithMember
 		return nil, err
 	}
 
-	data_ids := make(uuid.UUIDs, len(memberships))
+	data_ids := make([]lib.DataId, len(memberships))
 	for idx, mem := range memberships {
 		data_ids[idx] = mem.Data
 	}
@@ -3928,30 +3946,30 @@ const (
 )
 
 type DataNoteRx struct {
-	Id         uuid.UUID  `db:"_id"`
-	Data       uuid.UUID  `db:"_data"`
-	Creator    uuid.UUID  `db:"_creator"`
-	Visibility Visibility `db:"visibility"`
+	Id         lib.DataNoteId `db:"_id"`
+	Data       lib.DataId     `db:"_data"`
+	Creator    lib.UserId     `db:"_creator"`
+	Visibility Visibility     `db:"visibility"`
 }
 
 type DataNoteTimestampRx struct {
-	Id           uuid.UUID `db:"_id"`
-	DataRevision Revision  `db:"_data_revision"`
-	Creator      uuid.UUID `db:"_creator"`
-	Timestamp    time.Time `db:"timestamp"`
+	Id           lib.DataNoteId `db:"_id"`
+	DataRevision lib.RevisionId `db:"_data_revision"`
+	Creator      lib.UserId     `db:"_creator"`
+	Timestamp    time.Time      `db:"timestamp"`
 }
 
 type DataNoteContentRx struct {
-	Id           uuid.UUID `db:"_id"`
-	DataRevision Revision  `db:"_data_revision"`
-	Creator      uuid.UUID `db:"_creator"`
-	Content      string    `db:"content"`
+	Id           lib.DataNoteId `db:"_id"`
+	DataRevision lib.RevisionId `db:"_data_revision"`
+	Creator      lib.UserId     `db:"_creator"`
+	Content      string         `db:"content"`
 }
 
 type DataNote struct {
-	Id         uuid.UUID
-	Data       uuid.UUID
-	Creator    uuid.UUID
+	Id         lib.DataNoteId
+	Data       lib.DataId
+	Creator    lib.UserId
 	Visibility Visibility
 	Timestamp  time.Time
 	Content    string
@@ -3964,7 +3982,7 @@ type DataNoteCreate struct {
 }
 
 type DataCreate struct {
-	Type       uuid.UUID
+	Type       lib.DataTypeId
 	Creator    DataCreatorUser
 	Timestamp  time.Time
 	Visibility Visibility
@@ -3978,7 +3996,7 @@ type DataCreate struct {
 type DataCreateValues struct {
 	Storage DataStorage
 	Values  map[string]any
-	Sources map[uuid.UUID]DataCreateValuesSources
+	Sources map[lib.DataTypeSourceId]DataCreateValuesSources
 }
 
 type DataCreateValuesSources struct {
@@ -3991,13 +4009,13 @@ type DataCreateValuesSources struct {
 // All-or-nothing transaction.
 func (s *DataService) DataCreate(
 	data []DataCreate,
-	owner uuid.UUID,
-) (uuid.UUIDs, error) {
+	owner lib.UserId,
+) ([]lib.DataId, error) {
 	if len(data) == 0 {
-		return uuid.UUIDs{}, nil
+		return []lib.DataId{}, nil
 	}
 
-	data_type_ids := make(uuid.UUIDs, 0, len(data))
+	data_type_ids := make([]lib.DataTypeId, 0, len(data))
 	for _, datum := range data {
 		if !slices.Contains(data_type_ids, datum.Type) {
 			data_type_ids = append(data_type_ids, datum.Type)
@@ -4023,7 +4041,7 @@ func (s *DataService) DataCreate(
 	if err != nil {
 		return nil, err
 	}
-	data_ids := make(uuid.UUIDs, len(data_rids))
+	data_ids := make([]lib.DataId, len(data_rids))
 	for idx, rid := range data_rids {
 		data_ids[idx] = rid.Id
 	}
@@ -4080,7 +4098,12 @@ func (s *DataService) DataCreate(
 	return data_ids, nil
 }
 
-func (s *DataService) dataCreateValues(tx pgx.Tx, data DataCreate, id uuid.UUID, data_type DataType) error {
+func (s *DataService) dataCreateValues(
+	tx pgx.Tx,
+	data DataCreate,
+	id lib.DataId,
+	data_type DataType,
+) error {
 	switch data_type.DataStorage() {
 	case DataStorageFiles:
 		_, err := s.dataCreateValuesFiles(tx, data, id)
@@ -4096,7 +4119,7 @@ func (s *DataService) dataCreateValues(tx pgx.Tx, data DataCreate, id uuid.UUID,
 func (s *DataService) dataCreateValuesTable(
 	tx pgx.Tx,
 	data DataCreate,
-	id uuid.UUID,
+	id lib.DataId,
 	data_type DataTypeTable,
 ) error {
 	if data.Values.Storage != DataStorageTable {
@@ -4152,8 +4175,8 @@ func (s *DataService) dataCreateValuesTable(
 func (s *DataService) dataCreateValuesFiles(
 	tx pgx.Tx,
 	data DataCreate,
-	data_id uuid.UUID,
-) (uuid.UUIDs, error) {
+	data_id lib.DataId,
+) ([]lib.DataSourceId, error) {
 	if data.Values.Storage != DataStorageFiles {
 		panic("invalid data storage")
 	}
@@ -4243,7 +4266,7 @@ func (s *DataService) dataCreateValuesFiles(
 	query.WriteString(" RETURNING _id")
 
 	rows, _ := tx.Query(s.ctx, query.String(), args...)
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[lib.DataSourceId])
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -4297,7 +4320,7 @@ func (s *DataService) ValidateValuesAsSchema(schema DataSchema, values map[strin
 
 func (s *DataService) ValidateValuesAsSources(
 	sources []DataTypeFilesSourceRx,
-	values map[uuid.UUID]DataCreateValuesSources,
+	values map[lib.DataTypeSourceId]DataCreateValuesSources,
 ) error {
 	for _, src := range sources {
 		value, exists := values[src.Id]
@@ -4423,8 +4446,8 @@ func (s *DataService) dataInsert(tx pgx.Tx, data []DataCreate) ([]IdRevision, er
 
 func (s *DataService) dataCreatePermissions(
 	tx pgx.Tx,
-	data_ids uuid.UUIDs,
-	owner uuid.UUID,
+	data_ids []lib.DataId,
+	owner lib.UserId,
 ) error {
 	const argsOffset = 2
 
@@ -4432,7 +4455,9 @@ func (s *DataService) dataCreatePermissions(
 	args[0] = owner
 	args[1] = DataPermissionOwner
 	var query strings.Builder
-	query.WriteString("INSERT INTO data_user_permission_ (_data, _user, _permission) VALUES ")
+	query.WriteString(
+		"INSERT INTO data_user_permission_ (_data, _user, _permission) VALUES ",
+	)
 	for idx, id := range data_ids {
 		if idx > 0 {
 			query.WriteString(", ")
@@ -4456,14 +4481,14 @@ func (s *DataService) dataCreatePermissions(
 }
 
 type DataOriginWebClientRx struct {
-	Data   uuid.UUID
-	Origin uuid.UUID
+	Data   lib.DataId
+	Origin lib.DataOriginId
 }
 
 func (s *DataService) dataCreateCreatorUser(
 	tx pgx.Tx,
 	data []DataCreate,
-	data_ids uuid.UUIDs,
+	data_ids []lib.DataId,
 ) error {
 	const FIELDS = 3
 	const FIELDS_WEB_CLIENT = 2
@@ -4641,8 +4666,8 @@ func (s *DataService) dataCreateNotes(
 	tx pgx.Tx,
 	data []DataCreate,
 	data_rids []IdRevision,
-) ([]uuid.UUIDs, error) {
-	data_ids := make(uuid.UUIDs, len(data_rids))
+) ([][]lib.DataNoteId, error) {
+	data_ids := make([]lib.DataId, len(data_rids))
 	for idx, rid := range data_rids {
 		if slices.Contains(data_ids, rid.Id) {
 			panic("duplicate data id")
@@ -4656,14 +4681,14 @@ func (s *DataService) dataCreateNotes(
 	num_notes := 0
 	num_args_timestamp := len(data) * numFieldsRid
 	num_args_content := len(data) * numFieldsRid
-	created := make([]uuid.UUIDs, len(data))
+	created := make([][]lib.DataNoteId, len(data))
 	for idx, datum := range data {
 		notes_count := len(datum.Notes)
 		num_notes += notes_count
 		num_args_timestamp += numFieldsTimestamp * notes_count
 		num_args_content += numFieldsContent * notes_count
 
-		created[idx] = make(uuid.UUIDs, notes_count)
+		created[idx] = make([]lib.DataNoteId, notes_count)
 	}
 	if num_notes == 0 {
 		return created, nil
@@ -4723,7 +4748,7 @@ func (s *DataService) dataCreateNotes(
 
 		assigned := false
 		for ndx, note := range data[idx].Notes {
-			if created[idx][ndx] != uuid.Nil {
+			if !created[idx][ndx].IsNil() {
 				continue
 			}
 			if note.Visibility != rx.Visibility {
@@ -4837,7 +4862,7 @@ type DataRxUpdate struct {
 }
 
 // Update base fields of a data.
-func (s *DataService) dataUpdate(db dbtx, data uuid.UUID, update DataRxUpdate) error {
+func (s *DataService) dataUpdate(db dbtx, data lib.DataId, update DataRxUpdate) error {
 	query := "UPDATE data_ SET visibility=$2 WHERE _id=$1"
 	_, err := db.Exec(s.ctx, query, data, update.Visibility)
 	if err != nil {
@@ -4852,7 +4877,7 @@ func (s *DataService) dataUpdate(db dbtx, data uuid.UUID, update DataRxUpdate) e
 }
 
 // Update base fields of a data.
-func (s *DataService) DataUpdate(data uuid.UUID, update DataRxUpdate) error {
+func (s *DataService) DataUpdate(data lib.DataId, update DataRxUpdate) error {
 	return s.dataUpdate(s.db.Conn, data, update)
 }
 
@@ -4862,8 +4887,8 @@ func (s *DataService) DataUpdate(data uuid.UUID, update DataRxUpdate) error {
 // Return value of (false, true, nil) indicates the lock was already held.
 // Return value of (*, false, nil) indicates the record does not exist.
 // Return value of (*, *, err) indicates an error occured while acquiring the lock.
-func (s *DataService) DataLock(tx pgx.Tx, id uuid.UUID) (bool, bool, error) {
-	var _id uuid.UUID
+func (s *DataService) DataLock(tx pgx.Tx, id lib.DataId) (bool, bool, error) {
+	var _id lib.DataId
 	query :=
 		`SELECT _id FROM data_
 		WHERE _id=$1 FOR UPDATE NOWAIT`
@@ -4889,7 +4914,7 @@ func (s *DataService) DataLock(tx pgx.Tx, id uuid.UUID) (bool, bool, error) {
 	return true, true, nil
 }
 
-func (s *DataService) DataSetRevision(tx pgx.Tx, id uuid.UUID, revision Revision) error {
+func (s *DataService) DataSetRevision(tx pgx.Tx, id lib.DataId, revision lib.RevisionId) error {
 	query :=
 		`UPDATE data_ SET _revision=$2
 		WHERE _id=$1`
@@ -4905,20 +4930,20 @@ func (s *DataService) DataSetRevision(tx pgx.Tx, id uuid.UUID, revision Revision
 }
 
 type DataResourcesPatchResult struct {
-	Revision     Revision
-	NotesCreated uuid.UUIDs
+	Revision     lib.RevisionId
+	NotesCreated []lib.DataNoteId
 }
 
 type DataProjectMembershipPatch struct {
-	Project         uuid.UUID
+	Project         lib.ProjectId
 	Label           *string
 	IncludeChildren bool
 }
 
 // All or none update of data resources.
 func (s *DataService) DataResourcesPatch(
-	data uuid.UUID,
-	user uuid.UUID,
+	data lib.DataId,
+	user lib.UserId,
 	visibility *Visibility,
 	properties_remove []string,
 	properties_create []Property,
@@ -4964,7 +4989,7 @@ func (s *DataService) DataResourcesPatch(
 		return DataResourcesPatchResult{}, RecordLockError{}
 	}
 
-	revision := NextRevision(rx.Revision)
+	revision := lib.NextRevision(rx.Revision)
 	update_revision := false
 	properties_updated, err := s.dataPropertiesUpdate(
 		tx,
@@ -4986,7 +5011,7 @@ func (s *DataService) DataResourcesPatch(
 		return DataResourcesPatchResult{}, err
 	}
 
-	children := make(uuid.UUIDs, 0)
+	children := make([]lib.DataId, 0)
 	get_children := false
 	for _, membership := range project_memberships {
 		if membership.IncludeChildren {
@@ -5052,7 +5077,7 @@ func (s *DataService) DataResourcesPatch(
 	return result, nil
 }
 
-func (s *DataService) DataPropertiesRemove(id uuid.UUID, keys []string) error {
+func (s *DataService) DataPropertiesRemove(id lib.DataId, keys []string) error {
 	if len(keys) == 0 {
 		return nil
 	}
@@ -5071,7 +5096,7 @@ func (s *DataService) DataPropertiesRemove(id uuid.UUID, keys []string) error {
 	return nil
 }
 
-func (s *DataService) DataPropertiesCreate(id uuid.UUID, properties []Property) error {
+func (s *DataService) DataPropertiesCreate(id lib.DataId, properties []Property) error {
 	if len(properties) == 0 {
 		return nil
 	}
@@ -5129,7 +5154,10 @@ type PropertyValueUpdate struct {
 	Value any
 }
 
-func (s *DataService) DataPropertyValuesUpdate(id uuid.UUID, updates []PropertyValueUpdate) error {
+func (s *DataService) DataPropertyValuesUpdate(
+	id lib.DataId,
+	updates []PropertyValueUpdate,
+) error {
 	if len(updates) == 0 {
 		return nil
 	}
@@ -5188,8 +5216,8 @@ func (s *DataService) DataPropertyValuesUpdate(id uuid.UUID, updates []PropertyV
 // 3. Update
 func (s *DataService) dataPropertiesUpdate(
 	tx pgx.Tx,
-	data uuid.UUID,
-	revision Revision,
+	data lib.DataId,
+	revision lib.RevisionId,
 	remove []string,
 	create []Property,
 	values_update []PropertyValueUpdate,
@@ -5224,7 +5252,7 @@ func (s *DataService) dataPropertiesUpdate(
 // 2. Create
 // 3. Update
 func (s *DataService) DataPropertiesUpdate(
-	data uuid.UUID,
+	data lib.DataId,
 	remove []string,
 	create []Property,
 	update []PropertyValueUpdate,
@@ -5264,7 +5292,7 @@ func (s *DataService) DataPropertiesUpdate(
 		return RecordLockError{}
 	}
 
-	revision := NextRevision(rx.Revision)
+	revision := lib.NextRevision(rx.Revision)
 	update_revision := false
 	properties_updated, err := s.dataPropertiesUpdate(tx, data, revision, remove, create, update)
 	if err != nil {
@@ -5294,8 +5322,8 @@ func (s *DataService) DataPropertiesUpdate(
 
 func (s *DataService) dataPropertiesUpdateRemove(
 	tx pgx.Tx,
-	id uuid.UUID,
-	revision Revision,
+	id lib.DataId,
+	revision lib.RevisionId,
 	keys []string,
 ) error {
 	if len(keys) == 0 {
@@ -5338,8 +5366,8 @@ func (s *DataService) dataPropertiesUpdateRemove(
 
 func (s *DataService) dataPropertiesUpdateCreate(
 	tx pgx.Tx,
-	id uuid.UUID,
-	revision Revision,
+	id lib.DataId,
+	revision lib.RevisionId,
 	properties []Property,
 ) error {
 	if len(properties) == 0 {
@@ -5399,8 +5427,8 @@ func (s *DataService) dataPropertiesUpdateCreate(
 
 func (s *DataService) dataPropertiesUpdateValues(
 	tx pgx.Tx,
-	id uuid.UUID,
-	revision Revision,
+	id lib.DataId,
+	revision lib.RevisionId,
 	updates []PropertyValueUpdate,
 ) error {
 	if len(updates) == 0 {
@@ -5460,12 +5488,12 @@ func (s *DataService) dataPropertiesUpdateValues(
 // All or nothing
 func (s *DataService) dataNotesCreate(
 	db dbtx,
-	data uuid.UUID,
-	creator uuid.UUID,
+	data lib.DataId,
+	creator lib.UserId,
 	notes []DataNoteCreate,
-) (uuid.UUIDs, error) {
+) ([]lib.DataNoteId, error) {
 	if len(notes) == 0 {
-		return uuid.UUIDs{}, nil
+		return []lib.DataNoteId{}, nil
 	}
 
 	const argsOffset = 2
@@ -5499,7 +5527,7 @@ func (s *DataService) dataNotesCreate(
 	query.WriteString(" RETURNING _id")
 
 	rows, _ := db.Query(s.ctx, query.String(), args...)
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[lib.DataNoteId])
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -5512,11 +5540,15 @@ func (s *DataService) dataNotesCreate(
 }
 
 // All or nothing
-func (s *DataService) DataNotesCreate(data uuid.UUID, creator uuid.UUID, notes []DataNoteCreate) (uuid.UUIDs, error) {
+func (s *DataService) DataNotesCreate(
+	data lib.DataId,
+	creator lib.UserId,
+	notes []DataNoteCreate,
+) ([]lib.DataNoteId, error) {
 	return s.dataNotesCreate(s.db.Conn, data, creator, notes)
 }
 
-func (s *DataService) OrphanedDataOfUser(user uuid.UUID) ([]DataRx, error) {
+func (s *DataService) OrphanedDataOfUser(user lib.UserId) ([]DataRx, error) {
 	query :=
 		`SELECT 
 			d._id as _id, 
@@ -5556,20 +5588,20 @@ func (s *DataService) OrphanedDataOfUser(user uuid.UUID) ([]DataRx, error) {
 
 type DataProjectResources struct {
 	Project           Project
-	MembershipCreator uuid.UUID
+	MembershipCreator lib.UserId
 	Label             *string
 	Tags              []string
 	Properties        []Property
 	Notes             []ProjectDataNote
 }
 
-func (s *DataService) DataProjectsResources(data uuid.UUID) ([]DataProjectResources, error) {
+func (s *DataService) DataProjectsResources(data lib.DataId) ([]DataProjectResources, error) {
 	memberships, err := s.DataProjectMemberships(data)
 	if err != nil {
 		return nil, err
 	}
 
-	project_ids := make(uuid.UUIDs, len(memberships))
+	project_ids := make([]lib.ProjectId, len(memberships))
 	for idx, membership := range memberships {
 		project_ids[idx] = membership.Project
 	}
@@ -5635,9 +5667,9 @@ func (s *DataService) DataProjectsResources(data uuid.UUID) ([]DataProjectResour
 }
 
 type DataCreatorTransformInfo struct {
-	Id          uuid.UUID `db:"_id"`
-	Label       string    `db:"label"`
-	Description string    `db:"description"`
+	Id          lib.DataTypeTransformId `db:"_id"`
+	Label       string                  `db:"label"`
+	Description string                  `db:"description"`
 }
 
 func (t DataCreatorTransformInfo) Type() DataCreatorType {
@@ -5654,7 +5686,7 @@ func (t DataCreatorUserInfo) Type() DataCreatorType {
 }
 
 // Returns `DataCreatorTransformInfo` or `DataCreatorUserInfo`.
-func (s *DataService) DataCreator(data uuid.UUID) (DataCreator, error) {
+func (s *DataService) DataCreator(data lib.DataId) (DataCreator, error) {
 	var creator_type DataCreatorType
 	query := "SELECT _creator_type FROM data_ WHERE _id=$1"
 	err := s.db.Conn.QueryRow(s.ctx, query, data).Scan(&creator_type)
@@ -5684,8 +5716,8 @@ func (s *DataService) DataCreator(data uuid.UUID) (DataCreator, error) {
 		}
 		return creator, nil
 	case DataCreatorTypeUser:
-		var user_id uuid.UUID
-		var origin_id uuid.UUID
+		var user_id lib.UserId
+		var origin_id lib.DataOriginId
 		query = "SELECT _creator, _origin FROM data_creator_user_ WHERE _data=$1"
 		err := s.db.Conn.QueryRow(s.ctx, query, data).Scan(&user_id, &origin_id)
 		if err != nil {
@@ -5736,12 +5768,12 @@ type DataCreatorRxs struct {
 	Transforms []DataCreatorTransformRx
 }
 
-func (s *DataService) DataCreators(data uuid.UUIDs) (DataCreatorRxs, error) {
+func (s *DataService) DataCreators(data []lib.DataId) (DataCreatorRxs, error) {
 	type userCreator struct {
-		Data            uuid.UUID `db:"_data"`
-		Creator         uuid.UUID `db:"_creator"`
-		Origin          uuid.UUID `db:"_origin"`
-		OriginWebClient uuid.UUID `db:"_origin_webclient"`
+		Data            lib.DataId       `db:"_data"`
+		Creator         lib.UserId       `db:"_creator"`
+		Origin          lib.DataOriginId `db:"_origin"`
+		OriginWebClient lib.DataOriginId `db:"_origin_webclient"`
 	}
 	query_user :=
 		`SELECT c._data as _data, c._creator as _creator, c._origin as _origin, w._origin as _origin_webclient
@@ -5761,10 +5793,10 @@ func (s *DataService) DataCreators(data uuid.UUIDs) (DataCreatorRxs, error) {
 	creator_users := make([]DataCreatorUserWithId, len(creator_users_rxs))
 	for idx, rx := range creator_users_rxs {
 		origin_type := UserOriginTypeFromId(rx.Origin, s.app_ctx.OriginWebClient)
-		var origin uuid.UUID
+		var origin lib.DataOriginId
 		switch origin_type {
 		case UserOriginDirect:
-			if rx.OriginWebClient != uuid.Nil {
+			if !rx.OriginWebClient.IsNil() {
 				panic("user created data has multiple origins")
 			}
 			origin = rx.Origin
@@ -5801,10 +5833,10 @@ func (s *DataService) DataCreators(data uuid.UUIDs) (DataCreatorRxs, error) {
 }
 
 type DataProjectMembershipRx struct {
-	Project uuid.UUID `db:"_project"`
-	Data    uuid.UUID `db:"_data"`
-	Creator uuid.UUID `db:"_creator"`
-	Label   *string   `db:"label"`
+	Project lib.ProjectId `db:"_project"`
+	Data    lib.DataId    `db:"_data"`
+	Creator lib.UserId    `db:"_creator"`
+	Label   *string       `db:"label"`
 }
 
 // NB: Uses service context.
@@ -5856,13 +5888,13 @@ func (s *DataService) DataProjectMembershipCreateMany(tx dbtx, memberships []Dat
 }
 
 type DataProjectMembership struct {
-	Project uuid.UUID `db:"_project"`
-	Creator uuid.UUID `db:"_creator"`
-	Label   *string   `db:"label"`
+	Project lib.ProjectId `db:"_project"`
+	Creator lib.UserId    `db:"_creator"`
+	Label   *string       `db:"label"`
 }
 
 // Get the project memberships for a single data.
-func (s *DataService) DataProjectMemberships(data uuid.UUID) ([]DataProjectMembership, error) {
+func (s *DataService) DataProjectMemberships(data lib.DataId) ([]DataProjectMembership, error) {
 	query :=
 		`SELECT _project, _creator, label FROM project_data_membership_
 		WHERE _data=$1`
@@ -5880,7 +5912,9 @@ func (s *DataService) DataProjectMemberships(data uuid.UUID) ([]DataProjectMembe
 }
 
 // Get the project memberships for multiple data.
-func (s *DataService) DataProjectMembershipsMany(data uuid.UUIDs) ([]ProjectDataMembershipRx, error) {
+func (s *DataService) DataProjectMembershipsMany(
+	data []lib.DataId,
+) ([]ProjectDataMembershipRx, error) {
 	query :=
 		`SELECT _project, _data, _creator, label FROM project_data_membership_
 		WHERE _data=ANY($1)`
@@ -5897,7 +5931,7 @@ func (s *DataService) DataProjectMembershipsMany(data uuid.UUIDs) ([]ProjectData
 	return rxs, nil
 }
 
-func (s *DataService) dataProjects(projects uuid.UUIDs) ([]Project, error) {
+func (s *DataService) dataProjects(projects []lib.ProjectId) ([]Project, error) {
 	query :=
 		`SELECT _id, _creator, label, description, visibility
 		FROM project_ WHERE _id=ANY($1)`
@@ -5915,14 +5949,14 @@ func (s *DataService) dataProjects(projects uuid.UUIDs) ([]Project, error) {
 }
 
 type projectTags struct {
-	Project uuid.UUID
+	Project lib.ProjectId
 	Tags    []string
 }
 
-func (s *DataService) dataProjectTags(data uuid.UUID) ([]projectTags, error) {
+func (s *DataService) dataProjectTags(data lib.DataId) ([]projectTags, error) {
 	type rx struct {
-		Project uuid.UUID `db:"_project"`
-		Tag     string    `db:"_tag"`
+		Project lib.ProjectId `db:"_project"`
+		Tag     string        `db:"_tag"`
 	}
 
 	query := "SELECT _project, _tag FROM project_data_tag_ WHERE _data=$1"
@@ -5952,23 +5986,23 @@ func (s *DataService) dataProjectTags(data uuid.UUID) ([]projectTags, error) {
 }
 
 type ProjectDataNote struct {
-	Id         uuid.UUID  `db:"_id"`
-	Project    uuid.UUID  `db:"_project"`
-	Data       uuid.UUID  `db:"_data"`
-	Creator    uuid.UUID  `db:"_creator"`
-	Timestamp  time.Time  `db:"timestamp"`
-	Visibility Visibility `db:"visibility"`
-	Content    string     `db:"content"`
+	Id         lib.DataNoteId `db:"_id"`
+	Project    lib.ProjectId  `db:"_project"`
+	Data       lib.DataId     `db:"_data"`
+	Creator    lib.UserId     `db:"_creator"`
+	Timestamp  time.Time      `db:"timestamp"`
+	Visibility Visibility     `db:"visibility"`
+	Content    string         `db:"content"`
 }
 
 // Return ids of all data the given user `read` or `ownership` permissions on.
-func (s *DataService) UserDataAllRead(user uuid.UUID) (uuid.UUIDs, error) {
+func (s *DataService) UserDataAllRead(user lib.UserId) ([]lib.DataId, error) {
 	query :=
 		`SELECT d._id FROM data_ as d 
 		JOIN data_user_permission_ as p ON d._id=p._data
 		WHERE p._user=$1 AND (_permission='read' OR _permission='owner')`
 	rows, _ := s.db.Conn.Query(s.ctx, query, user)
-	data, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	data, err := pgx.CollectRows(rows, pgx.RowTo[lib.DataId])
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -5981,14 +6015,14 @@ func (s *DataService) UserDataAllRead(user uuid.UUID) (uuid.UUIDs, error) {
 }
 
 type DataStats struct {
-	DataTypeRecordCount map[uuid.UUID]int
+	DataTypeRecordCount map[lib.DataTypeId]int
 	DataTypes           []DataType
 }
 
-func (s *DataService) DataStats(user uuid.UUID) (DataStats, error) {
+func (s *DataService) DataStats(user lib.UserId) (DataStats, error) {
 	type dataTypeCountsRx struct {
-		Type  uuid.UUID `db:"_type"`
-		Count int       `db:"count"`
+		Type  lib.DataTypeId `db:"_type"`
+		Count int            `db:"count"`
 	}
 
 	query :=
@@ -6006,12 +6040,12 @@ func (s *DataService) DataStats(user uuid.UUID) (DataStats, error) {
 		).Error("could not get data type record counts")
 		return DataStats{}, err
 	}
-	data_type_counts := make(map[uuid.UUID]int)
+	data_type_counts := make(map[lib.DataTypeId]int)
 	for _, rx := range data_type_counts_rxs {
 		data_type_counts[rx.Type] = rx.Count
 	}
 
-	data_type_ids := make([]uuid.UUID, 0, len(data_type_counts))
+	data_type_ids := make([]lib.DataTypeId, 0, len(data_type_counts))
 	for dtype_id := range data_type_counts {
 		data_type_ids = append(data_type_ids, dtype_id)
 	}
@@ -6045,11 +6079,11 @@ func (c OrderClause) ToString() string {
 }
 
 func (s *DataService) DataScan(
-	user uuid.UUID,
+	user lib.UserId,
 	limit int,
 	offset int,
 	orderby []OrderClause,
-) (uuid.UUIDs, error) {
+) ([]lib.DataId, error) {
 	var query strings.Builder
 	args := []any{user, limit, offset}
 
@@ -6086,7 +6120,7 @@ func (s *DataService) DataScan(
 	query.WriteString(" LIMIT $2 OFFSET $3")
 
 	rows, _ := s.db.Conn.Query(s.ctx, query.String(), args...)
-	data, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	data, err := pgx.CollectRows(rows, pgx.RowTo[lib.DataId])
 	if err != nil {
 		s.logger.With(
 			"error", err,

@@ -18,11 +18,11 @@ import (
 	"strconv"
 	"strings"
 	"syredb/database"
+	"syredb/lib"
 	"syredb/query"
 	"syredb/service"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 )
 
@@ -83,7 +83,7 @@ func (h *DataHandler) DataTypeCreateInternal(c *echo.Context) error {
 	type dataTypeCreateInternal struct {
 		Label       string
 		Description string
-		Schema      uuid.UUID
+		Schema      lib.DataSchemaId
 	}
 
 	user_id := userId(c)
@@ -142,7 +142,7 @@ func (h *DataHandler) DataTypeCreateInternal(c *echo.Context) error {
 		})
 	}
 
-	res := ResourceCreated{Id: id}
+	res := ResourceCreated[lib.DataTypeId]{Id: id}
 	loc := url.URL{Path: "/api/data-type"}
 	loc.RawQuery = res.ToUrlQuery().Encode()
 	c.Response().Header().Set(echo.HeaderLocation, loc.String())
@@ -214,7 +214,7 @@ func (h *DataHandler) DataTypeCreateExternal(c *echo.Context) error {
 		})
 	}
 
-	res := ResourceCreated{Id: id}
+	res := ResourceCreated[lib.DataTypeId]{Id: id}
 	loc := url.URL{Path: "/api/data-type"}
 	loc.RawQuery = res.ToUrlQuery().Encode()
 	c.Response().Header().Set(echo.HeaderLocation, loc.String())
@@ -223,7 +223,7 @@ func (h *DataHandler) DataTypeCreateExternal(c *echo.Context) error {
 
 func (h *DataHandler) DataType(c *echo.Context) error {
 	user_id := userId(c)
-	data_type_id, err := uuid.Parse(c.QueryParam("id"))
+	data_type_id, err := lib.ParseId[lib.DataTypeId](c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -296,7 +296,7 @@ func (h *DataHandler) DataTypeUpdate(c *echo.Context) error {
 
 func (h *DataHandler) DataTypeResources(c *echo.Context) error {
 	user_id := userId(c)
-	data_type_id, err := uuid.Parse(c.QueryParam("id"))
+	data_type_id, err := lib.ParseId[lib.DataTypeId](c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -427,7 +427,7 @@ func (h *DataHandler) DataSchemaCreate(c *echo.Context) error {
 		})
 	}
 
-	res := ResourceCreated{Id: id}
+	res := ResourceCreated[lib.DataSchemaId]{Id: id}
 	loc := url.URL{Path: "/api/data-schema"}
 	loc.RawQuery = res.ToUrlQuery().Encode()
 	c.Response().Header().Set(echo.HeaderLocation, loc.String())
@@ -436,7 +436,7 @@ func (h *DataHandler) DataSchemaCreate(c *echo.Context) error {
 
 func (h *DataHandler) DataSchema(c *echo.Context) error {
 	user_id := userId(c)
-	data_schema_id, err := uuid.Parse(c.QueryParam("id"))
+	data_schema_id, err := lib.ParseId[lib.DataSchemaId](c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -506,7 +506,7 @@ func (h *DataHandler) DataSchemaUpdate(c *echo.Context) error {
 
 func (h *DataHandler) DownloadDataValuesSingle(c *echo.Context) error {
 	user_id := userId(c)
-	data_id, err := uuid.Parse(c.QueryParam("id"))
+	data_id, err := lib.ParseId[lib.DataId](c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -520,10 +520,10 @@ func (h *DataHandler) DownloadDataValuesSingle(c *echo.Context) error {
 			Payload:   nil,
 		})
 	}
-	var project_id uuid.UUID
+	var project_id lib.ProjectId
 	project_id_str := c.QueryParam("project")
 	if project_id_str != "" {
-		project_id, err = uuid.Parse(project_id_str)
+		project_id, err = lib.ParseId[lib.ProjectId](project_id_str)
 		if err != nil {
 			c.Logger().With(
 				"error", err,
@@ -647,12 +647,12 @@ func (h *DataHandler) DownloadDataValuesSingle(c *echo.Context) error {
 // If project_id is nil, project info is not included in the file name.
 func (h *DataHandler) downloadDataValuesInternalFilename(
 	logger *slog.Logger,
-	project_id uuid.UUID,
-	data_id uuid.UUID,
+	project_id lib.ProjectId,
+	data_id lib.DataId,
 	data_type_label string,
 	timestamp time.Time,
 ) string {
-	if project_id == uuid.Nil {
+	if project_id.IsNil() {
 		if data_type_label != "" {
 			return fmt.Sprintf(
 				"%s.%s.csv",
@@ -715,7 +715,7 @@ func (h *DataHandler) downloadDataValuesInternalFilename(
 
 func (h *DataHandler) downloadDataValuesSingleInternal(
 	c *echo.Context,
-	data_id uuid.UUID,
+	data_id lib.DataId,
 	filename string,
 	fields []service.SchemaFieldValues,
 ) error {
@@ -753,8 +753,8 @@ func (h *DataHandler) downloadDataValuesSingleInternal(
 
 func (h *DataHandler) downloadDataValuesSingleExternal(
 	c *echo.Context,
-	project_id uuid.UUID,
-	data_id uuid.UUID,
+	project_id lib.ProjectId,
+	data_id lib.DataId,
 	values []service.DataSource,
 	data_type_label string,
 	timestamp time.Time,
@@ -767,7 +767,7 @@ func (h *DataHandler) downloadDataValuesSingleExternal(
 
 	var project *service.Project
 	var membership *service.ProjectDataMembershipRx
-	if project_id != uuid.Nil {
+	if !project_id.IsNil() {
 		project_rx, project_valid, err := h.project_service.ProjectById(project_id)
 		if err != nil {
 			c.Logger().With(
@@ -1067,7 +1067,7 @@ func downloadDataValuesExternalIndividualFilename(
 
 func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 	user_id := userId(c)
-	project_id, err := uuid.Parse(c.QueryParam("project"))
+	project_id, err := lib.ParseId[lib.ProjectId](c.QueryParam("project"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -1121,7 +1121,7 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 			Payload:   nil,
 		})
 	}
-	data_ids := make(uuid.UUIDs, len(data))
+	data_ids := make([]lib.DataId, len(data))
 	for idx, d := range data {
 		data_ids[idx] = d.Data.Id
 	}
@@ -1170,7 +1170,7 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 		}
 	}
 
-	filtered_ids := make(uuid.UUIDs, len(filtered))
+	filtered_ids := make([]lib.DataId, len(filtered))
 	for idx, d := range filtered {
 		filtered_ids[idx] = d.Data.Id
 	}
@@ -1188,7 +1188,7 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 			Payload:   nil,
 		})
 	}
-	data_type_ids := make(uuid.UUIDs, 0, len(filtered))
+	data_type_ids := make([]lib.DataTypeId, 0, len(filtered))
 	for _, d := range filtered {
 		if !slices.Contains(data_type_ids, d.Data.Type) {
 			data_type_ids = append(data_type_ids, d.Data.Type)
@@ -1528,8 +1528,8 @@ func (h *DataHandler) DownloadProjectDataValuesAll(c *echo.Context) error {
 
 func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 	type payloadInfo struct {
-		Project uuid.UUID  `json:"project"`
-		Data    uuid.UUIDs `json:"data"`
+		Project lib.ProjectId `json:"project"`
+		Data    []lib.DataId  `json:"data"`
 	}
 
 	const err_msg = "Could not get data"
@@ -1578,7 +1578,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 		})
 	}
 
-	insufficientPermission := make(uuid.UUIDs, 0, len(data))
+	insufficientPermission := make([]lib.DataId, 0, len(data))
 	for _, d := range data {
 		if d.Visibility == service.VisibilityPublic {
 			continue
@@ -1633,7 +1633,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 			Payload:   nil,
 		})
 	}
-	data_type_ids := make(uuid.UUIDs, 0, len(payload.Data))
+	data_type_ids := make([]lib.DataTypeId, 0, len(payload.Data))
 	for _, d := range data {
 		if !slices.Contains(data_type_ids, d.Type) {
 			data_type_ids = append(data_type_ids, d.Type)
@@ -1710,7 +1710,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 
 	project_label := ""
 	var project_memberships []service.ProjectDataMembershipRx
-	if payload.Project != uuid.Nil {
+	if !payload.Project.IsNil() {
 		project, project_valid, err := h.project_service.ProjectById(payload.Project)
 		if err != nil {
 			c.Logger().With(
@@ -2031,7 +2031,7 @@ func (h *DataHandler) DownloadDataValues(c *echo.Context) error {
 
 func (h *DataHandler) DownloadDataSource(c *echo.Context) error {
 	user_id := userId(c)
-	data_id, err := uuid.Parse(c.QueryParam("data"))
+	data_id, err := lib.ParseId[lib.DataId](c.QueryParam("data"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -2089,10 +2089,10 @@ func (h *DataHandler) DownloadDataSource(c *echo.Context) error {
 		index = index_val
 	}
 
-	var project_id uuid.UUID
+	var project_id lib.ProjectId
 	project_id_str := c.QueryParam("project")
 	if project_id_str != "" {
-		project_id, err = uuid.Parse(project_id_str)
+		project_id, err = lib.ParseId[lib.ProjectId](project_id_str)
 		if err != nil {
 			c.Logger().With(
 				"error", err,
@@ -2188,7 +2188,7 @@ func (h *DataHandler) DownloadDataSource(c *echo.Context) error {
 
 	var project *service.Project
 	var membership *service.ProjectDataMembershipRx
-	if project_id != uuid.Nil {
+	if !project_id.IsNil() {
 		project_rx, project_valid, err := h.project_service.ProjectById(project_id)
 		if err != nil {
 			c.Logger().With(
@@ -2575,15 +2575,15 @@ func downloadDataSourceMultipleArchiveName(
 // If multiple cardinality it is `[]string`
 // with each string being the name of the file.
 type DataIngest struct {
-	Type       uuid.UUID
-	Creator    uuid.UUID
-	Origin     uuid.UUID
+	Type       lib.DataTypeId
+	Creator    lib.UserId
+	Origin     lib.DataOriginId
 	Timestamp  time.Time
 	Visibility service.Visibility
 	Properties []service.Property
 	Notes      []service.DataNoteCreate
 	Values     map[string]any
-	Sources    map[uuid.UUID]any
+	Sources    map[lib.DataTypeSourceId]any
 }
 
 type DataIngestSourceInfo struct {
@@ -2621,10 +2621,10 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 		return c.NoContent(http.StatusForbidden)
 	}
 
-	project_id := uuid.Nil
+	project_id := lib.ProjectId{}
 	project_id_str := c.QueryParam("project")
 	if project_id_str != "" {
-		project_id, err = uuid.Parse(project_id_str)
+		project_id, err = lib.ParseId[lib.ProjectId](project_id_str)
 		if err != nil {
 			c.Logger().With(
 				"error", err,
@@ -2681,7 +2681,7 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 	}
 
 	var project_labels []string
-	if project_id != uuid.Nil {
+	if !project_id.IsNil() {
 		err = json.Unmarshal([]byte(c.FormValue("project_labels")), &project_labels)
 		if err != nil {
 			c.Logger().With(
@@ -2710,7 +2710,7 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 		}
 	}
 
-	data_type_ids := make(uuid.UUIDs, 0, len(info))
+	data_type_ids := make([]lib.DataTypeId, 0, len(info))
 	for _, datum := range info {
 		if !slices.Contains(data_type_ids, datum.Type) {
 			data_type_ids = append(data_type_ids, datum.Type)
@@ -2775,7 +2775,7 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 		})
 	}
 
-	source_info := make([]map[uuid.UUID]DataIngestSourceInfo, len(info))
+	source_info := make([]map[lib.DataTypeSourceId]DataIngestSourceInfo, len(info))
 	data := make([]service.DataCreate, len(info))
 	for idx, datum := range info {
 		data[idx].Type = datum.Type
@@ -2799,8 +2799,8 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 			}
 		case service.DataStorageFiles:
 			dtype := data_type.(service.DataTypeFiles)
-			data_source_info := make(map[uuid.UUID]DataIngestSourceInfo)
-			data_sources := make(map[uuid.UUID]service.DataCreateValuesSources, len(datum.Sources))
+			data_source_info := make(map[lib.DataTypeSourceId]DataIngestSourceInfo)
+			data_sources := make(map[lib.DataTypeSourceId]service.DataCreateValuesSources, len(datum.Sources))
 			for source_id, field := range datum.Sources {
 				source_idx := slices.IndexFunc(dtype.Sources, func(s service.DataTypeFilesSourceRx) bool {
 					return s.Id == source_id
@@ -2927,7 +2927,7 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 		}
 	}
 
-	schema_ids := make(uuid.UUIDs, 0, len(data_types))
+	schema_ids := make([]lib.DataSchemaId, 0, len(data_types))
 	for _, dtype := range data_types {
 		if dtype.DataStorage() == service.DataStorageTable {
 			dt := dtype.(service.DataTypeTable)
@@ -3061,7 +3061,7 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 		})
 	}
 
-	if project_id != uuid.Nil {
+	if !project_id.IsNil() {
 		memberships := make([]service.ProjectDataMembershipRx, len(data_ids))
 		for idx, data_id := range data_ids {
 			var label *string
@@ -3091,14 +3091,14 @@ func (h *DataHandler) DataIngest(c *echo.Context) error {
 		}
 	}
 
-	return c.JSON(http.StatusCreated, ResourceCreatedMultiple{Ids: data_ids})
+	return c.JSON(http.StatusCreated, ResourceCreatedMultiple[lib.DataId]{Ids: data_ids})
 }
 
 type OrphanedDataResources struct {
 	Data       []service.DataRx
 	Creators   service.DataCreatorRxs
 	DataTypes  []service.DataType
-	Children   map[uuid.UUID]uuid.UUIDs
+	Children   map[lib.DataId][]lib.DataId
 	Origins    []service.DataOriginRx
 	Users      []service.User
 	Transforms []service.DataTypeTransformRx
@@ -3122,8 +3122,8 @@ func (h *DataHandler) OrphanedData(c *echo.Context) error {
 		})
 	}
 
-	ids_data_roots := make(uuid.UUIDs, len(data))
-	ids_data_type := make(uuid.UUIDs, 0)
+	ids_data_roots := make([]lib.DataId, len(data))
+	ids_data_type := make([]lib.DataTypeId, 0)
 	for idx, rx := range data {
 		ids_data_roots[idx] = rx.Id
 		if !slices.Contains(ids_data_type, rx.Type) {
@@ -3159,7 +3159,7 @@ func (h *DataHandler) OrphanedData(c *echo.Context) error {
 		})
 	}
 
-	ids_data_all := make(uuid.UUIDs, len(ids_data_roots))
+	ids_data_all := make([]lib.DataId, len(ids_data_roots))
 	copy(ids_data_all, ids_data_roots)
 	for _, p_children := range children {
 		for _, child := range p_children {
@@ -3183,8 +3183,8 @@ func (h *DataHandler) OrphanedData(c *echo.Context) error {
 		})
 	}
 
-	var ids_user uuid.UUIDs
-	var ids_origin uuid.UUIDs
+	var ids_user []lib.UserId
+	var ids_origin []lib.DataOriginId
 	for _, creator := range creators.Users {
 		if !slices.Contains(ids_user, creator.Creator) {
 			ids_user = append(ids_user, creator.Creator)
@@ -3200,7 +3200,7 @@ func (h *DataHandler) OrphanedData(c *echo.Context) error {
 		}
 	}
 
-	var ids_tranforms uuid.UUIDs
+	var ids_tranforms []lib.DataTypeTransformId
 	for _, creator := range creators.Transforms {
 		if !slices.Contains(ids_tranforms, creator.Creator) {
 			ids_tranforms = append(ids_tranforms, creator.Creator)
@@ -3257,7 +3257,7 @@ func (h *DataHandler) Data(c *echo.Context) error {
 	const err_msg = "Could not get data"
 
 	data_str := c.QueryParam("id")
-	data_id, err := uuid.Parse(data_str)
+	data_id, err := lib.ParseId[lib.DataId](data_str)
 	if err != nil {
 		c.Logger().With(
 			"user", user,
@@ -3434,7 +3434,7 @@ func (h *DataHandler) Data(c *echo.Context) error {
 		})
 	}
 	if !user_is_db_owner {
-		project_permission_ids := make(uuid.UUIDs, 0, len(project_resources))
+		project_permission_ids := make([]lib.ProjectId, 0, len(project_resources))
 		for _, project := range project_resources {
 			if project.Project.Visibility != service.VisibilityPublic {
 				project_permission_ids = append(project_permission_ids, project.Project.Id)
@@ -3467,7 +3467,7 @@ func (h *DataHandler) Data(c *echo.Context) error {
 		project_resources = filtered
 	}
 
-	user_ids := uuid.UUIDs{}
+	user_ids := []lib.UserId{}
 	for _, note := range notes {
 		user_ids = append(user_ids, note.Creator)
 	}
@@ -3516,7 +3516,7 @@ func (h *DataHandler) Data(c *echo.Context) error {
 }
 
 type DataUpdate struct {
-	Id         uuid.UUID
+	Id         lib.DataId
 	Visibility service.Visibility
 }
 
@@ -3592,7 +3592,7 @@ type DataUpdateProperties struct {
 }
 
 type DataResourcesPatch struct {
-	Id                 uuid.UUID
+	Id                 lib.DataId
 	Visibility         *service.Visibility
 	Properties         *DataUpdateProperties
 	Notes              []service.DataNoteCreate
@@ -3737,7 +3737,7 @@ func (h *DataHandler) DataResourcesPatch(c *echo.Context) error {
 }
 
 type DataPropertiesUpdate struct {
-	Id           uuid.UUID
+	Id           lib.DataId
 	Remove       []string
 	Create       []service.Property
 	ValuesUpdate []service.PropertyValueUpdate
@@ -3816,7 +3816,11 @@ func (h *DataHandler) DataPropertiesUpdate(c *echo.Context) error {
 // Validates property updates by
 // 1. Duplicate keys are not present in creation.
 // 2. Update values are compatible with the property's data type.
-func (h *DataHandler) validatePropertiesUpdate(c *echo.Context, data_id uuid.UUID, update DataUpdateProperties) error {
+func (h *DataHandler) validatePropertiesUpdate(
+	c *echo.Context,
+	data_id lib.DataId,
+	update DataUpdateProperties,
+) error {
 	const msgErr = "Could not update data properties"
 	for _, property := range update.Create {
 		err := validatePropertyValueAsType(property.Type, property.Value)
@@ -3945,7 +3949,7 @@ func validatePropertyValueAsType(ptype service.PropertyType, value any) error {
 }
 
 type DataNotesCreate struct {
-	Id    uuid.UUID
+	Id    lib.DataId
 	Notes []service.DataNoteCreate
 }
 
@@ -4008,7 +4012,7 @@ func (h *DataHandler) DataNotesCreate(c *echo.Context) error {
 		})
 	}
 
-	return c.JSON(http.StatusCreated, ResourceCreatedMultiple{Ids: ids})
+	return c.JSON(http.StatusCreated, ResourceCreatedMultiple[lib.DataNoteId]{Ids: ids})
 }
 
 type RecentDataResources struct {
@@ -4060,9 +4064,9 @@ func (h *DataHandler) DataRecent(c *echo.Context) error {
 		})
 	}
 
-	var origin_ids uuid.UUIDs
-	var type_ids uuid.UUIDs
-	var user_ids uuid.UUIDs
+	var origin_ids []lib.DataOriginId
+	var type_ids []lib.DataTypeId
+	var user_ids []lib.UserId
 	for _, datum := range data {
 		switch datum.Creator.Type() {
 		case service.DataCreatorTypeUser:
@@ -4131,7 +4135,7 @@ func (h *DataHandler) DataRecent(c *echo.Context) error {
 		})
 	}
 
-	data_ids := make(uuid.UUIDs, len(data))
+	data_ids := make([]lib.DataId, len(data))
 	for idx, datum := range data {
 		data_ids[idx] = datum.Id
 	}
@@ -4149,7 +4153,7 @@ func (h *DataHandler) DataRecent(c *echo.Context) error {
 		})
 	}
 
-	var data_project_ids uuid.UUIDs
+	var data_project_ids []lib.ProjectId
 	for _, rx := range project_data_memberships {
 		data_project_ids = append(data_project_ids, rx.Project)
 	}
@@ -4169,7 +4173,7 @@ func (h *DataHandler) DataRecent(c *echo.Context) error {
 		})
 	}
 
-	user_project_ids := make(uuid.UUIDs, len(data_project_ids))
+	user_project_ids := make([]lib.ProjectId, len(data_project_ids))
 	for prj, perms := range prj_permissions {
 		if slices.Contains(user_project_ids, prj) {
 			continue
@@ -4228,10 +4232,10 @@ func (h *DataHandler) DataOrigins(c *echo.Context) error {
 }
 
 type DataOriginCreate struct {
-	Label       string     `json:"label"`
-	Description string     `json:"description"`
-	Active      bool       `json:"active"`
-	DataTypes   uuid.UUIDs `json:"dataTypes"`
+	Label       string           `json:"label"`
+	Description string           `json:"description"`
+	Active      bool             `json:"active"`
+	DataTypes   []lib.DataTypeId `json:"dataTypes"`
 }
 
 func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
@@ -4298,7 +4302,7 @@ func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
 		})
 	}
 
-	res := ResourceCreated{Id: id}
+	res := ResourceCreated[lib.DataOriginId]{Id: id}
 	loc := url.URL{Path: "/api/data-origin"}
 	loc.RawQuery = res.ToUrlQuery().Encode()
 	c.Response().Header().Set(echo.HeaderLocation, loc.String())
@@ -4307,7 +4311,7 @@ func (h *DataHandler) DataOriginCreate(c *echo.Context) error {
 
 func (h *DataHandler) DataOrigin(c *echo.Context) error {
 	user_id := userId(c)
-	origin_id, err := uuid.Parse(c.QueryParam("id"))
+	origin_id, err := lib.ParseId[lib.DataOriginId](c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -4418,7 +4422,7 @@ func (h *DataHandler) DataValues(c *echo.Context) error {
 			Payload:   nil,
 		})
 	}
-	data_id, err := uuid.Parse(data_id_str)
+	data_id, err := lib.ParseId[lib.DataId](data_id_str)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -4506,7 +4510,7 @@ func (h *DataHandler) DataValuesPreview(c *echo.Context) error {
 			Payload:   nil,
 		})
 	}
-	data_id, err := uuid.Parse(data_id_str)
+	data_id, err := lib.ParseId[lib.DataId](data_id_str)
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -4818,7 +4822,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		})
 	}
 
-	var data_ids uuid.UUIDs
+	var data_ids []lib.DataId
 	if req.Query == nil {
 		data_ids, err = h.data_service.DataScan(user_id, req.Limit, req.Offset, req.OrderBy)
 		if err != nil {
@@ -4916,7 +4920,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		}
 	}
 
-	data_type_ids := uuid.UUIDs{}
+	data_type_ids := []lib.DataTypeId{}
 	for _, d := range data {
 		if !slices.Contains(data_type_ids, d.Type) {
 			data_type_ids = append(data_type_ids, d.Type)
@@ -4949,9 +4953,9 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 			Payload:   nil,
 		})
 	}
-	user_ids := make(uuid.UUIDs, 0)
+	user_ids := make([]lib.UserId, 0)
 	creator_transform_ids := make([]service.DataTypeTransformCmdId, 0)
-	data_origin_ids := make(uuid.UUIDs, 0)
+	data_origin_ids := make([]lib.DataOriginId, 0)
 	for _, creator := range data_creators.Users {
 		idx := slices.IndexFunc(data_rows, func(rx DataScanRecord) bool {
 			return rx.Data.Id == creator.Data
@@ -5023,7 +5027,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 			Payload:   nil,
 		})
 	}
-	project_ids := make(uuid.UUIDs, 0)
+	project_ids := make([]lib.ProjectId, 0)
 	for _, membership := range project_memberships {
 		idx := slices.IndexFunc(data_rows, func(rx DataScanRecord) bool {
 			return rx.Data.Id == membership.Data
@@ -5069,7 +5073,7 @@ func (h *DataHandler) DataScan(c *echo.Context) error {
 		})
 	}
 
-	transform_ids := make(uuid.UUIDs, 0)
+	transform_ids := make([]lib.DataTypeTransformId, 0)
 	for _, id := range creator_transform_ids {
 		if !slices.Contains(transform_ids, id.Id) {
 			transform_ids = append(transform_ids, id.Id)

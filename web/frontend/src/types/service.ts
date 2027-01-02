@@ -34,9 +34,8 @@ export type AppDataDir = typeof AppDataDirTransform | typeof AppDataDirDataSourc
 //////////
 // source: common.go
 
-export type Revision = number /* int64 */;
 export interface AppContext {
-  OriginWebClient: uuid.UUIDTypes;
+  OriginWebClient: any /* lib.DataOriginId */;
 }
 export interface InsufficientPermissionsError {
 }
@@ -70,28 +69,32 @@ export const OrderByDataColumnCreator = "creator";
 export const OrderByDataColumnVisibility = "visibility";
 export type OrderByDataColumn = typeof OrderByDataColumnTimestamp | typeof OrderByDataColumnDataType | typeof OrderByDataColumnCreator | typeof OrderByDataColumnVisibility;
 /**
+ * TODO: Rename `DataIdRevision`
  * Primary key for entities with both an id and a revision.
  */
 export interface IdRevision {
-  Id: uuid.UUIDTypes;
-  Revision: Revision;
+  Id: any /* lib.DataId */;
+  Revision: any /* lib.RevisionId */;
 }
 export interface DataRx {
-  Id: uuid.UUIDTypes;
-  Revision: Revision;
-  Type: uuid.UUIDTypes;
+  Id: any /* lib.DataId */;
+  Revision: any /* lib.RevisionId */;
+  Type: any /* lib.DataTypeId */;
   CreatorType: DataCreatorType;
   Timestamp: Date;
   Visibility: Visibility;
 }
 export interface DataWithOrigin {
   Data: DataRx;
-  Origin: uuid.UUIDTypes;
+  Origin: any /* lib.DataOriginId */;
 }
+/**
+ * NB: Creator can be id of either a user or data type transform
+ */
 export interface DataWithCreatorAndOrigin {
   Data: DataRx;
   Creator: uuid.UUIDTypes;
-  Origin: uuid.UUIDTypes;
+  Origin: any /* lib.DataOriginId */;
 }
 export interface PropertyQuantityValue {
   Magnitude: number /* float64 */;
@@ -106,12 +109,12 @@ export const DataSourceCardinalitySingle = "single";
 export const DataSourceCardinalityMultiple = "multiple";
 export type DataSourceCardinality = typeof DataSourceCardinalitySingle | typeof DataSourceCardinalityMultiple;
 export interface DataTypeTableStorageRx {
-  DataType: uuid.UUIDTypes;
-  Schema: uuid.UUIDTypes;
+  DataType: any /* lib.DataTypeId */;
+  Schema: any /* lib.DataSchemaId */;
 }
 export interface DataTypeFilesSourceRx {
-  Id: uuid.UUIDTypes;
-  DataType: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeSourceId */;
+  DataType: any /* lib.DataTypeId */;
   Label: string;
   Required: boolean;
   Cardinality: DataSourceCardinality;
@@ -119,8 +122,8 @@ export interface DataTypeFilesSourceRx {
   MediaTypes: string[];
 }
 export interface DataTypeRx {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeId */;
+  Creator: any /* lib.UserId */;
   Storage: DataStorage;
   Label: string;
   Description: string;
@@ -128,17 +131,17 @@ export interface DataTypeRx {
 }
 export type DataType = any;
 export interface DataTypeTable {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeId */;
+  Creator: any /* lib.UserId */;
   Storage: DataStorage;
   Label: string;
   Description: string;
   Active: boolean;
-  Schema: uuid.UUIDTypes;
+  Schema: any /* lib.DataSchemaId */;
 }
 export interface DataTypeFiles {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeId */;
+  Creator: any /* lib.UserId */;
   Storage: DataStorage;
   Label: string;
   Description: string;
@@ -150,43 +153,43 @@ export const UserOriginWebClient: UserOriginType = "web_client";
 export const UserOriginDirect: UserOriginType = "direct";
 export type DataCreator = any;
 export interface DataCreatorUser {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.UserId */;
   OriginType: UserOriginType;
-  Origin: uuid.UUIDTypes;
+  Origin: any /* lib.DataOriginId */;
 }
 export interface DataCreatorUserJson {
   _type: DataCreatorType;
-  id: uuid.UUIDTypes;
+  id: any /* lib.UserId */;
   originType: UserOriginType;
-  origin: uuid.UUIDTypes;
+  origin: any /* lib.DataOriginId */;
 }
 export interface DataCreatorTransform {
-  Id: uuid.UUIDTypes;
-  Revision: Revision;
+  Id: any /* lib.DataTypeTransformId */;
+  Revision: any /* lib.RevisionId */;
 }
 export interface DataCreatorTransformJson {
   _type: DataCreatorType;
-  id: uuid.UUIDTypes;
-  revision: Revision;
+  id: any /* lib.DataTypeTransformId */;
+  revision: any /* lib.RevisionId */;
 }
 export interface DataCreatorUserRx {
-  Data: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
-  Origin: uuid.UUIDTypes;
+  Data: any /* lib.DataId */;
+  Creator: any /* lib.UserId */;
+  Origin: any /* lib.DataOriginId */;
 }
 /**
  * Data user creator with data id
  */
 export interface DataCreatorUserWithId {
-  Data: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Data: any /* lib.DataId */;
+  Creator: any /* lib.UserId */;
   OriginType: UserOriginType;
-  Origin: uuid.UUIDTypes;
+  Origin: any /* lib.DataOriginId */;
 }
 export interface DataCreatorTransformRx {
-  Data: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
-  Revision: Revision;
+  Data: any /* lib.DataId */;
+  Creator: any /* lib.DataTypeTransformId */;
+  Revision: any /* lib.RevisionId */;
 }
 export interface DataTypeResources {
   DataCount: number /* int */;
@@ -202,12 +205,12 @@ export interface DataTypeSourceCreate {
   Description?: string;
 }
 export interface DataTypeSourceUpdate {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeSourceId */;
   Description: string;
   MediaTypes: string[];
 }
 export interface DataTypeUpdate {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeId */;
   Active: boolean;
   Label: string;
   Description: string;
@@ -217,14 +220,14 @@ export const DataSchemaCardinalitySingle = "single";
 export const DataSchemaCardinalityMultiple = "multiple";
 export type DataSchemaCardinality = typeof DataSchemaCardinalitySingle | typeof DataSchemaCardinalityMultiple;
 export interface DataSchemaRx {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataSchemaId */;
+  Creator: any /* lib.UserId */;
   Cardinality: DataSchemaCardinality;
   Label: string;
   Description: string;
 }
 export interface DataSchemaFieldRx {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataSchemaId */;
   Key: string;
   DType: ValueType;
   Required: boolean;
@@ -243,8 +246,8 @@ export interface DataSchemaField {
   Description: string;
 }
 export interface DataSchema {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataSchemaId */;
+  Creator: any /* lib.UserId */;
   Cardinality: DataSchemaCardinality;
   Label: string;
   Description: string;
@@ -261,7 +264,7 @@ export interface DataSchemaCreate {
 }
 export const COL_LABEL_DATA_ID = "_data";
 export interface DataSchemaUpdate {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataSchemaId */;
   Label: string;
   Description?: string;
 }
@@ -295,29 +298,29 @@ export interface InvalidDataTypeError {
 }
 export const DATA_ORIGIN_WEB_CLIENT_LABEL = "__web_client__";
 export interface DataOriginRx {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataOriginId */;
+  Creator: any /* lib.UserId */;
   Label: string;
   Description: string;
   Active: boolean;
 }
 export interface DataOriginTypeRx {
-  Id: uuid.UUIDTypes;
-  Type: uuid.UUIDTypes;
+  Id: any /* lib.DataOriginId */;
+  Type: any /* lib.DataTypeId */;
 }
 export interface DataOrigin {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataOriginId */;
   Label: string;
   Description: string;
   Active: boolean;
-  DataTypes: any /* uuid.UUIDs */;
+  DataTypes: any /* lib.DataTypeId */[];
 }
 export interface DataOriginCreate {
-  Creator: uuid.UUIDTypes;
+  Creator: any /* lib.UserId */;
   Label: string;
   Description: string;
   Active: boolean;
-  DataTypes: any /* uuid.UUIDs */;
+  DataTypes: any /* lib.DataTypeId */[];
 }
 /**
  * DataValues represents the actual data stored.
@@ -325,7 +328,7 @@ export interface DataOriginCreate {
  * `[]DataSource“ if `files`.
  */
 export interface DataValues {
-  Data: uuid.UUIDTypes;
+  Data: any /* lib.DataId */;
   Storage: DataStorage;
   Values: any;
 }
@@ -366,52 +369,52 @@ export interface DataValuesPreview {
   Preview: any;
 }
 export interface DataRelationRx {
-  Parent: uuid.UUIDTypes;
-  Child: uuid.UUIDTypes;
+  Parent: any /* lib.DataId */;
+  Child: any /* lib.DataId */;
 }
 export interface DataTree {
-  Tree: { [key: uuid.UUIDTypes]: any /* uuid.UUIDs */};
+  Tree: { [key: any /* lib.DataId */]: any /* lib.DataId */[]};
   Data: DataRx[];
   Users: User[];
   Transforms: DataTypeTransform[];
 }
 export interface RecentDataRx {
-  Id: uuid.UUIDTypes;
-  Type: uuid.UUIDTypes;
+  Id: any /* lib.DataId */;
+  Type: any /* lib.DataTypeId */;
   Timestamp: Date;
   Visibility: Visibility;
   Creator: DataCreator;
 }
 export interface ProjectDataWithMembership {
   Data: DataRx;
-  MembershipCreator: uuid.UUIDTypes;
+  MembershipCreator: any /* lib.UserId */;
   ProjectLabel?: string;
 }
 export const DataCreatorTypeUser = "user";
 export const DataCreatorTypeTransform = "transform";
 export type DataCreatorType = typeof DataCreatorTypeUser | typeof DataCreatorTypeTransform;
 export interface DataNoteRx {
-  Id: uuid.UUIDTypes;
-  Data: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataNoteId */;
+  Data: any /* lib.DataId */;
+  Creator: any /* lib.UserId */;
   Visibility: Visibility;
 }
 export interface DataNoteTimestampRx {
-  Id: uuid.UUIDTypes;
-  DataRevision: Revision;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataNoteId */;
+  DataRevision: any /* lib.RevisionId */;
+  Creator: any /* lib.UserId */;
   Timestamp: Date;
 }
 export interface DataNoteContentRx {
-  Id: uuid.UUIDTypes;
-  DataRevision: Revision;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataNoteId */;
+  DataRevision: any /* lib.RevisionId */;
+  Creator: any /* lib.UserId */;
   Content: string;
 }
 export interface DataNote {
-  Id: uuid.UUIDTypes;
-  Data: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataNoteId */;
+  Data: any /* lib.DataId */;
+  Creator: any /* lib.UserId */;
   Visibility: Visibility;
   Timestamp: Date;
   Content: string;
@@ -422,7 +425,7 @@ export interface DataNoteCreate {
   Content: string;
 }
 export interface DataCreate {
-  Type: uuid.UUIDTypes;
+  Type: any /* lib.DataTypeId */;
   Creator: DataCreatorUser;
   Timestamp: Date;
   Visibility: Visibility;
@@ -437,7 +440,7 @@ export interface DataCreate {
 export interface DataCreateValues {
   Storage: DataStorage;
   Values: { [key: string]: any};
-  Sources: { [key: uuid.UUIDTypes]: DataCreateValuesSources};
+  Sources: { [key: any /* lib.DataTypeSourceId */]: DataCreateValuesSources};
 }
 export interface DataCreateValuesSources {
   Cardinality: DataSourceCardinality;
@@ -448,8 +451,8 @@ export const ArgsOffset = 1;
 export const ArgsPerRowSingle = 2;
 export const ArgsPerRowMultiple = 3;
 export interface DataOriginWebClientRx {
-  Data: uuid.UUIDTypes;
-  Origin: uuid.UUIDTypes;
+  Data: any /* lib.DataId */;
+  Origin: any /* lib.DataOriginId */;
 }
 export const FIELDS = 3;
 export const FIELDS_WEB_CLIENT = 2;
@@ -457,11 +460,11 @@ export interface DataRxUpdate {
   Visibility: Visibility;
 }
 export interface DataResourcesPatchResult {
-  Revision: Revision;
-  NotesCreated: any /* uuid.UUIDs */;
+  Revision: any /* lib.RevisionId */;
+  NotesCreated: any /* lib.DataNoteId */[];
 }
 export interface DataProjectMembershipPatch {
-  Project: uuid.UUIDTypes;
+  Project: any /* lib.ProjectId */;
   Label?: string;
   IncludeChildren: boolean;
 }
@@ -471,14 +474,14 @@ export interface PropertyValueUpdate {
 }
 export interface DataProjectResources {
   Project: Project;
-  MembershipCreator: uuid.UUIDTypes;
+  MembershipCreator: any /* lib.UserId */;
   Label?: string;
   Tags: string[];
   Properties: Property[];
   Notes: ProjectDataNote[];
 }
 export interface DataCreatorTransformInfo {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeTransformId */;
   Label: string;
   Description: string;
 }
@@ -491,27 +494,27 @@ export interface DataCreatorRxs {
   Transforms: DataCreatorTransformRx[];
 }
 export interface DataProjectMembershipRx {
-  Project: uuid.UUIDTypes;
-  Data: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Project: any /* lib.ProjectId */;
+  Data: any /* lib.DataId */;
+  Creator: any /* lib.UserId */;
   Label?: string;
 }
 export interface DataProjectMembership {
-  Project: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Project: any /* lib.ProjectId */;
+  Creator: any /* lib.UserId */;
   Label?: string;
 }
 export interface ProjectDataNote {
-  Id: uuid.UUIDTypes;
-  Project: uuid.UUIDTypes;
-  Data: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataNoteId */;
+  Project: any /* lib.ProjectId */;
+  Data: any /* lib.DataId */;
+  Creator: any /* lib.UserId */;
   Timestamp: Date;
   Visibility: Visibility;
   Content: string;
 }
 export interface DataStats {
-  DataTypeRecordCount: { [key: uuid.UUIDTypes]: number /* int */};
+  DataTypeRecordCount: { [key: any /* lib.DataTypeId */]: number /* int */};
   DataTypes: DataType[];
 }
 export const OrderDirectionAscending = "ASC";
@@ -526,8 +529,8 @@ export interface OrderClause {
 // source: error.go
 
 export interface RevisionError {
-  Current: Revision;
-  Next: Revision;
+  Current: any /* lib.RevisionId */;
+  Next: any /* lib.RevisionId */;
 }
 export interface RecordLockError {
 }
@@ -551,15 +554,15 @@ export type Visibility = typeof VisibilityPublic | typeof VisibilityPrivate;
 export interface ProjectService {
 }
 export interface Project {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.ProjectId */;
+  Creator: any /* lib.UserId */;
   Label: string;
   Description: string;
   Visibility: Visibility;
 }
 export interface ProjectUserPermissionRx {
-  Project: uuid.UUIDTypes;
-  User: uuid.UUIDTypes;
+  Project: any /* lib.ProjectId */;
+  User: any /* lib.UserId */;
   Permission: ProjectPermission;
 }
 export interface ProjectCreate {
@@ -581,7 +584,7 @@ export const PropertyTypeQuantity = "quantity";
 export const PropertyTypeTimestamp = "timestamp";
 export type PropertyType = typeof PropertyTypeString | typeof PropertyTypeBool | typeof PropertyTypeUint | typeof PropertyTypeInt | typeof PropertyTypeFloat | typeof PropertyTypeQuantity | typeof PropertyTypeTimestamp;
 export interface PropertyRx {
-  Data: uuid.UUIDTypes;
+  Data: any /* lib.DataId */;
   Key: string;
   Type: PropertyType;
   Value: any; // TODO: Match value with type
@@ -592,56 +595,44 @@ export interface Property {
   Value: any; // TODO: Match value with type
 }
 export interface ProjectData {
-  Id: uuid.UUIDTypes;
-  Type: uuid.UUIDTypes;
+  Id: any /* lib.DataId */;
+  Type: any /* lib.DataTypeId */;
   Creator: DataCreator;
-  MembershipCreator: uuid.UUIDTypes;
+  MembershipCreator: any /* lib.UserId */;
   Timestamp: Date;
   Label?: string;
   Tags: string[];
   Properties: Property[];
   NoteCount: number /* uint */;
 }
-export interface DerivedData {
-  Parent: uuid.UUIDTypes;
-  Transform: uuid.UUIDTypes;
-  SampleData: uuid.UUIDTypes;
-  Schema: uuid.UUIDTypes;
-}
-export interface ProjectDataGroup {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
-  Label: string;
-  Description: string;
-  Properties: Property[];
-  Samples: any /* uuid.UUIDs */;
-}
 export interface DataGroupRelation {
-  Parent: uuid.UUIDTypes;
-  Child: uuid.UUIDTypes;
+  Parent: any /* lib.DataId */;
+  Child: any /* lib.DataId */;
 }
 export interface ProjectResources {
   Project: Project;
   Tags: string[];
-  Permissions: { [key: uuid.UUIDTypes]: ProjectPermission[]};
+  Permissions: { [key: any /* lib.UserId */]: ProjectPermission[]};
   Data: ProjectData[];
   DataTypes: DataType[];
   DataSchemas: DataSchema[];
   DataOrigins: DataOriginRx[];
-  DataRelations: { [key: uuid.UUIDTypes]: any /* uuid.UUIDs */};
-  DataGroups: ProjectDataGroup[];
+  DataRelations: { [key: any /* lib.DataId */]: any /* lib.DataId */[]};
+  /**
+   * DataGroups          []ProjectDataGroup // remove
+   */
   DataGroupRelations: DataGroupRelation[];
-  UserDataPermissions: { [key: uuid.UUIDTypes]: DataPermission[]};
+  UserDataPermissions: { [key: any /* lib.DataId */]: DataPermission[]};
   ProjectNoteCount: number /* uint */;
   Users: User[];
   Transforms: DataTypeTransformRx[];
   TransformCmds: DataTypeTransformCmdRx[];
 }
 export interface ProjectDataInfo {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataId */;
   Revision: number /* int */;
   Visibility: Visibility;
-  Type: uuid.UUIDTypes;
+  Type: any /* lib.DataTypeId */;
   Creator: DataCreator;
   Timestamp: Date;
   Tags: string[];
@@ -658,9 +649,9 @@ export interface FileInfo {
   File?: File;
 }
 export interface ProjectDataMembershipRx {
-  Project: uuid.UUIDTypes;
-  Data: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Project: any /* lib.ProjectId */;
+  Data: any /* lib.DataId */;
+  Creator: any /* lib.UserId */;
   Label?: string;
 }
 
@@ -676,9 +667,9 @@ export interface QueryService {
 export interface TransformService {
 }
 export interface DataTypeTransformCmdRx {
-  Id: uuid.UUIDTypes;
-  Revision: Revision;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeTransformId */;
+  Revision: any /* lib.RevisionId */;
+  Creator: any /* lib.UserId */;
   Path: string;
   Filename: string;
   Cmd: string;
@@ -686,32 +677,32 @@ export interface DataTypeTransformCmdRx {
   Description?: string;
 }
 export interface DataTypeTransformRx {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
-  Source: uuid.UUIDTypes;
-  Destination: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeTransformId */;
+  Creator: any /* lib.UserId */;
+  Source: any /* lib.DataTypeId */;
+  Destination: any /* lib.DataTypeId */;
   Active: boolean;
   Label: string;
   Description?: string;
 }
 export interface DataTypeTransform {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
-  Source: uuid.UUIDTypes;
-  Destination: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeTransformId */;
+  Creator: any /* lib.UserId */;
+  Source: any /* lib.DataTypeId */;
+  Destination: any /* lib.DataTypeId */;
   Active: boolean;
   Label: string;
   Description: string;
   Cmd: DataTypeTransformCmdRx;
 }
 export interface DataTypeTransformCmdId {
-  Id: uuid.UUIDTypes;
-  Revision: Revision;
+  Id: any /* lib.DataTypeTransformId */;
+  Revision: any /* lib.RevisionId */;
 }
 export interface DataTypeTransformCreate {
-  Creator: uuid.UUIDTypes;
-  Source: uuid.UUIDTypes;
-  Destination: uuid.UUIDTypes;
+  Creator: any /* lib.UserId */;
+  Source: any /* lib.DataTypeId */;
+  Destination: any /* lib.DataTypeId */;
   Label: string;
   Description: string;
   Cmd: string;
@@ -719,14 +710,14 @@ export interface DataTypeTransformCreate {
   Script?: any /* multipart.FileHeader */;
 }
 export interface DataTypeTransformUpdate {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeTransformId */;
   Active: boolean;
   Label: string;
   Description?: string;
 }
 export interface DataTypeTransformCmdUpdate {
-  Id: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
+  Id: any /* lib.DataTypeTransformId */;
+  Creator: any /* lib.UserId */;
   Cmd: string;
   Args: string[];
   File?: any /* multipart.FileHeader */;
@@ -757,13 +748,13 @@ export type AccountStatus = typeof AccountStatusActive | typeof AccountStatusDea
 export interface UserService {
 }
 export interface UserRx {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.UserId */;
   AccountStatus: AccountStatus;
   Email: string;
   Name: string;
 }
 export interface User {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.UserId */;
   AccountStatus: AccountStatus;
   Email: string;
   Name: string;
@@ -776,6 +767,6 @@ export interface UserCreate {
   dbPermissions: DbPermission[];
 }
 export interface DbUserPemission {
-  User: uuid.UUIDTypes;
+  User: any /* lib.UserId */;
   Permission: DbPermission;
 }

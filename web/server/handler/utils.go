@@ -1,12 +1,13 @@
 package handler
 
 import (
-	"github.com/google/uuid"
+	"syredb/lib"
+
 	"github.com/labstack/echo/v5"
 )
 
-func userId(c *echo.Context) uuid.UUID {
-	return c.Get(UserIdKey).(uuid.UUID)
+func userId(c *echo.Context) lib.UserId {
+	return c.Get(UserIdKey).(lib.UserId)
 }
 
 func requestId(c *echo.Context) string {

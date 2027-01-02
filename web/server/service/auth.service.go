@@ -8,12 +8,12 @@ import (
 	"log/slog"
 	"strings"
 	"syredb/database"
+	"syredb/lib"
 	"time"
 
 	"crypto/rand"
 	"crypto/subtle"
 
-	"github.com/google/uuid"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -114,7 +114,7 @@ func decodePasswordHash(encoded_hash string) (p *passwordHashParameters, salt, h
 }
 
 func (s *AuthService) PasswordHash(
-	user uuid.UUID,
+	user lib.UserId,
 ) (string, error) {
 	var hash string
 	query := "SELECT auth FROM user_auth_ WHERE _id=$1"
@@ -157,15 +157,15 @@ func (s *AuthService) ComparePasswordAndHash(
 
 const JWTSessionIdKey = "session_id"
 
-func (s *AuthService) CreateSession(user uuid.UUID, expires time.Time) (uuid.UUID, error) {
+func (s *AuthService) CreateSession(user lib.UserId, expires time.Time) (lib.SessionToken, error) {
 	tx, err := s.db.Conn.Begin(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not begin transaction")
-		return uuid.Nil, err
+		return lib.SessionToken{}, err
 	}
 	defer tx.Rollback(s.ctx)
 
-	var session uuid.UUID
+	var token lib.SessionToken
 	create_query :=
 		`INSERT INTO _user_session_ (_user, _expires, active) 
 		VALUES ($1, $2, true) RETURNING _token`
@@ -174,31 +174,31 @@ func (s *AuthService) CreateSession(user uuid.UUID, expires time.Time) (uuid.UUI
 		create_query,
 		user,
 		expires,
-	).Scan(&session)
+	).Scan(&token)
 	if err != nil {
 		s.logger.With(
 			"error", err,
 			"user", user,
 		).Error("could not create new user session")
-		return uuid.Nil, err
+		return lib.SessionToken{}, err
 	}
 
 	err = tx.Commit(s.ctx)
-	return session, err
+	return token, err
 }
 
-func (s *AuthService) UserFromToken(token uuid.UUID) (uuid.UUID, error) {
-	var user uuid.UUID
+func (s *AuthService) UserFromToken(token lib.SessionToken) (lib.UserId, error) {
+	var user lib.UserId
 	query := "SELECT _user FROM _user_session_ WHERE _token=$1 AND _expires>$2 AND active=true"
 	err := s.db.Conn.QueryRow(s.ctx, query, token, time.Now()).Scan(&user)
 	if err != nil {
 		s.logger.With("error", err, "token", token).Error("could not get session user")
-		return uuid.Nil, err
+		return lib.UserId{}, err
 	}
 	return user, nil
 }
 
-func (s *AuthService) DeactivateSession(token uuid.UUID) error {
+func (s *AuthService) DeactivateSession(token lib.SessionToken) error {
 	disable_query := "UPDATE _user_session_ SET active=false WHERE _token=$1"
 	_, err := s.db.Conn.Exec(s.ctx, disable_query, token)
 	if err != nil {

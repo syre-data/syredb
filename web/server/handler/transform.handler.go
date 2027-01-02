@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"slices"
 	"syredb/database"
+	"syredb/lib"
 	"syredb/service"
 
-	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 )
 
@@ -57,8 +57,8 @@ func (h *TransformHandler) DataTypeTransformsAll(c *echo.Context) error {
 }
 
 type DataTypeTransformCreateForm struct {
-	Source      uuid.UUID             `form:"source"`
-	Destination uuid.UUID             `form:"destination"`
+	Source      lib.DataTypeId        `form:"source"`
+	Destination lib.DataTypeId        `form:"destination"`
 	Script      *multipart.FileHeader `form:"script"`
 	Label       string                `form:"label"`
 	Description string                `form:"description"`
@@ -143,7 +143,7 @@ func (h *TransformHandler) DataTypeTransformCreate(c *echo.Context) error {
 	}
 
 	// TODO: If add endpoint to get single data type transform, add Location header.
-	return c.JSON(http.StatusCreated, ResourceCreated{Id: id})
+	return c.JSON(http.StatusCreated, ResourceCreated[lib.DataTypeTransformId]{Id: id})
 }
 
 func dataTypeTransformCommandFromFileExt(ext string) (string, error) {
@@ -168,7 +168,7 @@ func (h *TransformHandler) DataTypeTransform(c *echo.Context) error {
 	const errMsg = "Could not get transform resources"
 
 	user_id := userId(c)
-	transform_id, err := uuid.Parse(c.QueryParam("id"))
+	transform_id, err := lib.ParseId[lib.DataTypeTransformId](c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -213,7 +213,7 @@ func (h *TransformHandler) DataTypeTransform(c *echo.Context) error {
 		cmd_rxs[idx].Path = ""
 	}
 
-	dtype_ids := uuid.UUIDs{transform_rx.Source, transform_rx.Destination}
+	dtype_ids := []lib.DataTypeId{transform_rx.Source, transform_rx.Destination}
 	dtypes, err := h.data_service.DataTypesById(dtype_ids)
 	if err != nil {
 		c.Logger().With(
@@ -230,8 +230,8 @@ func (h *TransformHandler) DataTypeTransform(c *echo.Context) error {
 
 	var dtype_src service.DataType
 	var dtype_dst service.DataType
-	var dtype_src_user uuid.UUID
-	var dtype_dst_user uuid.UUID
+	var dtype_src_user lib.UserId
+	var dtype_dst_user lib.UserId
 	for _, dtype := range dtypes {
 		switch dtype.DataStorage() {
 		case service.DataStorageFiles:
@@ -263,7 +263,7 @@ func (h *TransformHandler) DataTypeTransform(c *echo.Context) error {
 		}
 	}
 
-	user_ids := make(uuid.UUIDs, 1, len(cmd_rxs)+3)
+	user_ids := make([]lib.UserId, 1, len(cmd_rxs)+3)
 	user_ids[0] = transform_rx.Creator
 	if !slices.Contains(user_ids, dtype_dst_user) {
 		user_ids = append(user_ids, dtype_dst_user)
@@ -303,7 +303,7 @@ func (h *TransformHandler) DataTypeTransform(c *echo.Context) error {
 
 func (h *TransformHandler) DataTypeTransformDownloadScript(c *echo.Context) error {
 	user_id := userId(c)
-	transform_id, err := uuid.Parse(c.QueryParam("id"))
+	transform_id, err := lib.ParseId[lib.DataTypeTransformId](c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -375,7 +375,7 @@ type DataTypeTransformCmdEditData struct {
 }
 
 type DataTypeTransformEditData struct {
-	Id          uuid.UUID                    `json:"id"`
+	Id          lib.DataTypeTransformId      `json:"id"`
 	Active      bool                         `json:"active"`
 	Label       string                       `json:"label"`
 	Description string                       `json:"description"`

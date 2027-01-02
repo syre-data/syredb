@@ -5,20 +5,19 @@ package query
 import (
 	"fmt"
 	"strings"
+	"syredb/lib"
 	"unicode"
-
-	"github.com/google/uuid"
 )
 
 type QueryParams struct {
-	project uuid.UUID
+	project lib.ProjectId
 	Sql     strings.Builder
 	Args    []any
 }
 
-func BuildQuery(user uuid.UUID, exprs []Expr) QueryParams {
+func BuildQuery(user lib.UserId, exprs []Expr) QueryParams {
 	q := QueryParams{
-		project: uuid.Nil,
+		project: lib.ProjectId{},
 		Sql:     strings.Builder{},
 		Args:    make([]any, 1, len(exprs)+1),
 	}
@@ -34,13 +33,13 @@ func BuildQuery(user uuid.UUID, exprs []Expr) QueryParams {
 
 	for _, expr := range exprs {
 		q.Sql.WriteString(" AND ")
-		q.AddExpr(expr, uuid.Nil)
+		q.AddExpr(expr, lib.ProjectId{})
 	}
 
 	return q
 }
 
-func BuildProjectQuery(user uuid.UUID, project uuid.UUID, exprs []Expr) QueryParams {
+func BuildProjectQuery(user lib.UserId, project lib.ProjectId, exprs []Expr) QueryParams {
 	q := QueryParams{
 		project: project,
 		Sql:     strings.Builder{},
@@ -68,7 +67,7 @@ func BuildProjectQuery(user uuid.UUID, project uuid.UUID, exprs []Expr) QueryPar
 	return q
 }
 
-func (q *QueryParams) AddExpr(expr Expr, project uuid.UUID) {
+func (q *QueryParams) AddExpr(expr Expr, project lib.ProjectId) {
 	switch expr.Kind {
 	case EXPR_FULL_TEXT:
 		q.exprFullTextToSql(expr.Expr.(string))
@@ -185,7 +184,7 @@ func (q *QueryParams) exprTypeToSql(data_type string) {
 
 func (q *QueryParams) exprTagToSql(tag string) {
 	// NB: Perhaps tag matching should use LIKE clause
-	if q.project == uuid.Nil {
+	if q.project.IsNil() {
 		fmt.Fprintf(
 			&q.Sql,
 			`EXISTS (

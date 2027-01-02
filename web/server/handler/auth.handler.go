@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 
 	"syredb/database"
+	"syredb/lib"
 	"syredb/service"
 )
 
@@ -22,7 +22,7 @@ const SessionDuration = time.Hour * 24
 const ApiClientTokenKey string = "token"
 
 type JWTCustomClaims struct {
-	SessionId uuid.UUID `json:"session_id"`
+	SessionId lib.SessionToken `json:"session_id"`
 	jwt.RegisteredClaims
 }
 
@@ -47,7 +47,7 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 		return c.NoContent(http.StatusUnauthorized)
 	}
 
-	var user_id uuid.UUID
+	var user_id lib.UserId
 	user_id_query := "SELECT _id FROM user_ WHERE email=$1"
 	err := h.db.Conn.QueryRow(c.Request().Context(), user_id_query, email).Scan(&user_id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -193,7 +193,7 @@ func (h *AuthHandler) Logout(c *echo.Context) error {
 
 // Deactivate a session token.
 func (h *AuthHandler) Deactivate(c *echo.Context) error {
-	token, err := uuid.Parse(c.FormValue("token"))
+	token, err := lib.ParseId[lib.SessionToken](c.FormValue("token"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,

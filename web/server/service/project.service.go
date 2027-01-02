@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 	"syredb/database"
+	"syredb/lib"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -61,18 +61,18 @@ func NewProjectService(
 }
 
 type Project struct {
-	Id          uuid.UUID  `db:"_id"`
-	Creator     uuid.UUID  `db:"_creator"`
-	Label       string     `db:"label"`
-	Description string     `db:"description"`
-	Visibility  Visibility `db:"visibility"`
+	Id          lib.ProjectId `db:"_id"`
+	Creator     lib.UserId    `db:"_creator"`
+	Label       string        `db:"label"`
+	Description string        `db:"description"`
+	Visibility  Visibility    `db:"visibility"`
 }
 
 // Get a project by its id.
 // First return value is the project, if valid.
 // Second return value is whether the project is valid. i.e. Was found.
 // Thrid return value is any error.
-func (s *ProjectService) ProjectById(id uuid.UUID) (Project, bool, error) {
+func (s *ProjectService) ProjectById(id lib.ProjectId) (Project, bool, error) {
 	query :=
 		`SELECT _id, _creator, label, description, visibility FROM project_ 
 		WHERE _id=$1`
@@ -93,7 +93,7 @@ func (s *ProjectService) ProjectById(id uuid.UUID) (Project, bool, error) {
 }
 
 // Get multiple projects by id.
-func (s *ProjectService) ProjectsById(id uuid.UUIDs) ([]Project, error) {
+func (s *ProjectService) ProjectsById(id []lib.ProjectId) ([]Project, error) {
 	query :=
 		`SELECT _id, _creator, label, description, visibility FROM project_ 
 		WHERE _id=ANY($1)`
@@ -114,12 +114,12 @@ func (s *ProjectService) ProjectsById(id uuid.UUIDs) ([]Project, error) {
 }
 
 type ProjectUserPermissionRx struct {
-	Project    uuid.UUID         `db:"_project"`
-	User       uuid.UUID         `db:"_user"`
+	Project    lib.ProjectId     `db:"_project"`
+	User       lib.UserId        `db:"_user"`
 	Permission ProjectPermission `db:"_permission"`
 }
 
-func (s *ProjectService) UserPermissions(user uuid.UUID) ([]ProjectUserPermissionRx, error) {
+func (s *ProjectService) UserPermissions(user lib.UserId) ([]ProjectUserPermissionRx, error) {
 	query :=
 		`SELECT _project, _user, _permission FROM project_user_permission_
 		WHERE _user=$1`
@@ -138,13 +138,13 @@ func (s *ProjectService) UserPermissions(user uuid.UUID) ([]ProjectUserPermissio
 
 // Get all projects where user has at least one permission.
 // Sorted in reverse chronological order.
-func (s *ProjectService) UserProjects(user uuid.UUID) ([]ProjectWithUserPermission, error) {
+func (s *ProjectService) UserProjects(user lib.UserId) ([]ProjectWithUserPermission, error) {
 	permissions, err := s.UserPermissions(user)
 	if err != nil {
 		return nil, err
 	}
 
-	project_permissions := make(map[uuid.UUID][]ProjectPermission)
+	project_permissions := make(map[lib.ProjectId][]ProjectPermission)
 	for _, perm := range permissions {
 		prj_perms, ok := project_permissions[perm.Project]
 		if ok {
@@ -193,16 +193,16 @@ type ProjectCreate struct {
 // Create a new project.
 // Creates a project data permission for the creator of owner.
 func (s *ProjectService) CreateProject(
-	user_id uuid.UUID,
+	user_id lib.UserId,
 	project ProjectCreate,
-) (uuid.UUID, error) {
+) (lib.ProjectId, error) {
 	tx, err := s.db.Conn.Begin(s.ctx)
 	if err != nil {
-		return uuid.Nil, err
+		return lib.ProjectId{}, err
 	}
 	defer tx.Rollback(s.ctx)
 
-	var project_id uuid.UUID
+	var project_id lib.ProjectId
 	create_project_query :=
 		`INSERT INTO project_ (_creator, label, description, visibility) 
 		VALUES ($1, $2, $3, $4) 
@@ -217,7 +217,7 @@ func (s *ProjectService) CreateProject(
 	).Scan(&project_id)
 	if err != nil {
 		s.logger.With("error", err).Error("could not create project")
-		return uuid.Nil, err
+		return lib.ProjectId{}, err
 	}
 
 	set_user_permission_query :=
@@ -232,13 +232,13 @@ func (s *ProjectService) CreateProject(
 	)
 	if err != nil {
 		s.logger.With("error", err).Error("could not create user project permission")
-		return uuid.Nil, err
+		return lib.ProjectId{}, err
 	}
 
 	err = tx.Commit(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not create project")
-		return uuid.Nil, err
+		return lib.ProjectId{}, err
 	}
 
 	return project_id, nil
@@ -251,7 +251,7 @@ type ProjectUpdate struct {
 }
 
 // If project does not exist, returns a pgx.NoRowsErr.
-func (s *ProjectService) ProjectUpdate(project uuid.UUID, update ProjectUpdate) error {
+func (s *ProjectService) ProjectUpdate(project lib.ProjectId, update ProjectUpdate) error {
 	query := "UPDATE project_ SET label=$2, description=$3, visibility=$4 WHERE _id=$1"
 	tag, err := s.db.Conn.Exec(s.ctx, query, project, update.Label, update.Description, update.Visibility)
 	if tag.RowsAffected() == 0 {
@@ -263,8 +263,8 @@ func (s *ProjectService) ProjectUpdate(project uuid.UUID, update ProjectUpdate) 
 
 // Get user permissions for a project.
 func (s *ProjectService) ProjectUserPermissions(
-	project uuid.UUID,
-	user uuid.UUID,
+	project lib.ProjectId,
+	user lib.UserId,
 ) ([]ProjectPermission, error) {
 	query :=
 		`SELECT _permission FROM project_user_permission_ 
@@ -290,11 +290,11 @@ func (s *ProjectService) ProjectUserPermissions(
 
 // Get a user's permissions on multiple projects.
 func (s *ProjectService) ProjectsUserPermissions(
-	projects uuid.UUIDs,
-	user uuid.UUID,
-) (map[uuid.UUID][]ProjectPermission, error) {
+	projects []lib.ProjectId,
+	user lib.UserId,
+) (map[lib.ProjectId][]ProjectPermission, error) {
 	type rx struct {
-		Project    uuid.UUID         `db:"_project"`
+		Project    lib.ProjectId     `db:"_project"`
 		Permission ProjectPermission `db:"_permission"`
 	}
 	query :=
@@ -318,7 +318,7 @@ func (s *ProjectService) ProjectsUserPermissions(
 		return nil, err
 	}
 
-	permissions := make(map[uuid.UUID][]ProjectPermission)
+	permissions := make(map[lib.ProjectId][]ProjectPermission)
 	for _, r := range rxs {
 		permissions[r.Project] = append(
 			permissions[r.Project],
@@ -330,7 +330,7 @@ func (s *ProjectService) ProjectsUserPermissions(
 }
 
 // Get all project user permission.
-func (s *ProjectService) ProjectUserPermissionsAll(project uuid.UUID) ([]ProjectUserPermissionRx, error) {
+func (s *ProjectService) ProjectUserPermissionsAll(project lib.ProjectId) ([]ProjectUserPermissionRx, error) {
 	query :=
 		`SELECT _project, _user, _permission FROM project_user_permission_
 		WHERE _project=$1`
@@ -348,7 +348,11 @@ func (s *ProjectService) ProjectUserPermissionsAll(project uuid.UUID) ([]Project
 
 // Removes all project user permissions for the given users on the given project.
 // If a user does not have any permissions, no action is taken.
-func (s *ProjectService) projectUserPermissionsRemove(db dbtx, project uuid.UUID, users uuid.UUIDs) error {
+func (s *ProjectService) projectUserPermissionsRemove(
+	db dbtx,
+	project lib.ProjectId,
+	users []lib.UserId,
+) error {
 	query :=
 		`DELETE FROM project_user_permission_ WHERE
 		_project=$1 AND _user=ANY($2)`
@@ -362,7 +366,11 @@ func (s *ProjectService) projectUserPermissionsRemove(db dbtx, project uuid.UUID
 // This works to either create new user permissions or modify existing permissions.
 // Remove occurs first, then set.
 // Update is all or nothing.
-func (s *ProjectService) ProjectUserPermissionsUpdate(project uuid.UUID, remove uuid.UUIDs, set map[uuid.UUID][]ProjectPermission) error {
+func (s *ProjectService) ProjectUserPermissionsUpdate(
+	project lib.ProjectId,
+	remove []lib.UserId,
+	set map[lib.UserId][]ProjectPermission,
+) error {
 	tx, err := s.db.Conn.Begin(s.ctx)
 	if err != nil {
 		s.logger.Error("could not begin transaction")
@@ -435,8 +443,8 @@ func (s *ProjectService) ProjectUserPermissionsUpdate(project uuid.UUID, remove 
 // Assumes owners have all permissions.
 func (s *ProjectService) UserHasProjectPermission(
 	needle ProjectPermission,
-	user uuid.UUID,
-	project uuid.UUID,
+	user lib.UserId,
+	project lib.ProjectId,
 ) (bool, error) {
 	permissions, err := s.ProjectUserPermissions(project, user)
 	if err != nil {
@@ -462,7 +470,7 @@ const (
 )
 
 type PropertyRx struct {
-	Data  uuid.UUID    `db:"_data"`
+	Data  lib.DataId   `db:"_data"`
 	Key   string       `db:"_key"`
 	Type  PropertyType `db:"_type"`
 	Value any          `db:"value"` // TODO: Match value with type
@@ -475,10 +483,10 @@ type Property struct {
 }
 
 type ProjectData struct {
-	Id                uuid.UUID
-	Type              uuid.UUID
+	Id                lib.DataId
+	Type              lib.DataTypeId
 	Creator           DataCreator
-	MembershipCreator uuid.UUID
+	MembershipCreator lib.UserId
 	Timestamp         time.Time
 	Label             *string
 	Tags              []string
@@ -486,39 +494,40 @@ type ProjectData struct {
 	NoteCount         uint
 }
 
-type DerivedData struct {
-	Parent     uuid.UUID
-	Transform  uuid.UUID
-	SampleData uuid.UUID
-	Schema     uuid.UUID
-}
+// remove
+// type DerivedData struct {
+// 	Parent     lib.DataId
+// 	Transform  lib.DataTypeTransformId
+// 	SampleData uuid.UUID
+// 	Schema     uuid.UUID
+// }
 
-type ProjectDataGroup struct {
-	Id          uuid.UUID
-	Creator     uuid.UUID
-	Label       string
-	Description string
-	Properties  []Property
-	Samples     uuid.UUIDs
-}
+// type ProjectDataGroup struct {
+// 	Id          uuid.UUID
+// 	Creator     uuid.UUID
+// 	Label       string
+// 	Description string
+// 	Properties  []Property
+// 	Samples     uuid.UUIDs
+// }
 
 type DataGroupRelation struct {
-	Parent uuid.UUID
-	Child  uuid.UUID
+	Parent lib.DataId
+	Child  lib.DataId
 }
 
 type ProjectResources struct {
-	Project             Project
-	Tags                []string
-	Permissions         map[uuid.UUID][]ProjectPermission
-	Data                []ProjectData
-	DataTypes           []DataType
-	DataSchemas         []DataSchema
-	DataOrigins         []DataOriginRx
-	DataRelations       map[uuid.UUID]uuid.UUIDs
-	DataGroups          []ProjectDataGroup
+	Project       Project
+	Tags          []string
+	Permissions   map[lib.UserId][]ProjectPermission
+	Data          []ProjectData
+	DataTypes     []DataType
+	DataSchemas   []DataSchema
+	DataOrigins   []DataOriginRx
+	DataRelations map[lib.DataId][]lib.DataId
+	// DataGroups          []ProjectDataGroup // remove
 	DataGroupRelations  []DataGroupRelation
-	UserDataPermissions map[uuid.UUID][]DataPermission
+	UserDataPermissions map[lib.DataId][]DataPermission
 	ProjectNoteCount    uint
 	Users               []User
 	Transforms          []DataTypeTransformRx
@@ -526,12 +535,13 @@ type ProjectResources struct {
 }
 
 func (s *ProjectService) ProjectResources(
-	user_id uuid.UUID,
-	project_id uuid.UUID,
+	user_id lib.UserId,
+	project_id lib.ProjectId,
 ) (ProjectResources, error) {
 	var project_resources ProjectResources
 	query_project :=
-		"SELECT _id, _creator, label, description, visibility FROM project_ WHERE _id=$1"
+		`SELECT _id, _creator, label, description, visibility 
+		FROM project_ WHERE _id=$1`
 	err := s.db.Conn.QueryRow(
 		s.ctx,
 		query_project,
@@ -562,7 +572,7 @@ func (s *ProjectService) ProjectResources(
 		return ProjectResources{}, err
 	}
 
-	project_resources.Permissions = make(map[uuid.UUID][]ProjectPermission)
+	project_resources.Permissions = make(map[lib.UserId][]ProjectPermission)
 	for _, permission := range permissions {
 		if permission.Project != project_id {
 			panic("invalid project permission")
@@ -625,7 +635,7 @@ func (s *ProjectService) ProjectResources(
 		).Error("could not get project data memberships")
 	}
 
-	data_ids := make(uuid.UUIDs, len(project_data))
+	data_ids := make([]lib.DataId, len(project_data))
 	for idx, data := range project_data {
 		data_ids[idx] = data.Data
 	}
@@ -633,7 +643,7 @@ func (s *ProjectService) ProjectResources(
 	if err != nil {
 		return ProjectResources{}, err
 	}
-	data_type_ids := make(uuid.UUIDs, 0, len(data_info))
+	data_type_ids := make([]lib.DataTypeId, 0, len(data_info))
 	project_resources.Data = make([]ProjectData, len(data_info))
 	for idx, info := range data_info {
 		pdidx := slices.IndexFunc(project_data, func(data ProjectDataMembershipRx) bool {
@@ -670,7 +680,7 @@ func (s *ProjectService) ProjectResources(
 		`SELECT _schema FROM data_type_schema_
 		WHERE _data_type=ANY($1)`
 	rows, _ = s.db.Conn.Query(s.ctx, query_data_type_schema_ids, data_type_ids)
-	data_schema_ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	data_schema_ids, err := pgx.CollectRows(rows, pgx.RowTo[lib.DataSchemaId])
 	if err != nil {
 		s.logger.With(
 			"error", err,
@@ -688,8 +698,8 @@ func (s *ProjectService) ProjectResources(
 	}
 
 	creator_transform_ids := make([]DataCreatorTransform, 0)
-	creator_user_ids := uuid.UUIDs{}
-	data_origin_ids := uuid.UUIDs{}
+	creator_user_ids := []lib.UserId{}
+	data_origin_ids := []lib.DataOriginId{}
 	for _, info := range data_info {
 		switch info.Creator.Type() {
 		case DataCreatorTypeUser:
@@ -734,7 +744,7 @@ func (s *ProjectService) ProjectResources(
 	}
 	project_resources.Users = users
 
-	transform_ids := make(uuid.UUIDs, 0)
+	transform_ids := make([]lib.DataTypeTransformId, 0)
 	cmd_ids := make([]DataTypeTransformCmdId, 0)
 	for _, id := range creator_transform_ids {
 		if !slices.Contains(transform_ids, id.Id) {
@@ -776,7 +786,7 @@ func (s *ProjectService) ProjectResources(
 		).Error("could not get data tree")
 		return ProjectResources{}, err
 	}
-	data_ids_all := make(uuid.UUIDs, len(data_ids))
+	data_ids_all := make([]lib.DataId, len(data_ids))
 	copy(data_ids_all, data_ids)
 	for _, children := range project_resources.DataRelations {
 		for _, child := range children {
@@ -800,10 +810,10 @@ func (s *ProjectService) ProjectResources(
 }
 
 type ProjectDataInfo struct {
-	Id         uuid.UUID
+	Id         lib.DataId
 	Revision   int
 	Visibility Visibility
-	Type       uuid.UUID
+	Type       lib.DataTypeId
 	Creator    DataCreator
 	Timestamp  time.Time
 	Tags       []string
@@ -812,9 +822,9 @@ type ProjectDataInfo struct {
 }
 
 func (s *ProjectService) getProjectResourcesDataInfo(
-	user_id uuid.UUID,
-	project_id uuid.UUID,
-	data_ids uuid.UUIDs,
+	user_id lib.UserId,
+	project_id lib.ProjectId,
+	data_ids []lib.DataId,
 ) ([]ProjectDataInfo, error) {
 	origin_web_client, valid, err := s.data_service.DataOriginByLabel(DATA_ORIGIN_WEB_CLIENT_LABEL)
 	if err != nil || !valid {
@@ -841,12 +851,12 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 		s.logger.With("error", err).Error("could not query data")
 		return nil, err
 	}
-	creator_user_ids := make(uuid.UUIDs, 0, len(data_ids))
-	creator_transform_ids := make(uuid.UUIDs, 0, len(data_ids))
+	creator_user_ids := make([]lib.DataId, 0, len(data_ids))
+	creator_transform_ids := make([]lib.DataId, 0, len(data_ids))
 	for rows.Next() {
-		var data_id uuid.UUID
+		var data_id lib.DataId
 		var data_revision int
-		var data_type uuid.UUID
+		var data_type lib.DataTypeId
 		var creator_type DataCreatorType
 		var timestamp time.Time
 		var visibility Visibility
@@ -883,10 +893,10 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 		WHERE c._data=ANY($1)`
 	rows, _ = s.db.Conn.Query(s.ctx, query_creator_user, creator_user_ids)
 	for rows.Next() {
-		var data_id uuid.UUID
-		var creator_id uuid.UUID
-		var origin_id uuid.UUID
-		var origin_wc uuid.UUID
+		var data_id lib.DataId
+		var creator_id lib.UserId
+		var origin_id lib.DataOriginId
+		var origin_wc lib.DataOriginId
 		err := rows.Scan(&data_id, &creator_id, &origin_id, &origin_wc)
 		if err != nil {
 			s.logger.With(
@@ -905,7 +915,7 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 		}
 
 		if origin_id == origin_web_client.Id {
-			if origin_wc == uuid.Nil {
+			if origin_wc.IsNil() {
 				s.logger.With(
 					"data", data_id,
 				).Info("data created via web client does not have addition origin set")
@@ -935,9 +945,9 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 		WHERE _data=ANY($1)`
 	rows, _ = s.db.Conn.Query(s.ctx, query_creator_transform, creator_transform_ids)
 	for rows.Next() {
-		var data_id uuid.UUID
-		var creator_id uuid.UUID
-		var revision Revision
+		var data_id lib.DataId
+		var creator_id lib.DataTypeTransformId
+		var revision lib.RevisionId
 		err := rows.Scan(&data_id, &creator_id, &revision)
 		if err != nil {
 			s.logger.With(
@@ -966,7 +976,7 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 		GROUP BY _data`
 	rows, _ = s.db.Conn.Query(s.ctx, query_tags, project_id, data_ids)
 	for rows.Next() {
-		var data_id uuid.UUID
+		var data_id lib.DataId
 		var tags []string
 		err := rows.Scan(&data_id, &tags)
 		if err != nil {
@@ -985,7 +995,7 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 		info[data_info_idx].Tags = tags
 	}
 
-	data_properties := make(map[uuid.UUID][]Property)
+	data_properties := make(map[lib.DataId][]Property)
 	query_data_properties :=
 		`SELECT _data, _key, _type, value FROM data_property_
 		WHERE _data=ANY($1)`
@@ -1028,7 +1038,7 @@ func (s *ProjectService) getProjectResourcesDataInfo(
 		GROUP BY _data`
 	rows, _ = s.db.Conn.Query(s.ctx, note_count_query, project_id, data_ids, user_id)
 	for rows.Next() {
-		var data_id uuid.UUID
+		var data_id lib.DataId
 		var count uint
 		err := rows.Scan(&data_id, &count)
 		if err != nil {
@@ -1065,8 +1075,8 @@ type ProjectWithUserPermission struct {
 // Second return value is whether the resources are valid. i.e. If the resources were found.
 // Third return value is any error.
 func (s *ProjectService) GetProjectWithUserPermission(
-	user_id uuid.UUID,
-	project_id uuid.UUID,
+	user_id lib.UserId,
+	project_id lib.ProjectId,
 ) (ProjectWithUserPermission, bool, error) {
 	project_query :=
 		"SELECT _id, _creator, label, description, visibility FROM project_ WHERE _id=$1"
@@ -1155,16 +1165,16 @@ func (s *ProjectService) DataMembershipsCreate(memberships []ProjectDataMembersh
 }
 
 type ProjectDataMembershipRx struct {
-	Project uuid.UUID `db:"_project"`
-	Data    uuid.UUID `db:"_data"`
-	Creator uuid.UUID `db:"_creator"`
-	Label   *string   `db:"label"`
+	Project lib.ProjectId `db:"_project"`
+	Data    lib.DataId    `db:"_data"`
+	Creator lib.UserId    `db:"_creator"`
+	Label   *string       `db:"label"`
 }
 
 func (s *ProjectService) DataMembershipCreate(
-	project uuid.UUID,
-	data uuid.UUID,
-	creator uuid.UUID,
+	project lib.ProjectId,
+	data lib.DataId,
+	creator lib.UserId,
 	label *string,
 ) error {
 	query :=
@@ -1190,7 +1200,7 @@ func (s *ProjectService) DataMembershipCreate(
 // First return value is the project data membership, if valid.
 // Second return value is whether the membership is valid. i.e. If it was found.
 // Third return value is any error.
-func (s *ProjectService) DataMembership(project uuid.UUID, data uuid.UUID) (ProjectDataMembershipRx, bool, error) {
+func (s *ProjectService) DataMembership(project lib.ProjectId, data lib.DataId) (ProjectDataMembershipRx, bool, error) {
 	query :=
 		`SELECT _project, _data, _creator, label FROM project_data_membership_
 		WHERE _project=$1 AND _data=$2`
@@ -1211,7 +1221,10 @@ func (s *ProjectService) DataMembership(project uuid.UUID, data uuid.UUID) (Proj
 	return membership, true, nil
 }
 
-func (s *ProjectService) ProjectDataMemberships(project uuid.UUID, data uuid.UUIDs) ([]ProjectDataMembershipRx, error) {
+func (s *ProjectService) ProjectDataMemberships(
+	project lib.ProjectId,
+	data []lib.DataId,
+) ([]ProjectDataMembershipRx, error) {
 	query :=
 		`SELECT _project, _data, _creator, label FROM project_data_membership_
 		WHERE _project=$1 AND _data=ANY($2)`
@@ -1229,7 +1242,8 @@ func (s *ProjectService) ProjectDataMemberships(project uuid.UUID, data uuid.UUI
 	return memberships, nil
 }
 
-func (s *ProjectService) DataMemberships(data uuid.UUIDs) ([]ProjectDataMembershipRx, error) {
+// Get all project memberships for the data.
+func (s *ProjectService) DataMemberships(data []lib.DataId) ([]ProjectDataMembershipRx, error) {
 	query :=
 		`SELECT _project, _data, _creator, label FROM project_data_membership_
 		WHERE _data=ANY($1)`

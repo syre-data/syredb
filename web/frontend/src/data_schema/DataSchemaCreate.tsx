@@ -273,6 +273,7 @@ function DataSchemaCreate({ className, ...props }: ComponentProps<"form">) {
     function onColumnLabelChange(index: number, label: string) {
         const columns = form.getFieldValue("columns");
         const normalizedLabel = label.trim();
+        // TODO: Automatically adding a column triggers the empty label validation on it.
         // add a new column if the last one's label is valid
         if (
             index === columns.length - 1 &&

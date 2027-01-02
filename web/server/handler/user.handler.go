@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 	"syredb/database"
+	"syredb/lib"
 	"syredb/service"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/labstack/echo/v5"
 )
@@ -41,11 +41,11 @@ func NewUserHandler(
 func (h *UserHandler) User(c *echo.Context) error {
 	auth_user_id := userId(c)
 	user_id_str := c.QueryParam("id")
-	var user_id uuid.UUID
+	var user_id lib.UserId
 	if user_id_str == "" {
 		user_id = auth_user_id
 	} else {
-		parsed, err := uuid.Parse(user_id_str)
+		parsed, err := lib.ParseId[lib.UserId](user_id_str)
 		if err != nil {
 			c.Logger().With(
 				"error", err,
@@ -218,7 +218,7 @@ func (h *UserHandler) UserCreate(c *echo.Context) error {
 		})
 	}
 
-	res := ResourceCreated{Id: id}
+	res := ResourceCreated[lib.UserId]{Id: id}
 	loc := url.URL{Path: "/api/user"}
 	loc.RawQuery = res.ToUrlQuery().Encode()
 	c.Response().Header().Set(echo.HeaderLocation, loc.String())
@@ -266,7 +266,7 @@ func (h *UserHandler) DeactivateUser(c *echo.Context) error {
 	}
 	user_id := userId(c)
 
-	user_to_deactivate, err := uuid.Parse(c.FormValue("user"))
+	user_to_deactivate, err := lib.ParseId[lib.UserId](c.FormValue("user"))
 	if err != nil {
 		c.Logger().With(
 			"active user", user_id,
@@ -305,7 +305,7 @@ func (h *UserHandler) DeactivateUser(c *echo.Context) error {
 
 func (h *UserHandler) PasswordReset(c *echo.Context) error {
 	type payloadData struct {
-		User uuid.UUID
+		User lib.UserId
 	}
 
 	err := h.guardUserHasDbPermission(c, service.DbPermissionUserModify)

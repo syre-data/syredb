@@ -14,6 +14,7 @@ import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 import { Loading, StandardError } from "@/components";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { AppError } from "@/errors";
+import { toast } from "sonner";
 
 export default function () {
     return (
@@ -62,6 +63,7 @@ function useFormProjectCreate() {
                         queryKey: [common.QUERY_KEY_USER_PROJECTS],
                     });
 
+                    toast.success("Project created");
                     navigate(`/project/${projectId}`);
                 })
                 .catch((err: AppError) => {

@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"net/url"
 	"syredb/database"
+	"syredb/lib"
 	"syredb/service"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 )
@@ -53,7 +53,7 @@ func (h *ProjectHandler) UserProjects(c *echo.Context) error {
 
 func (h *ProjectHandler) ProjectWithUserPermission(c *echo.Context) error {
 	user_id := userId(c)
-	project_id, err := uuid.Parse(c.QueryParam("id"))
+	project_id, err := lib.ParseId[lib.ProjectId](c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -145,7 +145,7 @@ func (h *ProjectHandler) ProjectCreate(c *echo.Context) error {
 		})
 	}
 
-	res := ResourceCreated{Id: project_id}
+	res := ResourceCreated[lib.ProjectId]{Id: project_id}
 	loc := url.URL{Path: "/api/project"}
 	loc.RawQuery = res.ToUrlQuery().Encode()
 	c.Response().Header().Set(echo.HeaderLocation, loc.String())
@@ -154,7 +154,7 @@ func (h *ProjectHandler) ProjectCreate(c *echo.Context) error {
 
 func (h *ProjectHandler) ProjectResources(c *echo.Context) error {
 	user_id := userId(c)
-	project_id, err := uuid.Parse(c.QueryParam("project"))
+	project_id, err := lib.ParseId[lib.ProjectId](c.QueryParam("project"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -214,7 +214,7 @@ func (h *ProjectHandler) ProjectResources(c *echo.Context) error {
 
 func (h *ProjectHandler) ProjectUpdate(c *echo.Context) error {
 	type payloadUpdate struct {
-		Project uuid.UUID             `form:"project"`
+		Project lib.ProjectId         `form:"project"`
 		Update  service.ProjectUpdate `form:"update"`
 	}
 
@@ -290,13 +290,13 @@ func (h *ProjectHandler) ProjectUpdate(c *echo.Context) error {
 }
 
 type ProjectUserPermissions struct {
-	Permissions map[uuid.UUID][]service.ProjectPermission
+	Permissions map[lib.UserId][]service.ProjectPermission
 	Users       []service.User
 }
 
 func (h *ProjectHandler) ProjectUserPermissionsAll(c *echo.Context) error {
 	user_id := userId(c)
-	project_id, err := uuid.Parse(c.QueryParam("id"))
+	project_id, err := lib.ParseId[lib.ProjectId](c.QueryParam("id"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -323,7 +323,7 @@ func (h *ProjectHandler) ProjectUserPermissionsAll(c *echo.Context) error {
 		})
 	}
 
-	user_permissions := make(map[uuid.UUID][]service.ProjectPermission)
+	user_permissions := make(map[lib.UserId][]service.ProjectPermission)
 	for _, permission := range permissions {
 		if permission.Project != project_id {
 			c.Logger().With(
@@ -369,7 +369,7 @@ func (h *ProjectHandler) ProjectUserPermissionsAll(c *echo.Context) error {
 		}
 	}
 
-	user_ids := make(uuid.UUIDs, 0, len(user_permissions))
+	user_ids := make([]lib.UserId, 0, len(user_permissions))
 	for user_id := range user_permissions {
 		user_ids = append(user_ids, user_id)
 	}
@@ -390,11 +390,11 @@ func (h *ProjectHandler) ProjectUserPermissionsAll(c *echo.Context) error {
 }
 
 type ProjectUserPermissionsUpdateDirectives struct {
-	Remove uuid.UUIDs                                `form:"remove"`
-	Set    map[uuid.UUID][]service.ProjectPermission `form:"set"`
+	Remove []lib.UserId                               `form:"remove"`
+	Set    map[lib.UserId][]service.ProjectPermission `form:"set"`
 }
 type ProjectUserPermissionsUpdate struct {
-	Project uuid.UUID                              `form:"project"`
+	Project lib.ProjectId                          `form:"project"`
 	Update  ProjectUserPermissionsUpdateDirectives `form:"update"`
 }
 
@@ -463,9 +463,9 @@ func (h *ProjectHandler) ProjectUserPermissionsUpdate(c *echo.Context) error {
 // Add data to a project by creating a project data membership record.
 func (h *ProjectHandler) AddData(c *echo.Context) error {
 	type payloadData struct {
-		Project uuid.UUID `form:"project"`
-		Data    uuid.UUID `form:"data"`
-		Label   *string   `form:"label"`
+		Project lib.ProjectId `form:"project"`
+		Data    lib.DataId    `form:"data"`
+		Label   *string       `form:"label"`
 	}
 
 	user_id := userId(c)

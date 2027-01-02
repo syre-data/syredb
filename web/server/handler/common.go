@@ -2,23 +2,22 @@ package handler
 
 import (
 	"net/url"
+	"syredb/lib"
 	"syredb/service"
-
-	"github.com/google/uuid"
 )
 
-type ResourceCreated struct {
-	Id uuid.UUID `json:"id"`
+type ResourceCreated[T lib.UUIDId] struct {
+	Id T `json:"id"`
 }
 
-func (r ResourceCreated) ToUrlQuery() url.Values {
+func (r ResourceCreated[T]) ToUrlQuery() url.Values {
 	loc_q := url.Values{}
 	loc_q.Set("id", r.Id.String())
 	return loc_q
 }
 
-type ResourceCreatedMultiple struct {
-	Ids uuid.UUIDs `json:"ids"`
+type ResourceCreatedMultiple[T lib.UUIDId] struct {
+	Ids []T `json:"ids"`
 }
 
 type RevisionCreated struct {

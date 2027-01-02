@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"slices"
 	"syredb/database"
+	"syredb/lib"
 	"syredb/service"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 )
@@ -67,7 +67,7 @@ func (h *ApiClientHandler) Authenticate(c *echo.Context) error {
 		})
 	}
 
-	var user_id uuid.UUID
+	var user_id lib.UserId
 	user_id_query := "SELECT _id FROM user_ WHERE email=$1"
 	err = h.db.Conn.QueryRow(
 		c.Request().Context(),
@@ -143,7 +143,7 @@ func (h *ApiClientHandler) Authenticate(c *echo.Context) error {
 }
 
 func (h *ApiClientHandler) Deactivate(c *echo.Context) error {
-	token, err := uuid.Parse(c.FormValue("token"))
+	token, err := lib.ParseId[lib.SessionToken](c.FormValue("token"))
 	if err != nil {
 		c.Logger().With(
 			"error", err,
@@ -174,9 +174,9 @@ func (h *ApiClientHandler) Deactivate(c *echo.Context) error {
 }
 
 type ApiUser struct {
-	Id    uuid.UUID `json:"id"`
-	Email string    `json:"email"`
-	Name  string    `json:"name"`
+	Id    lib.UserId `json:"id"`
+	Email string     `json:"email"`
+	Name  string     `json:"name"`
 }
 
 func (h *ApiClientHandler) User(c *echo.Context) error {
@@ -242,7 +242,7 @@ func (h *ApiClientHandler) DataType(c *echo.Context) error {
 	}
 
 	var data_type service.DataType
-	data_type_id, err := uuid.Parse(data_type_label)
+	data_type_id, err := lib.ParseId[lib.DataTypeId](data_type_label)
 	if err != nil {
 		dtype, valid, err := h.data_service.DataTypeByLabel(data_type_label)
 		if err != nil {
@@ -361,7 +361,7 @@ type dataSource struct {
 	Value any    `json:"value"`
 }
 type dataCreate struct {
-	Id         uuid.UUID                `json:"id"`
+	Type       lib.DataTypeId           `json:"type"`
 	Origin     string                   `json:"origin"`
 	Visibility service.Visibility       `json:"visibility"`
 	Timestamp  time.Time                `json:"timestamp"`
@@ -403,7 +403,7 @@ func (h *ApiClientHandler) DataCreate(c *echo.Context) error {
 	}
 
 	var origin service.DataOrigin
-	origin_id, err := uuid.Parse(data.Origin)
+	origin_id, err := lib.ParseId[lib.DataOriginId](data.Origin)
 	if err != nil {
 		orig, valid, err := h.data_service.DataOriginByLabel(data.Origin)
 		if err != nil {
@@ -488,8 +488,8 @@ func (h *ApiClientHandler) DataCreate(c *echo.Context) error {
 
 func (h *ApiClientHandler) dataCreateFilesStorage(
 	c *echo.Context,
-	user uuid.UUID,
-	origin uuid.UUID,
+	user lib.UserId,
+	origin lib.DataOriginId,
 	data dataCreate,
 ) error {
 	panic("TODO: dataCreateExternal")
@@ -497,8 +497,8 @@ func (h *ApiClientHandler) dataCreateFilesStorage(
 
 func (h *ApiClientHandler) dataCreateTableStorage(
 	c *echo.Context,
-	user uuid.UUID,
-	origin uuid.UUID,
+	user lib.UserId,
+	origin lib.DataOriginId,
 	data dataCreate,
 ) error {
 	creator := service.DataCreatorUser{
@@ -531,7 +531,7 @@ func (h *ApiClientHandler) dataCreateTableStorage(
 	}
 
 	create := service.DataCreate{
-		Type:       data.Id,
+		Type:       data.Type,
 		Creator:    creator,
 		Timestamp:  data.Timestamp,
 		Visibility: data.Visibility,
@@ -556,14 +556,14 @@ func (h *ApiClientHandler) dataCreateTableStorage(
 		})
 	}
 
-	return c.JSON(http.StatusCreated, ResourceCreatedMultiple{Ids: ids})
+	return c.JSON(http.StatusCreated, ResourceCreatedMultiple[lib.DataId]{Ids: ids})
 }
 
 type ApiProject struct {
-	Id          uuid.UUID `json:"id"`
-	Creator     uuid.UUID `json:"creator"`
-	Label       string    `json:"label"`
-	Description string    `json:"description"`
+	Id          lib.ProjectId `json:"id"`
+	Creator     lib.UserId    `json:"creator"`
+	Label       string        `json:"label"`
+	Description string        `json:"description"`
 }
 
 type ApiUserProjects struct {
@@ -588,7 +588,7 @@ func (h *ApiClientHandler) UserProjects(c *echo.Context) error {
 	}
 
 	resources_projects := make([]ApiProject, 0)
-	ids_user := make(uuid.UUIDs, 0)
+	ids_user := make([]lib.UserId, 0)
 	for _, project := range projects {
 		if userHasProjectPermission(service.ProjectPermissionDataCreate, project.Permissions) {
 			resources_projects = append(resources_projects, ApiProject{

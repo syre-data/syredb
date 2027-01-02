@@ -83,7 +83,15 @@ class Data(DataBase):
         if timestamp is None:
             timestamp = dt.datetime.now(tz=dt.UTC)
 
-        dtype = client._data_type(data_type)
+        try:
+            dtype = client._data_type(data_type)
+        except requests.exceptions.HTTPError as err:
+            if err.response.status_code == requests.codes.not_found:
+                err.add_note(f"Data type `{data_type}` does not exist")
+                raise
+            else:
+                raise
+
         match dtype["storage"]:
             case Storage.Table:
                 cardinality = DataSchemaCardinality(dtype["schema"]["cardinality"])
@@ -143,7 +151,7 @@ class Data(DataBase):
             for (visibility, timestamp, content) in self._notes
         ]
         data = {
-            "id": self.__data_type_id,
+            "type": self.__data_type_id,
             "origin": self.origin,
             "visibility": self.visibility,
             "timestamp": self.timestamp.isoformat(),

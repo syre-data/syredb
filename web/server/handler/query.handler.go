@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"net/http"
 	"syredb/database"
+	"syredb/lib"
 	"syredb/query"
 	"syredb/service"
 
-	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 )
 
@@ -32,7 +32,7 @@ func NewQueryHandler(
 func (h *QueryHandler) ProjectDataFilter(c *echo.Context) error {
 	type dataQuery struct {
 		Query   string
-		Project uuid.UUID
+		Project lib.ProjectId
 	}
 
 	user_id := userId(c)
@@ -66,8 +66,8 @@ func (h *QueryHandler) ProjectDataFilter(c *echo.Context) error {
 		})
 	}
 
-	var data uuid.UUIDs
-	if req.Project == uuid.Nil {
+	var data []lib.DataId
+	if req.Project.IsNil() {
 		data, err = h.query_service.QueryData(user_id, exprs)
 		if err != nil {
 			c.Logger().With(

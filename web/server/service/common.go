@@ -8,26 +8,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
+	"syredb/lib"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-type Revision int64
-
-func NextRevision(current Revision) Revision {
-	new := time.Now().UnixMilli()
-	if new <= int64(current) {
-		return current + 1
-	}
-
-	return Revision(new)
-}
-
 type AppContext struct {
-	OriginWebClient uuid.UUID
+	OriginWebClient lib.DataOriginId
 }
 
 type InsufficientPermissionsError struct{}

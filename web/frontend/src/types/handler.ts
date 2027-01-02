@@ -7,13 +7,13 @@ import * as uuid from "uuid"
 export interface ApiClientHandler {
 }
 export interface ApiUser {
-  id: uuid.UUIDTypes;
+  id: any /* lib.UserId */;
   email: string;
   name: string;
 }
 export interface ApiProject {
-  id: uuid.UUIDTypes;
-  creator: uuid.UUIDTypes;
+  id: any /* lib.ProjectId */;
+  creator: any /* lib.UserId */;
   label: string;
   description: string;
 }
@@ -32,11 +32,11 @@ export const StaticFilePrefix = "public";
 //////////
 // source: common.go
 
-export interface ResourceCreated {
-  id: uuid.UUIDTypes;
+export interface ResourceCreated<T extends any /* lib.UUIDId */> {
+  id: T;
 }
-export interface ResourceCreatedMultiple {
-  ids: any /* uuid.UUIDs */;
+export interface ResourceCreatedMultiple<T extends any /* lib.UUIDId */> {
+  ids: T[];
 }
 export interface RevisionCreated {
   revision: number /* int */;
@@ -56,15 +56,15 @@ export interface DataHandler {
  * with each string being the name of the file.
  */
 export interface DataIngest {
-  Type: uuid.UUIDTypes;
-  Creator: uuid.UUIDTypes;
-  Origin: uuid.UUIDTypes;
+  Type: any /* lib.DataTypeId */;
+  Creator: any /* lib.UserId */;
+  Origin: any /* lib.DataOriginId */;
   Timestamp: Date;
   Visibility: any /* service.Visibility */;
   Properties: any /* service.Property */[];
   Notes: any /* service.DataNoteCreate */[];
   Values: { [key: string]: any};
-  Sources: { [key: uuid.UUIDTypes]: any};
+  Sources: { [key: any /* lib.DataTypeSourceId */]: any};
 }
 export interface DataIngestSourceInfo {
   Cardinality: any /* service.DataSourceCardinality */;
@@ -75,7 +75,7 @@ export interface OrphanedDataResources {
   Data: any /* service.DataRx */[];
   Creators: any /* service.DataCreatorRxs */;
   DataTypes: any /* service.DataType */[];
-  Children: { [key: uuid.UUIDTypes]: any /* uuid.UUIDs */};
+  Children: { [key: any /* lib.DataId */]: any /* lib.DataId */[]};
   Origins: any /* service.DataOriginRx */[];
   Users: any /* service.User */[];
   Transforms: any /* service.DataTypeTransformRx */[];
@@ -94,7 +94,7 @@ export interface DataResources {
   Users: any /* service.User */[];
 }
 export interface DataUpdate {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataId */;
   Visibility: any /* service.Visibility */;
 }
 export interface DataUpdateProperties {
@@ -103,20 +103,20 @@ export interface DataUpdateProperties {
   ValuesUpdate: any /* service.PropertyValueUpdate */[];
 }
 export interface DataResourcesPatch {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataId */;
   Visibility?: any /* service.Visibility */;
   Properties?: DataUpdateProperties;
   Notes: any /* service.DataNoteCreate */[];
   ProjectMemberships: any /* service.DataProjectMembershipPatch */[];
 }
 export interface DataPropertiesUpdate {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataId */;
   Remove: string[];
   Create: any /* service.Property */[];
   ValuesUpdate: any /* service.PropertyValueUpdate */[];
 }
 export interface DataNotesCreate {
-  Id: uuid.UUIDTypes;
+  Id: any /* lib.DataId */;
   Notes: any /* service.DataNoteCreate */[];
 }
 export interface RecentDataResources {
@@ -131,7 +131,7 @@ export interface DataOriginCreate {
   label: string;
   description: string;
   active: boolean;
-  dataTypes: any /* uuid.UUIDs */;
+  dataTypes: any /* lib.DataTypeId */[];
 }
 export interface DataScanRecord {
   Data: any /* service.DataRx */;
@@ -155,15 +155,15 @@ export interface DataScanResources {
 export interface ProjectHandler {
 }
 export interface ProjectUserPermissions {
-  Permissions: { [key: uuid.UUIDTypes]: any /* service.ProjectPermission */[]};
+  Permissions: { [key: any /* lib.UserId */]: any /* service.ProjectPermission */[]};
   Users: any /* service.User */[];
 }
 export interface ProjectUserPermissionsUpdateDirectives {
-  Remove: any /* uuid.UUIDs */;
-  Set: { [key: uuid.UUIDTypes]: any /* service.ProjectPermission */[]};
+  Remove: any /* lib.UserId */[];
+  Set: { [key: any /* lib.UserId */]: any /* service.ProjectPermission */[]};
 }
 export interface ProjectUserPermissionsUpdate {
-  Project: uuid.UUIDTypes;
+  Project: any /* lib.ProjectId */;
   Update: ProjectUserPermissionsUpdateDirectives;
 }
 
@@ -179,8 +179,8 @@ export interface QueryHandler {
 export interface TransformHandler {
 }
 export interface DataTypeTransformCreateForm {
-  Source: uuid.UUIDTypes;
-  Destination: uuid.UUIDTypes;
+  Source: any /* lib.DataTypeId */;
+  Destination: any /* lib.DataTypeId */;
   Script?: any /* multipart.FileHeader */;
   Label: string;
   Description: string;
@@ -202,7 +202,7 @@ export interface DataTypeTransformCmdEditData {
   description: string;
 }
 export interface DataTypeTransformEditData {
-  id: uuid.UUIDTypes;
+  id: any /* lib.DataTypeTransformId */;
   active: boolean;
   label: string;
   description: string;

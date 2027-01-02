@@ -404,6 +404,7 @@ Be sure to change your password when you first log in.`;
                                 "flex gap-2 items-center px-4 py-2 \
                                 bg-blue-600 text-white text-md font-semibold rounded cursor-pointer"
                             }
+                            onClick={cancel}
                         >
                             <Icon.Check className="inline-block" /> I have sent
                             the user their password

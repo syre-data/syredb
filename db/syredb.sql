@@ -133,7 +133,7 @@ CREATE TABLE IF NOT EXISTS data_type_ (
     active boolean DEFAULT true NOT NULL
 );
 
--- schema for data types with `internal` storage 
+-- schema for data types stored in tables 
 CREATE TABLE IF NOT EXISTS data_type_schema_ (
     _data_type UUID REFERENCES data_type_(_id) PRIMARY KEY,
     _schema UUID REFERENCES data_schema_(_id)
@@ -144,7 +144,7 @@ CREATE TYPE source_cardinality AS ENUM (
     'multiple'
 );
 
--- sources for data types with `external` storage
+-- sources for data types with file storage
 CREATE TABLE IF NOT EXISTS data_type_source_ (
     _id UUID DEFAULT uuidv7() PRIMARY KEY,
     _data_type UUID REFERENCES data_type_(_id) NOT NULL,
@@ -293,7 +293,7 @@ CREATE TYPE data_type_transform_job_status AS ENUM (
 
 CREATE TABLE IF NOT EXISTS _data_type_transform_queue_ (
     _id UUID DEFAULT uuidv7() PRIMARY KEY,
-    _cmd UUID  NOT NULL,
+    _cmd UUID NOT NULL,
     _cmd_revision BIGINT NOT NULL,
     _payload UUID REFERENCES data_(_id) NOT NULL,
     status data_type_transform_job_status DEFAULT 'pending' NOT NULL,

@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"syredb/database"
+	"syredb/lib"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -38,31 +38,31 @@ func NewTransformService(
 }
 
 type DataTypeTransformCmdRx struct {
-	Id          uuid.UUID `db:"_id"`
-	Revision    Revision  `db:"_revision"`
-	Creator     uuid.UUID `db:"_creator"`
-	Path        string    `db:"_path"`
-	Filename    string    `db:"_filename"`
-	Cmd         string    `db:"_cmd"`
-	Args        []string  `db:"_args"`
-	Description *string   `db:"description"`
+	Id          lib.DataTypeTransformId `db:"_id"`
+	Revision    lib.RevisionId          `db:"_revision"`
+	Creator     lib.UserId              `db:"_creator"`
+	Path        string                  `db:"_path"`
+	Filename    string                  `db:"_filename"`
+	Cmd         string                  `db:"_cmd"`
+	Args        []string                `db:"_args"`
+	Description *string                 `db:"description"`
 }
 
 type DataTypeTransformRx struct {
-	Id          uuid.UUID `db:"_id"`
-	Creator     uuid.UUID `db:"_creator"`
-	Source      uuid.UUID `db:"_source"`
-	Destination uuid.UUID `db:"_destination"`
-	Active      bool      `db:"active"`
-	Label       string    `db:"label"`
-	Description *string   `db:"description"`
+	Id          lib.DataTypeTransformId `db:"_id"`
+	Creator     lib.UserId              `db:"_creator"`
+	Source      lib.DataTypeId          `db:"_source"`
+	Destination lib.DataTypeId          `db:"_destination"`
+	Active      bool                    `db:"active"`
+	Label       string                  `db:"label"`
+	Description *string                 `db:"description"`
 }
 
 type DataTypeTransform struct {
-	Id          uuid.UUID
-	Creator     uuid.UUID
-	Source      uuid.UUID
-	Destination uuid.UUID
+	Id          lib.DataTypeTransformId
+	Creator     lib.UserId
+	Source      lib.DataTypeId
+	Destination lib.DataTypeId
 	Active      bool
 	Label       string
 	Description string
@@ -126,7 +126,7 @@ func (s *TransformService) DataTypeTransformsAll() ([]DataTypeTransform, error) 
 	return transforms, nil
 }
 
-func (s *TransformService) DataTypeTransformRx(transform uuid.UUID) (DataTypeTransformRx, error) {
+func (s *TransformService) DataTypeTransformRx(transform lib.DataTypeTransformId) (DataTypeTransformRx, error) {
 	query :=
 		`SELECT _id, _creator, _source, _destination, active, label, description
 		FROM data_type_transform_ WHERE _id=$1`
@@ -142,7 +142,7 @@ func (s *TransformService) DataTypeTransformRx(transform uuid.UUID) (DataTypeTra
 	return rx, nil
 }
 
-func (s *TransformService) DataTypeTransformRxs(transforms uuid.UUIDs) ([]DataTypeTransformRx, error) {
+func (s *TransformService) DataTypeTransformRxs(transforms []lib.DataTypeTransformId) ([]DataTypeTransformRx, error) {
 	transform_query :=
 		`SELECT _id, _creator, _source, _destination, active, label, description
 		FROM data_type_transform_ WHERE _id=ANY($1)`
@@ -159,13 +159,13 @@ func (s *TransformService) DataTypeTransformRxs(transforms uuid.UUIDs) ([]DataTy
 }
 
 type DataTypeTransformCmdId struct {
-	Id       uuid.UUID
-	Revision Revision
+	Id       lib.DataTypeTransformId
+	Revision lib.RevisionId
 }
 
 func (s *TransformService) DataTypeTransformCmdRxs(ids []DataTypeTransformCmdId) ([]DataTypeTransformCmdRx, error) {
-	cmd_ids := make(uuid.UUIDs, len(ids))
-	revisions := make([]Revision, len(ids))
+	cmd_ids := make([]lib.DataTypeTransformId, len(ids))
+	revisions := make([]lib.RevisionId, len(ids))
 	for idx, id := range ids {
 		cmd_ids[idx] = id.Id
 		revisions[idx] = id.Revision
@@ -191,9 +191,9 @@ func (s *TransformService) DataTypeTransformCmdRxs(ids []DataTypeTransformCmdId)
 }
 
 type DataTypeTransformCreate struct {
-	Creator     uuid.UUID
-	Source      uuid.UUID
-	Destination uuid.UUID
+	Creator     lib.UserId
+	Source      lib.DataTypeId
+	Destination lib.DataTypeId
 	Label       string
 	Description string
 	Cmd         string
@@ -201,23 +201,23 @@ type DataTypeTransformCreate struct {
 	Script      *multipart.FileHeader
 }
 
-func (s *TransformService) DataTypeTransformCreate(transform DataTypeTransformCreate) (uuid.UUID, error) {
+func (s *TransformService) DataTypeTransformCreate(transform DataTypeTransformCreate) (lib.DataTypeTransformId, error) {
 	transform_path, err := s.app_service.AppDataDir(AppDataDirTransform)
 	if err != nil {
 		s.logger.With(
 			"error", err,
 		).Error("could not get app data path")
-		return uuid.Nil, err
+		return lib.DataTypeTransformId{}, err
 	}
 
 	tx, err := s.db.Conn.Begin(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not begin transaction")
-		return uuid.Nil, err
+		return lib.DataTypeTransformId{}, err
 	}
 	defer tx.Rollback(s.ctx)
 
-	var transform_id uuid.UUID
+	var transform_id lib.DataTypeTransformId
 	transform_query :=
 		`INSERT INTO data_type_transform_ 
 		(_creator, _source, _destination, label, description) 
@@ -236,7 +236,7 @@ func (s *TransformService) DataTypeTransformCreate(transform DataTypeTransformCr
 			"error", err,
 			"transform", transform,
 		).Error("could not create transform")
-		return uuid.Nil, err
+		return lib.DataTypeTransformId{}, err
 	}
 
 	filename := fmt.Sprintf("%s.%s", rand.Text(), transform.Script.Filename)
@@ -260,7 +260,7 @@ func (s *TransformService) DataTypeTransformCreate(transform DataTypeTransformCr
 			"error", err,
 			"transform", transform,
 		).Error("could not create transform command")
-		return uuid.Nil, err
+		return lib.DataTypeTransformId{}, err
 	}
 
 	err = SaveFormFile(transform.Script, script_path)
@@ -268,18 +268,18 @@ func (s *TransformService) DataTypeTransformCreate(transform DataTypeTransformCr
 		s.logger.With(
 			"error", err,
 		).Error("could not create transform script")
-		return uuid.Nil, err
+		return lib.DataTypeTransformId{}, err
 	}
 
 	err = tx.Commit(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("could not commit transaction")
-		return uuid.Nil, err
+		return lib.DataTypeTransformId{}, err
 	}
 	return transform_id, nil
 }
 
-func (s *TransformService) DataTypeTransformCmdAllRevisions(id uuid.UUID) ([]DataTypeTransformCmdRx, error) {
+func (s *TransformService) DataTypeTransformCmdAllRevisions(id lib.DataTypeTransformId) ([]DataTypeTransformCmdRx, error) {
 	query :=
 		`SELECT _id, _revision, _creator, _path, _filename, _cmd, _args, description
 		FROM data_type_transform_cmd_ WHERE _id=$1
@@ -297,7 +297,7 @@ func (s *TransformService) DataTypeTransformCmdAllRevisions(id uuid.UUID) ([]Dat
 	return rxs, nil
 }
 
-func (s *TransformService) DataTypeTransformCmdCurrent(transform uuid.UUID) (DataTypeTransformCmdRx, error) {
+func (s *TransformService) DataTypeTransformCmdCurrent(transform lib.DataTypeTransformId) (DataTypeTransformCmdRx, error) {
 	query :=
 		`SELECT _id, _revision, _creator, _path, _filename, _cmd, _args, description
 		FROM data_type_transform_cmd_ WHERE _id=$1
@@ -325,7 +325,7 @@ func (s *TransformService) DataTypeTransformCmdCurrent(transform uuid.UUID) (Dat
 }
 
 type DataTypeTransformUpdate struct {
-	Id          uuid.UUID
+	Id          lib.DataTypeTransformId
 	Active      bool
 	Label       string
 	Description *string
@@ -351,8 +351,8 @@ func (s *TransformService) DataTypeTransformUpdate(
 }
 
 type DataTypeTransformCmdUpdate struct {
-	Id          uuid.UUID
-	Creator     uuid.UUID
+	Id          lib.DataTypeTransformId
+	Creator     lib.UserId
 	Cmd         string
 	Args        []string
 	File        *multipart.FileHeader
@@ -369,7 +369,7 @@ func (s *TransformService) DataTypeTransformCmdUpdate(
 	if err != nil {
 		return -1, err
 	}
-	revision := NextRevision(rx.Revision)
+	revision := lib.NextRevision(rx.Revision)
 
 	transform_path, err := s.app_service.AppDataDir(AppDataDirTransform)
 	if err != nil {
@@ -430,8 +430,8 @@ func (s *TransformService) DataTypeTransformCmdUpdate(
 // Return value of (false, true, nil) indicates the lock was already held.
 // Return value of (*, false, nil) indicates the record does not exist.
 // Return value of (*, *, err) indicates an error occured while acquiring the lock.
-func (s *TransformService) DataTypeTransformLock(tx pgx.Tx, id uuid.UUID) (bool, bool, error) {
-	var _id uuid.UUID
+func (s *TransformService) DataTypeTransformLock(tx pgx.Tx, id lib.DataTypeTransformId) (bool, bool, error) {
+	var _id lib.DataTypeTransformId
 	query :=
 		`SELECT _id FROM data_type_transform_
 		WHERE _id=$1 FOR UPDATE NOWAIT`
@@ -459,8 +459,8 @@ func (s *TransformService) DataTypeTransformLock(tx pgx.Tx, id uuid.UUID) (bool,
 // Return value of (false, true, nil) indicates the lock was already held.
 // Return value of (*, false, nil) indicates the record does not exist.
 // Return value of (*, *, err) indicates an error occured while acquiring the lock.
-func (s *TransformService) DataTypeTransformCmdLock(tx pgx.Tx, id uuid.UUID) (bool, bool, error) {
-	var _id uuid.UUID
+func (s *TransformService) DataTypeTransformCmdLock(tx pgx.Tx, id lib.DataTypeTransformId) (bool, bool, error) {
+	var _id lib.DataTypeTransformId
 	query :=
 		`SELECT _id FROM data_type_transform_cmd_
 		WHERE _id=$1 FOR UPDATE NOWAIT`

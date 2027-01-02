@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 	"syredb/database"
+	"syredb/lib"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -61,14 +61,14 @@ func NewUserService(
 }
 
 type UserRx struct {
-	Id            uuid.UUID     `db:"_id"`
+	Id            lib.UserId    `db:"_id"`
 	AccountStatus AccountStatus `db:"account_status"`
 	Email         string        `db:"email"`
 	Name          string        `db:"name"`
 }
 
 type User struct {
-	Id            uuid.UUID
+	Id            lib.UserId
 	AccountStatus AccountStatus
 	Email         string
 	Name          string
@@ -79,7 +79,7 @@ type User struct {
 // First return value is the user, if valid.
 // Second return value is the validity of the user. i.e. Was the user found?
 // Third return value is a query error.
-func (s *UserService) UserById(user_id uuid.UUID) (User, bool, error) {
+func (s *UserService) UserById(user_id lib.UserId) (User, bool, error) {
 	user := User{Id: user_id}
 	user_query := "SELECT account_status, email, name FROM user_ WHERE _id=$1"
 	err := s.db.Conn.QueryRow(s.ctx, user_query, user_id).Scan(
@@ -105,7 +105,7 @@ func (s *UserService) UserById(user_id uuid.UUID) (User, bool, error) {
 	return user, true, nil
 }
 
-func (s *UserService) UserPermissions(user_id uuid.UUID) ([]DbPermission, error) {
+func (s *UserService) UserPermissions(user_id lib.UserId) ([]DbPermission, error) {
 	query := "SELECT _permission FROM db_user_permission_ WHERE _user=$1"
 	rows, _ := s.db.Conn.Query(s.ctx, query, user_id)
 	permissions, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (DbPermission, error) {
@@ -131,50 +131,50 @@ type UserCreate struct {
 	DbPermissions []DbPermission `json:"dbPermissions"`
 }
 
-func (s *UserService) CreateUser(user UserCreate) (uuid.UUID, error) {
+func (s *UserService) CreateUser(user UserCreate) (lib.UserId, error) {
 	if len(user.Email) == 0 || len(user.Name) == 0 {
-		return uuid.Nil, errors.New("invalid user")
+		return lib.UserId{}, errors.New("invalid user")
 	}
 
 	tx, err := s.db.Conn.Begin(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("unable to begin create user transaction")
-		return uuid.Nil, err
+		return lib.UserId{}, err
 	}
 	defer tx.Rollback(s.ctx)
 
-	var user_id uuid.UUID
+	var user_id lib.UserId
 	insert_user_query := "INSERT INTO user_ (email, name) VALUES ($1, $2) RETURNING _id"
 	err = tx.QueryRow(s.ctx, insert_user_query, user.Email, user.Name).Scan(&user_id)
 	if err != nil {
 		s.logger.With("error", err).Error("error inserting user")
-		return uuid.Nil, err
+		return lib.UserId{}, err
 	}
 
 	insert_user_auth_query := "INSERT INTO user_auth_ (_id, auth) VALUES ($1, $2)"
 	_, err = tx.Exec(s.ctx, insert_user_auth_query, user_id, s.auth.EncodePassword(user.Password))
 	if err != nil {
 		s.logger.With("error", err).Error("error inserting user authentication data")
-		return uuid.Nil, err
+		return lib.UserId{}, err
 	}
 
 	if len(user.DbPermissions) > 0 {
 		err = s.SetUserPermissions(tx, user_id, user.DbPermissions)
 		if err != nil {
-			return uuid.Nil, err
+			return lib.UserId{}, err
 		}
 	}
 
 	err = tx.Commit(s.ctx)
 	if err != nil {
 		s.logger.With("error", err).Error("error committing create user transaction")
-		return uuid.Nil, err
+		return lib.UserId{}, err
 	}
 
 	return user_id, nil
 }
 
-func (s *UserService) DeactivateUser(user_id uuid.UUID) error {
+func (s *UserService) DeactivateUser(user_id lib.UserId) error {
 	// SAFETY: Users shall never be removed from the database.
 	// Deactivating a user shall only remove their access to the database.
 	// All information about the user shall be retained.
@@ -208,7 +208,7 @@ func (s *UserService) DeactivateUser(user_id uuid.UUID) error {
 	return nil
 }
 
-func (s *UserService) PasswordUpdate(user_id uuid.UUID, password string) error {
+func (s *UserService) PasswordUpdate(user_id lib.UserId, password string) error {
 	query := "UPDATE user_auth_ SET auth=$1 WHERE _id=$2"
 	_, err := s.db.Conn.Exec(s.ctx, query, s.auth.EncodePassword(password), user_id)
 	if err != nil {
@@ -221,7 +221,7 @@ func (s *UserService) PasswordUpdate(user_id uuid.UUID, password string) error {
 
 // Authenticate checks the given `user_id`/`password` pair against stroed passwords,
 // returning `true` if the credentials are valid, and `false` otherwise.
-func (s *UserService) Authenticate(user_id uuid.UUID, password string) (bool, error) {
+func (s *UserService) Authenticate(user_id lib.UserId, password string) (bool, error) {
 	hash, err := s.auth.PasswordHash(user_id)
 	if err != nil {
 		return false, err
@@ -269,7 +269,7 @@ func (s *UserService) UserUpdate(update User) error {
 	return nil
 }
 
-func (s *UserService) SetUserPermissions(tx pgx.Tx, user uuid.UUID, permissions []DbPermission) error {
+func (s *UserService) SetUserPermissions(tx pgx.Tx, user lib.UserId, permissions []DbPermission) error {
 	add_permission := []DbPermission{}
 	remove_permission := []DbPermission{}
 	current, err := s.UserPermissions(user)
@@ -346,11 +346,11 @@ func (s *UserService) AllUsers() ([]User, error) {
 }
 
 type DbUserPemission struct {
-	User       uuid.UUID    `db:"_user"`
+	User       lib.UserId   `db:"_user"`
 	Permission DbPermission `db:"_permission"`
 }
 
-func (s *UserService) UsersById(user_ids uuid.UUIDs) ([]User, error) {
+func (s *UserService) UsersById(user_ids []lib.UserId) ([]User, error) {
 	query :=
 		`SELECT _id, account_status, email, name FROM user_
 		WHERE _id=ANY($1)`
@@ -377,7 +377,7 @@ func (s *UserService) UsersById(user_ids uuid.UUIDs) ([]User, error) {
 		return nil, err
 	}
 
-	user_perms := make(map[uuid.UUID][]DbPermission, len(rxs))
+	user_perms := make(map[lib.UserId][]DbPermission, len(rxs))
 	for _, perm := range perms {
 		user_perms[perm.User] = append(
 			user_perms[perm.User],
@@ -403,7 +403,7 @@ func (s *UserService) UsersById(user_ids uuid.UUIDs) ([]User, error) {
 // Check if a user has the given permission.
 // If user is owner returns true for every permission.
 func (s *UserService) UserHasDbPermission(
-	user uuid.UUID,
+	user lib.UserId,
 	permission DbPermission,
 ) (bool, error) {
 	query :=
@@ -432,7 +432,7 @@ func (s *UserService) UserHasDbPermission(
 }
 
 func (s *UserService) IsDbOwner(
-	user uuid.UUID,
+	user lib.UserId,
 ) (bool, error) {
 	query :=
 		`SELECT EXISTS(SELECT 1 

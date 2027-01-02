@@ -1,8 +1,10 @@
 package service
 
+import "syredb/lib"
+
 type RevisionError struct {
-	Current Revision
-	Next    Revision
+	Current lib.RevisionId
+	Next    lib.RevisionId
 }
 
 func (e *RevisionError) Error() string {
